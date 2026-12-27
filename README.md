@@ -31,8 +31,7 @@ progresivo y más.
     `~/.config/hypr/tema_usuario.json`). Todo se aplica al instante y se guarda en
     `~/.config/hypr/{atajos_usuario,atajos_custom,ajustes_usuario}.lua`).
   - `ayuda` (`F1` / `SUPER+F1`): atajos y guía de uso con scroll.
-- **matugen 4**: paleta Material You generada desde el fondo (10 esquemas, modo oscuro/claro/automático y contraste); colorea Waybar,
-  wofi, mako, bordes de Hyprland y los tres paneles de Quickshell.
+- **matugen 4 + temas famosos**: paleta Material You generada desde el fondo (10 esquemas, modo oscuro/claro/automático y contraste) o paletas fijas de **Catppuccin Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest, Kanagawa Wave, One Dark, Solarized Dark y Monokai**; colorea Waybar, wofi, mako, bordes de Hyprland y los tres paneles de Quickshell.
 - **Scripts** en `~/.local/bin/hypr*`: brillo (`hypr-brightness`), mezclador
   (`hypr-mixer`), micrófono (`hypr-mic-status`), GPU (`hypr-gpu-info`), grabar
   (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), ajustes
@@ -56,11 +55,14 @@ progresivo y más.
   borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, layout,
   force_split, 21 distribuciones de teclado y opciones XKB. Se aplica con
   `hyprctl reload` y revierte si hay errores.
-- **Temas:** panel «Temas» con miniaturas de fondos, 10 esquemas de matugen
-  (Tonal Spot, Vibrante, Expresivo, Fiel, Contenido, Neutro, Monocromo, Arcoíris,
-  Ensalada de frutas, Inteligente), modo oscuro/claro/automático y contraste de
-  -1 a 1; se guarda en `~/.config/hypr/tema_usuario.json` y se regenera todo con
-  `hypr-wallpaper`.
+- **Temas:** panel «Temas» con miniaturas de fondos, paleta **Automática**
+  (10 esquemas de matugen: Tonal Spot, Vibrante, Expresivo, Fiel, Contenido,
+  Neutro, Monocromo, Arcoíris, Ensalada de frutas, Inteligente; modo
+  oscuro/claro/automático y contraste de -1 a 1) o **Temas famosos** (Catppuccin
+  Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest,
+  Kanagawa Wave, One Dark, Solarized Dark y Monokai); se guarda en
+  `~/.config/hypr/tema_usuario.json` y se regenera todo con `hypr-wallpaper`. Incluye
+  8 fondos libres CC0 en `assets/wallpapers/`.
 
 La guía completa de uso está en [`docs/guia-uso.md`](docs/guia-uso.md).
 
@@ -165,7 +167,7 @@ config/wofi/hypr-menu.conf   configuración del menú wofi
 config/matugen/              config.toml + plantillas de Waybar, wofi, mako,
                              bordes Hyprland y paleta Quickshell
 config/quickshell/           overview/, panel/ y ayuda/ (QML)
-assets/wallpapers/           fondo de ejemplo (fondo-aurora.png)
+assets/wallpapers/           8 fondos libres originales CC0 (fondo-*.png)
 docs/guia-uso.md             guía completa de uso y mantenimiento
 install.sh / uninstall.sh
 ```
@@ -176,7 +178,7 @@ Los archivos **generados** (`waybar/style.css`, `wofi/hypr-menu.css`,
 
 ## Personalización
 
-- **Fondo/tema**: panel «Temas», `SUPER+ALT+W` (`hypr-wallpaper`) o `hypr-wallpaper --set <imagen> --esquema scheme-tonal-spot --modo dark --contraste 0`.
+- **Fondo/tema**: panel «Temas», `SUPER+ALT+W` (`hypr-wallpaper`) o `hypr-wallpaper --set <imagen> --paleta auto|catppuccin-mocha|... --esquema scheme-tonal-spot --modo dark --contraste 0`.
 - **Plantillas visuales**: edita `~/.config/matugen/templates/*` y vuelve a ejecutar matugen (no edites los archivos generados).
 - **Monitor/Hz**: `hl.monitor({...})` en `~/.config/hypr/hyprland.lua`.
 - **Rutas**: si quieres tu propio fork, los `@HOME@`/`@PICTURES@`/`@MONITOR@` solo se
@@ -197,9 +199,9 @@ Los archivos **generados** (`waybar/style.css`, `wofi/hypr-menu.css`,
   de monitor).
 - **NVIDIA**: el módulo GPU y la extensión Flatpak de Steam de 32 bits se documentan en
   la guía; no son necesarios si usas otra GPU.
-- **Fondo de ejemplo**: `assets/wallpapers/fondo-aurora.png` venía del escritorio
-  original; si redistribuyes el repo en público, verifica su licencia o sustitúyelo por
-  otro fondo libre.
+- **Fondos libres**: los 8 fondos `assets/wallpapers/fondo-*.png` son originales
+  generados por código para este proyecto y se publican bajo CC0/dominio público; no
+  dependen de imágenes externas.
 - **Copia de seguridad**: `uninstall.sh` restaura la última copia creada por
   `install.sh`.
 

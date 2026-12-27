@@ -227,23 +227,28 @@ for src in "$REPO_DIR"/bin/*; do
 done
 shopt -u nullglob
 
-# ---------- Fondo de ejemplo ----------
-WP_SRC="$REPO_DIR/assets/wallpapers/fondo-aurora.png"
-WP_DST="$PICS_DIR/fondos/fondo-aurora.png"
-if [[ -f "$WP_SRC" ]]; then
+# ---------- Fondos libres de ejemplo ----------
+log "Instalando fondos libres de ejemplo en $PICS_DIR/fondos..."
+WP_DIR="$PICS_DIR/fondos"
+WALLS_INSTALADOS=0
+shopt -s nullglob
+for WP_SRC in "$REPO_DIR"/assets/wallpapers/fondo-*; do
+    [[ -f "$WP_SRC" ]] || continue
+    WALLS_INSTALADOS=$((WALLS_INSTALADOS + 1))
+    WP_DST="$WP_DIR/$(basename "$WP_SRC")"
     if [[ -e "$WP_DST" ]]; then
         log "El fondo ya existe, no se sobrescribe: $WP_DST"
+    elif [[ $DRY_RUN -eq 1 ]]; then
+        log "Se copiaría el fondo libre $(basename "$WP_SRC") en $WP_DST"
     else
-        log "Copiando fondo de ejemplo en $WP_DST"
-        if [[ $DRY_RUN -eq 1 ]]; then
-            echo "    (dry-run) mkdir -p $PICS_DIR/fondos && install -m 644 $WP_SRC $WP_DST"
-        else
-            mkdir -p "$PICS_DIR/fondos"
-            install -m 644 "$WP_SRC" "$WP_DST"
-        fi
+        mkdir -p "$WP_DIR"
+        install -m 644 "$WP_SRC" "$WP_DST"
+        log "Copiado fondo libre: $(basename "$WP_SRC")"
     fi
-else
-    warn "No está $WP_SRC; asegúrate de que existe el fondo indicado en hyprpaper.conf"
+done
+shopt -u nullglob
+if [[ $WALLS_INSTALADOS -eq 0 ]]; then
+    warn "No hay fondos en $REPO_DIR/assets/wallpapers; asegúrate de que existe el fondo indicado en hyprpaper.conf"
 fi
 
 # ---------- Servicios de usuario para la sesión Hyprland ----------

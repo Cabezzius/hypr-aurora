@@ -1,5 +1,6 @@
 {
   "esquema": "scheme-tonal-spot",
   "modo": "dark",
-  "contraste": 0.0
+  "contraste": 0.0,
+  "paleta": "auto"
 }

@@ -7,11 +7,11 @@ Guarda las preferencias de tema en ~/.config/hypr/tema_usuario.json
 Uso:
   hypr-wallpaper
       Abre el selector (wofi) y aplica el fondo elegido con el tema guardado.
-  hypr-wallpaper --set RUTA [--esquema TIPO] [--modo dark|light|smart]
-                 [--contraste -1..1] [--json]
-      Aplica un fondo y guarda/actualiza el tema.
+  hypr-wallpaper --set RUTA [--paleta auto|ID_TEMA] [--esquema TIPO]
+                 [--modo dark|light|smart] [--contraste -1..1] [--json]
+      Aplica un fondo y guarda/actualiza el tema (matugen automático o un tema famoso).
   hypr-wallpaper --list
-      Lista fondos, tema actual y opciones de esquema/modo en JSON.
+      Lista fondos, tema actual, opciones de matugen y temas famosos en JSON.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -49,12 +50,136 @@ ESQUEMAS = [
 ]
 MODOS = [("dark", "Oscuro"), ("light", "Claro"), ("smart", "Automático")]
 
+# Temas famosos de Hyprland/editor: paletas fijas de 15 roles que usan las plantillas
+PALETAS = {
+    "catppuccin-mocha": {
+        "nombre": "Catppuccin Mocha",
+        "colores": {
+            "primary": "#cba6f7", "on_primary": "#11111b", "primary_container": "#45475a",
+            "secondary": "#89b4fa", "tertiary": "#f5c2e7", "error": "#f38ba8", "on_error": "#11111b",
+            "surface": "#181825", "on_surface": "#cdd6f4", "on_surface_variant": "#a6adc8",
+            "surface_container_lowest": "#11111b", "surface_container": "#1e1e2e",
+            "surface_container_high": "#313244", "outline": "#7f849c", "outline_variant": "#45475a",
+        },
+    },
+    "catppuccin-latte": {
+        "nombre": "Catppuccin Latte",
+        "colores": {
+            "primary": "#8839ef", "on_primary": "#eff1f5", "primary_container": "#ccd0da",
+            "secondary": "#1e66f5", "tertiary": "#ea76cb", "error": "#d20f39", "on_error": "#eff1f5",
+            "surface": "#eff1f5", "on_surface": "#4c4f69", "on_surface_variant": "#6c6f85",
+            "surface_container_lowest": "#dce0e8", "surface_container": "#e6e9ef",
+            "surface_container_high": "#ccd0da", "outline": "#8c8fa1", "outline_variant": "#bcc0cc",
+        },
+    },
+    "tokyo-night": {
+        "nombre": "Tokyo Night",
+        "colores": {
+            "primary": "#7aa2f7", "on_primary": "#1a1b26", "primary_container": "#292e42",
+            "secondary": "#bb9af7", "tertiary": "#7dcfff", "error": "#f7768e", "on_error": "#1a1b26",
+            "surface": "#1a1b26", "on_surface": "#c0caf5", "on_surface_variant": "#9aa5ce",
+            "surface_container_lowest": "#16161e", "surface_container": "#24283b",
+            "surface_container_high": "#292e42", "outline": "#565f89", "outline_variant": "#3b4261",
+        },
+    },
+    "gruvbox-dark": {
+        "nombre": "Gruvbox Dark",
+        "colores": {
+            "primary": "#fabd2f", "on_primary": "#282828", "primary_container": "#504945",
+            "secondary": "#83a598", "tertiary": "#d3869b", "error": "#fb4934", "on_error": "#282828",
+            "surface": "#282828", "on_surface": "#ebdbb2", "on_surface_variant": "#d5c4a1",
+            "surface_container_lowest": "#1d2021", "surface_container": "#32302f",
+            "surface_container_high": "#3c3836", "outline": "#928374", "outline_variant": "#504945",
+        },
+    },
+    "nord": {
+        "nombre": "Nord",
+        "colores": {
+            "primary": "#88c0d0", "on_primary": "#2e3440", "primary_container": "#434c5e",
+            "secondary": "#81a1c1", "tertiary": "#b48ead", "error": "#bf616a", "on_error": "#2e3440",
+            "surface": "#2e3440", "on_surface": "#eceff4", "on_surface_variant": "#d8dee9",
+            "surface_container_lowest": "#242933", "surface_container": "#3b4252",
+            "surface_container_high": "#434c5e", "outline": "#5e81ac", "outline_variant": "#4c566a",
+        },
+    },
+    "rose-pine": {
+        "nombre": "Rosé Pine",
+        "colores": {
+            "primary": "#c4a7e7", "on_primary": "#191724", "primary_container": "#403d52",
+            "secondary": "#9ccfd8", "tertiary": "#ebbcba", "error": "#eb6f92", "on_error": "#191724",
+            "surface": "#191724", "on_surface": "#e0def4", "on_surface_variant": "#908caa",
+            "surface_container_lowest": "#15131f", "surface_container": "#1f1d2e",
+            "surface_container_high": "#26233a", "outline": "#6e6a86", "outline_variant": "#403d52",
+        },
+    },
+    "dracula": {
+        "nombre": "Dracula",
+        "colores": {
+            "primary": "#bd93f9", "on_primary": "#282a36", "primary_container": "#44475a",
+            "secondary": "#8be9fd", "tertiary": "#ff79c6", "error": "#ff5555", "on_error": "#282a36",
+            "surface": "#282a36", "on_surface": "#f8f8f2", "on_surface_variant": "#b0b2c8",
+            "surface_container_lowest": "#21222c", "surface_container": "#343746",
+            "surface_container_high": "#44475a", "outline": "#6272a4", "outline_variant": "#44475a",
+        },
+    },
+    "everforest": {
+        "nombre": "Everforest",
+        "colores": {
+            "primary": "#a7c080", "on_primary": "#2d353b", "primary_container": "#475258",
+            "secondary": "#7fbbb3", "tertiary": "#d699b6", "error": "#e67e80", "on_error": "#2d353b",
+            "surface": "#2d353b", "on_surface": "#d3c6aa", "on_surface_variant": "#9da9a0",
+            "surface_container_lowest": "#232a2e", "surface_container": "#343f44",
+            "surface_container_high": "#3d484d", "outline": "#859289", "outline_variant": "#475258",
+        },
+    },
+    "kanagawa": {
+        "nombre": "Kanagawa Wave",
+        "colores": {
+            "primary": "#7e9cd8", "on_primary": "#1f1f28", "primary_container": "#363646",
+            "secondary": "#7fb4ca", "tertiary": "#d27e99", "error": "#c34043", "on_error": "#1f1f28",
+            "surface": "#1f1f28", "on_surface": "#dcd7ba", "on_surface_variant": "#c8c093",
+            "surface_container_lowest": "#16161d", "surface_container": "#2a2a37",
+            "surface_container_high": "#363646", "outline": "#727169", "outline_variant": "#54546d",
+        },
+    },
+    "one-dark": {
+        "nombre": "One Dark",
+        "colores": {
+            "primary": "#61afef", "on_primary": "#282c34", "primary_container": "#3a404d",
+            "secondary": "#56b6c2", "tertiary": "#c678dd", "error": "#e06c75", "on_error": "#282c34",
+            "surface": "#282c34", "on_surface": "#abb2bf", "on_surface_variant": "#9da5b4",
+            "surface_container_lowest": "#21252b", "surface_container": "#2c313a",
+            "surface_container_high": "#3a3f4b", "outline": "#5c6370", "outline_variant": "#3e4451",
+        },
+    },
+    "solarized-dark": {
+        "nombre": "Solarized Dark",
+        "colores": {
+            "primary": "#268bd2", "on_primary": "#002b36", "primary_container": "#0f4c5c",
+            "secondary": "#2aa198", "tertiary": "#6c71c4", "error": "#dc322f", "on_error": "#002b36",
+            "surface": "#002b36", "on_surface": "#93a1a1", "on_surface_variant": "#839496",
+            "surface_container_lowest": "#001f27", "surface_container": "#073642",
+            "surface_container_high": "#0f4c5a", "outline": "#586e75", "outline_variant": "#0a4a54",
+        },
+    },
+    "monokai": {
+        "nombre": "Monokai",
+        "colores": {
+            "primary": "#f92672", "on_primary": "#272822", "primary_container": "#49483e",
+            "secondary": "#66d9ef", "tertiary": "#ae81ff", "error": "#f92672", "on_error": "#272822",
+            "surface": "#272822", "on_surface": "#f8f8f2", "on_surface_variant": "#cfcfc2",
+            "surface_container_lowest": "#1e1f1c", "surface_container": "#2e2f2a",
+            "surface_container_high": "#49483e", "outline": "#75715e", "outline_variant": "#49483e",
+        },
+    },
+}
+
 
 def _tema_defecto() -> dict:
-    return {"esquema": "scheme-tonal-spot", "modo": "dark", "contraste": 0.0}
+    return {"esquema": "scheme-tonal-spot", "modo": "dark", "contraste": 0.0, "paleta": "auto"}
 
 
-def _validar_tema(esquema, modo, contraste) -> dict:
+def _validar_tema(esquema, modo, contraste, paleta="auto") -> dict:
     esquemas_validos = {k for k, _ in ESQUEMAS}
     modos_validos = {k for k, _ in MODOS}
     if str(esquema) not in esquemas_validos:
@@ -67,7 +192,9 @@ def _validar_tema(esquema, modo, contraste) -> dict:
         raise ValueError("El contraste debe ser un número entre -1 y 1")
     if not (-1.0 <= n <= 1.0):
         raise ValueError("El contraste debe estar entre -1 y 1")
-    return {"esquema": str(esquema), "modo": str(modo), "contraste": n}
+    if str(paleta) != "auto" and str(paleta) not in PALETAS:
+        raise ValueError(f"Tema famoso no válido: {paleta}")
+    return {"esquema": str(esquema), "modo": str(modo), "contraste": n, "paleta": str(paleta)}
 
 
 def leer_tema() -> dict:
@@ -82,6 +209,7 @@ def leer_tema() -> dict:
             datos.get("esquema", defecto["esquema"]),
             datos.get("modo", defecto["modo"]),
             datos.get("contraste", defecto["contraste"]),
+            datos.get("paleta", defecto["paleta"]),
         )
     except (OSError, ValueError):
         return defecto
@@ -198,15 +326,34 @@ def aplicar(img: Path, tema: dict | None = None, guardar_tema: bool = True,
     # Regenerar paleta y estilos (Waybar, wofi, mako, Hyprland, Quickshell)
     ok_tema = True
     if MATUGEN and MATUGEN_CONF.exists():
-        r = _run([MATUGEN, "image", ruta,
-                  "--prefer", "saturation",
-                  "--mode", tema["modo"],
-                  "--type", tema["esquema"],
-                  "--contrast", str(tema["contraste"]),
-                  "--config", str(MATUGEN_CONF), "--quiet"], timeout=60)
+        if tema["paleta"] == "auto":
+            r = _run([MATUGEN, "image", ruta,
+                      "--prefer", "saturation",
+                      "--mode", tema["modo"],
+                      "--type", tema["esquema"],
+                      "--contrast", str(tema["contraste"]),
+                      "--config", str(MATUGEN_CONF), "--quiet"], timeout=60)
+        else:
+            colores = PALETAS[tema["paleta"]]["colores"]
+            datos = {"colors": {k: {"default": {"color": v}} for k, v in colores.items()}}
+            tmp_json = None
+            try:
+                with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False,
+                                                 encoding="utf-8") as fh:
+                    json.dump(datos, fh)
+                    tmp_json = fh.name
+                r = _run([MATUGEN, "json", tmp_json,
+                          "--config", str(MATUGEN_CONF), "--quiet"], timeout=60)
+            finally:
+                if tmp_json:
+                    try:
+                        os.unlink(tmp_json)
+                    except OSError:
+                        pass
         ok_tema = bool(r and r.returncode == 0)
     if ok_tema:
-        responder(True, f"Tema aplicado: {img.name}")
+        nombre = "automático" if tema["paleta"] == "auto" else PALETAS[tema["paleta"]]["nombre"]
+        responder(True, f"Tema aplicado: {img.name} ({nombre})")
     else:
         responder(False, f"Fondo aplicado ({img.name}), pero matugen falló")
     return True
@@ -217,6 +364,7 @@ def _parsear_set(argumentos: list[str]):
     esquema: str | None = None
     modo: str | None = None
     contraste: str | None = None
+    paleta: str | None = None
     json_salida = False
     i = 0
     while i < len(argumentos):
@@ -224,7 +372,7 @@ def _parsear_set(argumentos: list[str]):
         if a == "--json":
             json_salida = True
             i += 1
-        elif a in ("--esquema", "--modo", "--contraste"):
+        elif a in ("--esquema", "--modo", "--contraste", "--paleta"):
             if i + 1 >= len(argumentos):
                 raise ValueError(f"Falta el valor de {a}")
             valor = argumentos[i + 1]
@@ -233,6 +381,8 @@ def _parsear_set(argumentos: list[str]):
                 esquema = valor
             elif a == "--modo":
                 modo = valor
+            elif a == "--paleta":
+                paleta = valor
             else:
                 contraste = valor
         elif ruta is None:
@@ -242,7 +392,7 @@ def _parsear_set(argumentos: list[str]):
             raise ValueError(f"Argumento no esperado: {a}")
     if ruta is None:
         raise ValueError("Falta la ruta del fondo después de --set")
-    return ruta, esquema, modo, contraste, json_salida
+    return ruta, esquema, modo, contraste, paleta, json_salida
 
 
 def main() -> int:
@@ -253,16 +403,29 @@ def main() -> int:
             "tema": leer_tema(),
             "esquemas": [list(x) for x in ESQUEMAS],
             "modos": [list(x) for x in MODOS],
+            "paletas": [
+                {
+                    "id": pid,
+                    "nombre": p["nombre"],
+                    "colores": [
+                        p["colores"]["primary"], p["colores"]["secondary"],
+                        p["colores"]["tertiary"], p["colores"]["surface"],
+                        p["colores"]["error"],
+                    ],
+                }
+                for pid, p in PALETAS.items()
+            ],
         }, ensure_ascii=False, indent=2))
         return 0
     if len(sys.argv) > 1 and sys.argv[1] == "--set":
         try:
-            ruta, esquema, modo, contraste, json_salida = _parsear_set(sys.argv[2:])
+            ruta, esquema, modo, contraste, paleta, json_salida = _parsear_set(sys.argv[2:])
             actual = leer_tema()
             tema = _validar_tema(
                 esquema if esquema is not None else actual["esquema"],
                 modo if modo is not None else actual["modo"],
                 contraste if contraste is not None else actual["contraste"],
+                paleta if paleta is not None else actual["paleta"],
             )
         except ValueError as exc:
             print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))

@@ -50,6 +50,8 @@ PanelWindow {
     property bool cargandoAjustes: false
     property string temasActual: ""
     property var temasFondos: []
+    property var temasPaletas: []
+    property string paletaSeleccionada: "auto"
     property var temasEsquemas: []
     property var temasModos: []
     property string temaSeleccionado: ""
@@ -316,6 +318,7 @@ PanelWindow {
                 raiz.temasFondos = d.fondos || []
                 raiz.temasEsquemas = d.esquemas || []
                 raiz.temasModos = d.modos || []
+                raiz.temasPaletas = d.paletas || []
                 raiz.temaSeleccionado = raiz.temasActual !== ""
                         ? raiz.temasActual
                         : (raiz.temasFondos.length > 0 ? raiz.temasFondos[0] : "")
@@ -323,6 +326,7 @@ PanelWindow {
                 raiz.esquemaSeleccionado = t.esquema || "scheme-tonal-spot"
                 raiz.modoSeleccionado = t.modo || "dark"
                 raiz.contrasteSeleccionado = Number(t.contraste !== undefined ? t.contraste : 0)
+                raiz.paletaSeleccionada = t.paleta || "auto"
             }
         } catch (e) {
         }
@@ -344,6 +348,29 @@ PanelWindow {
         raiz.mensajeTema = ""
     }
 
+    function seleccionarTemaPaleta(valor) {
+        raiz.paletaSeleccionada = valor
+        raiz.mensajeTema = ""
+    }
+
+    function paletaPorId(id) {
+        for (var i = 0; i < raiz.temasPaletas.length; i++) {
+            if (raiz.temasPaletas[i].id === id)
+                return raiz.temasPaletas[i]
+        }
+        return null
+    }
+
+    function colorVistaPrevia(indice) {
+        if (raiz.paletaSeleccionada !== "auto") {
+            var p = raiz.paletaPorId(raiz.paletaSeleccionada)
+            if (p && p.colores && p.colores.length > indice)
+                return p.colores[indice]
+        }
+        var actuales = [Paleta.primary, Paleta.secondary, Paleta.tertiary, Paleta.surfaceContainer, Paleta.error]
+        return actuales[indice] || Paleta.primary
+    }
+
     function fijarContrasteTema(valor) {
         raiz.contrasteSeleccionado = Math.round(Number(valor) * 10) / 10
         raiz.mensajeTema = ""
@@ -360,6 +387,7 @@ PanelWindow {
         raiz.mensajeTema = "Aplicando tema con matugen… (el panel se reiniciará)"
         // Se lanza desacoplado: matugen reinicia el panel y el tema debe terminar de generarse.
         raiz.lanzar(["@HOME@/.local/bin/hypr-wallpaper", "--set", raiz.temaSeleccionado,
+                     "--paleta", raiz.paletaSeleccionada,
                      "--esquema", raiz.esquemaSeleccionado,
                      "--modo", raiz.modoSeleccionado,
                      "--contraste", String(Math.round(raiz.contrasteSeleccionado * 100) / 100)])
@@ -1083,6 +1111,7 @@ PanelWindow {
         function selectThemeWallpaper(ruta: string): void { raiz.seleccionarTemaFondo(ruta) }
         function selectThemeScheme(valor: string): void { raiz.seleccionarTemaEsquema(valor) }
         function selectThemeMode(valor: string): void { raiz.seleccionarTemaModo(valor) }
+        function selectThemePalette(valor: string): void { raiz.seleccionarTemaPaleta(valor) }
         function setThemeContrast(valor: string): void { raiz.fijarContrasteTema(valor) }
         function applyTheme(): void { raiz.aplicarTema() }
         function isOpen(): bool { return raiz.abierto }
@@ -2116,57 +2145,7 @@ PanelWindow {
                                 spacing: 8
 
                                 Text {
-                                    text: "ESQUEMA DE COLOR"
-                                    color: Paleta.primary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    font.letterSpacing: 1.4
-                                }
-
-                                Flow {
-                                    id: flujoEsquemas
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: implicitHeight
-                                    spacing: 6
-
-                                    Repeater {
-                                        model: raiz.temasEsquemas
-                                        delegate: Rectangle {
-                                            id: chipEsquema
-                                            property bool sel: raiz.esquemaSeleccionado === modelData[0]
-                                            width: (flujoEsquemas.width - flujoEsquemas.spacing) / 2
-                                            height: 28
-                                            radius: 8
-                                            color: sel ? Paleta.acentoSuave : (areaEsquema.containsMouse ? Paleta.panelAlto : "transparent")
-                                            border.width: 1
-                                            border.color: sel ? Paleta.primary : (areaEsquema.containsMouse ? Paleta.primary : Paleta.outlineVariant)
-
-                                            Text {
-                                                anchors.centerIn: parent
-                                                width: parent.width - 12
-                                                horizontalAlignment: Text.AlignHCenter
-                                                elide: Text.ElideRight
-                                                text: modelData[1]
-                                                color: chipEsquema.sel ? Paleta.primary : Paleta.onSurface
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 9
-                                                font.bold: true
-                                            }
-
-                                            MouseArea {
-                                                id: areaEsquema
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                onClicked: raiz.seleccionarTemaEsquema(modelData[0])
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    Layout.topMargin: 2
-                                    text: "MODO"
+                                    text: "TIPO DE PALETA"
                                     color: Paleta.primary
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 12
@@ -2178,87 +2157,295 @@ PanelWindow {
                                     Layout.fillWidth: true
                                     spacing: 6
 
-                                    Repeater {
-                                        model: raiz.temasModos
-                                        delegate: Rectangle {
-                                            id: chipModo
-                                            property bool sel: raiz.modoSeleccionado === modelData[0]
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 28
-                                            radius: 8
-                                            color: sel ? Paleta.acentoSuave : (areaModo.containsMouse ? Paleta.panelAlto : "transparent")
-                                            border.width: 1
-                                            border.color: sel ? Paleta.primary : (areaModo.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                    Rectangle {
+                                        property bool sel: raiz.paletaSeleccionada === "auto"
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 28
+                                        radius: 8
+                                        color: sel ? Paleta.acentoSuave : (areaTipoAuto.containsMouse ? Paleta.panelAlto : "transparent")
+                                        border.width: 1
+                                        border.color: sel ? Paleta.primary : (areaTipoAuto.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "Automática (fondo)"
+                                            color: parent.sel ? Paleta.primary : Paleta.onSurface
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaTipoAuto
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.seleccionarTemaPaleta("auto")
+                                        }
+                                    }
 
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: modelData[1]
-                                                color: chipModo.sel ? Paleta.primary : Paleta.onSurface
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 9
-                                                font.bold: true
-                                            }
-
-                                            MouseArea {
-                                                id: areaModo
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                onClicked: raiz.seleccionarTemaModo(modelData[0])
+                                    Rectangle {
+                                        property bool sel: raiz.paletaSeleccionada !== "auto"
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 28
+                                        radius: 8
+                                        color: sel ? Paleta.acentoSuave : (areaTipoFamoso.containsMouse ? Paleta.panelAlto : "transparent")
+                                        border.width: 1
+                                        border.color: sel ? Paleta.primary : (areaTipoFamoso.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "Temas famosos"
+                                            color: parent.sel ? Paleta.primary : Paleta.onSurface
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaTipoFamoso
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: {
+                                                if (raiz.paletaSeleccionada === "auto")
+                                                    raiz.seleccionarTemaPaleta(raiz.temasPaletas.length > 0 ? raiz.temasPaletas[0].id : "auto")
                                             }
                                         }
                                     }
                                 }
 
-                                Text {
-                                    Layout.topMargin: 2
-                                    text: "CONTRASTE"
-                                    color: Paleta.primary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
-                                    font.bold: true
-                                    font.letterSpacing: 1.4
-                                }
-
-                                RowLayout {
+                                ColumnLayout {
+                                    visible: raiz.paletaSeleccionada === "auto"
                                     Layout.fillWidth: true
                                     spacing: 8
 
                                     Text {
-                                        text: "Mínimo"
-                                        color: Paleta.onSurfaceVariant
+                                        Layout.topMargin: 2
+                                        text: "ESQUEMA DE COLOR"
+                                        color: Paleta.primary
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 8
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        font.letterSpacing: 1.4
                                     }
 
-                                    Deslizador {
-                                        id: sliderContraste
+                                    Flow {
+                                        id: flujoEsquemas
                                         Layout.fillWidth: true
-                                        from: -1
-                                        to: 1
-                                        stepSize: 0.1
-                                        value: raiz.contrasteSeleccionado
-                                        onValueChanged: {
-                                            var v = Math.round(value * 10) / 10
-                                            if (Math.abs(raiz.contrasteSeleccionado - v) > 0.0001)
-                                                raiz.contrasteSeleccionado = v
+                                        Layout.preferredHeight: implicitHeight
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: raiz.temasEsquemas
+                                            delegate: Rectangle {
+                                                id: chipEsquema
+                                                property bool sel: raiz.esquemaSeleccionado === modelData[0]
+                                                width: (flujoEsquemas.width - flujoEsquemas.spacing) / 2
+                                                height: 28
+                                                radius: 8
+                                                color: sel ? Paleta.acentoSuave : (areaEsquema.containsMouse ? Paleta.panelAlto : "transparent")
+                                                border.width: 1
+                                                border.color: sel ? Paleta.primary : (areaEsquema.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    width: parent.width - 12
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    elide: Text.ElideRight
+                                                    text: modelData[1]
+                                                    color: chipEsquema.sel ? Paleta.primary : Paleta.onSurface
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: 9
+                                                    font.bold: true
+                                                }
+
+                                                MouseArea {
+                                                    id: areaEsquema
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    onClicked: raiz.seleccionarTemaEsquema(modelData[0])
+                                                }
+                                            }
                                         }
                                     }
 
                                     Text {
-                                        text: "Máximo"
-                                        color: Paleta.onSurfaceVariant
+                                        Layout.topMargin: 2
+                                        text: "MODO"
+                                        color: Paleta.primary
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 8
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        font.letterSpacing: 1.4
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: raiz.temasModos
+                                            delegate: Rectangle {
+                                                id: chipModo
+                                                property bool sel: raiz.modoSeleccionado === modelData[0]
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 28
+                                                radius: 8
+                                                color: sel ? Paleta.acentoSuave : (areaModo.containsMouse ? Paleta.panelAlto : "transparent")
+                                                border.width: 1
+                                                border.color: sel ? Paleta.primary : (areaModo.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: modelData[1]
+                                                    color: chipModo.sel ? Paleta.primary : Paleta.onSurface
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: 9
+                                                    font.bold: true
+                                                }
+
+                                                MouseArea {
+                                                    id: areaModo
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    onClicked: raiz.seleccionarTemaModo(modelData[0])
+                                                }
+                                            }
+                                        }
                                     }
 
                                     Text {
-                                        Layout.preferredWidth: 40
-                                        horizontalAlignment: Text.AlignRight
-                                        text: (raiz.contrasteSeleccionado > 0 ? "+" : "") + Number(raiz.contrasteSeleccionado).toFixed(1)
+                                        Layout.topMargin: 2
+                                        text: "CONTRASTE"
                                         color: Paleta.primary
                                         font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
+                                        font.pixelSize: 12
                                         font.bold: true
+                                        font.letterSpacing: 1.4
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Text {
+                                            text: "Mínimo"
+                                            color: Paleta.onSurfaceVariant
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 8
+                                        }
+
+                                        Deslizador {
+                                            id: sliderContraste
+                                            Layout.fillWidth: true
+                                            from: -1
+                                            to: 1
+                                            stepSize: 0.1
+                                            value: raiz.contrasteSeleccionado
+                                            onValueChanged: {
+                                                var v = Math.round(value * 10) / 10
+                                                if (Math.abs(raiz.contrasteSeleccionado - v) > 0.0001)
+                                                    raiz.contrasteSeleccionado = v
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "Máximo"
+                                            color: Paleta.onSurfaceVariant
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 8
+                                        }
+
+                                        Text {
+                                            Layout.preferredWidth: 40
+                                            horizontalAlignment: Text.AlignRight
+                                            text: (raiz.contrasteSeleccionado > 0 ? "+" : "") + Number(raiz.contrasteSeleccionado).toFixed(1)
+                                            color: Paleta.primary
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    visible: raiz.paletaSeleccionada !== "auto"
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Text {
+                                        Layout.topMargin: 2
+                                        text: "TEMAS FAMOSOS (paleta fija)"
+                                        color: Paleta.primary
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        font.letterSpacing: 1.4
+                                    }
+
+                                    Flow {
+                                        id: flujoPaletas
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: implicitHeight
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: raiz.temasPaletas
+                                            delegate: Rectangle {
+                                                id: tarjetaPaleta
+                                                property var paleta: modelData
+                                                property bool sel: raiz.paletaSeleccionada === paleta.id
+                                                width: (flujoPaletas.width - flujoPaletas.spacing) / 2
+                                                height: 32
+                                                radius: 8
+                                                color: sel ? Paleta.acentoSuave : (areaPaleta.containsMouse ? Paleta.panelAlto : "transparent")
+                                                border.width: 1
+                                                border.color: sel ? Paleta.primary : (areaPaleta.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 7
+                                                    anchors.rightMargin: 7
+                                                    spacing: 5
+
+                                                    Row {
+                                                        spacing: 2
+                                                        Repeater {
+                                                            model: 4
+                                                            delegate: Rectangle {
+                                                                width: 8
+                                                                height: 8
+                                                                radius: 4
+                                                                color: tarjetaPaleta.paleta && tarjetaPaleta.paleta.colores
+                                                                       ? tarjetaPaleta.paleta.colores[index]
+                                                                       : Paleta.primary
+                                                            }
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        text: tarjetaPaleta.paleta.nombre
+                                                        color: tarjetaPaleta.sel ? Paleta.primary : Paleta.onSurface
+                                                        font.family: "JetBrainsMono Nerd Font"
+                                                        font.pixelSize: 8
+                                                        font.bold: true
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: areaPaleta
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    onClicked: raiz.seleccionarTemaPaleta(tarjetaPaleta.paleta.id)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Paletas de los temas más populares de Hyprland y editores. La paleta manda sobre el esquema/modo/contraste automático; el fondo se aplica igualmente."
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 9
+                                        wrapMode: Text.WordWrap
                                     }
                                 }
 
@@ -2277,12 +2464,12 @@ PanelWindow {
                                     spacing: 8
 
                                     Repeater {
-                                        model: [Paleta.primary, Paleta.secondary, Paleta.tertiary, Paleta.surfaceContainer, Paleta.error]
+                                        model: 5
                                         delegate: Rectangle {
                                             Layout.preferredWidth: 34
                                             Layout.preferredHeight: 34
                                             radius: 9
-                                            color: modelData
+                                            color: raiz.colorVistaPrevia(index)
                                             border.width: 1
                                             border.color: Paleta.outlineVariant
                                         }
