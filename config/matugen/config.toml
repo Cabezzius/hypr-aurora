@@ -4,16 +4,17 @@ reload_apps = false
 [templates.waybar]
 input_path = "@HOME@/.config/matugen/templates/waybar.css"
 output_path = "@HOME@/.config/waybar/style.css"
-post_hook = "pkill -SIGUSR2 -x waybar || true"
+post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true; pkill -SIGUSR2 -x waybar || true"
 
 [templates.wofi]
 input_path = "@HOME@/.config/matugen/templates/wofi.css"
 output_path = "@HOME@/.config/wofi/hypr-menu.css"
+post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true"
 
 [templates.mako]
 input_path = "@HOME@/.config/matugen/templates/mako.conf"
 output_path = "@HOME@/.config/mako/config"
-post_hook = "makoctl reload || true"
+post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true; makoctl reload || true"
 
 [templates.hyprland]
 input_path = "@HOME@/.config/matugen/templates/hypr-colores.lua"

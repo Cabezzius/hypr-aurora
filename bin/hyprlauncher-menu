@@ -56,6 +56,39 @@ CAT_ICONO = {
 }
 _CONVERSIONES: dict[Path, Path | None] = {}
 
+# Iconos de categoría: PNG 64×64 dibujados con la paleta actual de matugen.
+COLORES_JS = HOME / ".config" / "quickshell" / "panel" / "Colores.js"
+ICONOS_VERSION = 2
+GLIFOS_CATEGORIA = {
+    "recientes": "\uf1da",
+    "desarrollo": "\uf121",
+    "juegos": "\uf11b",
+    "graficos": "\uf1fc",
+    "multimedia": "\uf001",
+    "oficina": "\uf0f6",
+    "internet": "\uf0ac",
+    "sistema": "\uf013",
+    "utilidades": "\uf0ad",
+    "otros": "\uf141",
+    "todas": "\uf00a",
+    "volver": "\uf060",
+    "generica": "\uf15b",
+}
+PALETA_DEFECTO = {
+    "primary": "#8839ef",
+    "onPrimary": "#eff1f5",
+    "secondary": "#1e66f5",
+    "tertiary": "#ea76cb",
+    "surface": "#eff1f5",
+    "surfaceLowest": "#dce0e8",
+    "surfaceContainer": "#e6e9ef",
+    "surfaceHigh": "#ccd0da",
+    "onSurface": "#4c4f69",
+    "onSurfaceVariant": "#6c6f85",
+    "outlineVariant": "#bcc0cc",
+    "error": "#d20f39",
+}
+
 # Orden de prioridad de categorías (la primera que coincida gana)
 CATEGORIAS: list[tuple[str, set[str]]] = [
     ("Desarrollo", {
@@ -318,6 +351,96 @@ def preparar_icono(ruta: Path | None) -> Path | None:
     if ruta.suffix.lower() in (".svg", ".svgz"):
         return convertir_svg_a_png(ruta)
     return None
+
+
+def leer_paleta_actual() -> dict[str, str]:
+    """Lee la paleta generada por matugen para Quickshell (con reserva segura)."""
+    paleta = dict(PALETA_DEFECTO)
+    try:
+        texto = COLORES_JS.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return paleta
+    for clave, valor in re.findall(r'var\s+(\w+)\s*=\s*"(#[0-9a-fA-F]{6})"', texto):
+        if clave in paleta:
+            paleta[clave] = valor
+    return paleta
+
+
+def _hex_rgb(valor: str) -> tuple[float, float, float]:
+    valor = valor.lstrip("#")
+    return tuple(int(valor[i:i + 2], 16) / 255.0 for i in (0, 2, 4))  # type: ignore[return-value]
+
+
+def _rect_redondeado(ctx, x: float, y: float, w: float, h: float, r: float) -> None:
+    import math
+    ctx.new_sub_path()
+    ctx.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    ctx.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    ctx.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    ctx.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    ctx.close_path()
+
+
+def regenerar_iconos_categoria(force: bool = False) -> None:
+    """Dibuja los iconos de categoría centrados y con los colores del tema actual."""
+    try:
+        import cairo
+        import gi
+        gi.require_version("Pango", "1.0")
+        gi.require_version("PangoCairo", "1.0")
+        from gi.repository import Pango, PangoCairo
+    except (ImportError, ValueError):
+        return
+    paleta = leer_paleta_actual()
+    sello = json.dumps({
+        "version": ICONOS_VERSION,
+        "paleta": paleta,
+        "glifos": GLIFOS_CATEGORIA,
+    }, sort_keys=True, ensure_ascii=False)
+    sello_path = ICONOS_DIR / ".tema-iconos"
+    if not force and (ICONOS_DIR / "cat-todas.png").exists():
+        try:
+            if sello_path.read_text(encoding="utf-8") == sello:
+                return
+        except OSError:
+            pass
+    try:
+        ICONOS_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return
+    color_fondo = _hex_rgb(paleta.get("surfaceContainer", PALETA_DEFECTO["surfaceContainer"]))
+    color_acento = _hex_rgb(paleta.get("primary", PALETA_DEFECTO["primary"]))
+    for slug, glifo in GLIFOS_CATEGORIA.items():
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64)
+        ctx = cairo.Context(surface)
+        _rect_redondeado(ctx, 3, 3, 58, 58, 15)
+        ctx.set_source_rgb(*color_fondo)
+        ctx.fill_preserve()
+        ctx.set_source_rgba(*color_acento, 0.65)
+        ctx.set_line_width(2)
+        ctx.stroke()
+        layout = PangoCairo.create_layout(ctx)
+        try:
+            layout.set_font_description(Pango.FontDescription(
+                "JetBrainsMono Nerd Font Bold 29"
+            ))
+        except Exception:
+            pass
+        layout.set_text(glifo, -1)
+        PangoCairo.update_layout(ctx, layout)
+        tinta, _logico = layout.get_pixel_extents()
+        x = (64 - tinta.width) / 2 - tinta.x
+        y = (64 - tinta.height) / 2 - tinta.y
+        ctx.move_to(x, y)
+        ctx.set_source_rgb(*color_acento)
+        PangoCairo.show_layout(ctx, layout)
+        tmp = ICONOS_DIR / f".cat-{slug}.tmp"
+        surface.write_to_png(str(tmp))
+        tmp.replace(ICONOS_DIR / f"cat-{slug}.png")
+    try:
+        sello_path.write_text(sello, encoding="utf-8")
+    except OSError:
+        pass
 
 
 def icono_categoria(etiqueta: str) -> Path | None:
@@ -1048,6 +1171,7 @@ def main() -> int:
         return 0
     if not _tomar_lock():
         return 0
+    regenerar_iconos_categoria()
     if "--windows" in sys.argv:
         return modo_ventanas()
     if "--emoji" in sys.argv:

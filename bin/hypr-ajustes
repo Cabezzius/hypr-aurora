@@ -68,6 +68,23 @@ KB_OPTIONS = [
     ("ctrl:nocaps", "Bloq Mayús = Ctrl"),
     ("compose:ralt", "Alt derecha = tecla Compose"),
 ]
+FUENTES = [
+    ("JetBrainsMono Nerd Font", "JetBrainsMono Nerd Font"),
+    ("JetBrainsMono Nerd Font Mono", "JetBrainsMono NF Mono"),
+    ("JetBrainsMono Nerd Font Propo", "JetBrainsMono NF Propo"),
+    ("Hack", "Hack"),
+    ("Adwaita Mono", "Adwaita Mono"),
+    ("Adwaita Sans", "Adwaita Sans"),
+    ("Noto Sans", "Noto Sans"),
+    ("Liberation Mono", "Liberation Mono"),
+    ("Liberation Sans", "Liberation Sans"),
+]
+
+# Archivos de estilo a los que se aplica la tipografía global
+WOFI_CSS = HOME / ".config" / "wofi" / "hypr-menu.css"
+WAYBAR_CSS = HOME / ".config" / "waybar" / "style.css"
+MAKO_CONF = HOME / ".config" / "mako" / "config"
+HYPRLOCK_CONF = HOME / ".config" / "hypr" / "hyprlock.conf"
 
 # tipo, defecto, min/max o lista de valores, grupo para el panel
 ESQUEMA: dict[str, dict] = {
@@ -89,6 +106,8 @@ ESQUEMA: dict[str, dict] = {
     "force_split": {"tipo": "int_enum", "defecto": 2, "opciones": [x[0] for x in FORCE_SPLIT]},
     "kb_layout": {"tipo": "enum", "defecto": "es", "opciones": [x[0] for x in KB_LAYOUTS]},
     "kb_options": {"tipo": "enum", "defecto": "", "opciones": [x[0] for x in KB_OPTIONS]},
+    "fuente": {"tipo": "enum", "defecto": "JetBrainsMono Nerd Font", "opciones": [x[0] for x in FUENTES]},
+    "escala_fuente": {"tipo": "float", "defecto": 1.0, "min": 0.8, "max": 1.3, "paso": 0.05},
 }
 
 VALORES_POR_DEFECTO = {k: v["defecto"] for k, v in ESQUEMA.items()}
@@ -232,6 +251,77 @@ def escribir_overrides(overrides: dict) -> None:
     tmp.replace(CONFIG)
 
 
+def _escribir_si_cambia(ruta: Path, texto: str) -> bool:
+    try:
+        if ruta.read_text(encoding="utf-8") == texto:
+            return False
+        tmp = ruta.with_suffix(ruta.suffix + ".tmp")
+        tmp.write_text(texto, encoding="utf-8")
+        tmp.replace(ruta)
+        return True
+    except OSError:
+        return False
+
+
+def _aplicar_fuente_css(ruta: Path, fuente: str, tamano: int) -> bool:
+    try:
+        texto = ruta.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    bloque = re.search(r"(?<![\w.-])\*\s*\{[^}]*\}", texto)
+    if not bloque:
+        return False
+    original = bloque.group(0)
+    familias = [fuente]
+    for respaldo in ("Noto Sans", "JetBrainsMono Nerd Font"):
+        if respaldo not in familias:
+            familias.append(respaldo)
+    familia_css = ", ".join(f'"{f}"' for f in familias) + ", sans-serif"
+    nuevo = re.sub(
+        r"font-family:\s*[^;]+;",
+        f"font-family: {familia_css};",
+        original,
+        count=1,
+    )
+    nuevo = re.sub(r"font-size:\s*\d+(?:\.\d+)?px;", f"font-size: {tamano}px;", nuevo, count=1)
+    return _escribir_si_cambia(ruta, texto[:bloque.start()] + nuevo + texto[bloque.end():])
+
+
+def aplicar_tipografia() -> dict:
+    """Aplica fuente y escala a panel (vía ajustes), Waybar, wofi, mako y hyprlock."""
+    overrides = leer_overrides()
+    fuente = str(overrides.get("fuente", VALORES_POR_DEFECTO["fuente"]))
+    try:
+        escala = float(overrides.get("escala_fuente", VALORES_POR_DEFECTO["escala_fuente"]))
+    except (TypeError, ValueError):
+        escala = 1.0
+    escala = max(0.8, min(1.3, escala))
+    px = max(9, round(13 * escala))
+    px_mako = max(7, round(10 * escala))
+    cambios: list[str] = []
+    if _aplicar_fuente_css(WOFI_CSS, fuente, px):
+        cambios.append("wofi")
+    if _aplicar_fuente_css(WAYBAR_CSS, fuente, px):
+        cambios.append("waybar")
+        _run(["pkill", "-SIGUSR2", "-x", "waybar"], timeout=2)
+    try:
+        texto = MAKO_CONF.read_text(encoding="utf-8")
+        nuevo = re.sub(r"(?m)^font=.*$", f"font={fuente} {px_mako}", texto, count=1)
+        if _escribir_si_cambia(MAKO_CONF, nuevo):
+            cambios.append("mako")
+            _run(["makoctl", "reload"], timeout=2)
+    except OSError:
+        pass
+    try:
+        texto = HYPRLOCK_CONF.read_text(encoding="utf-8")
+        nuevo = re.sub(r"(?m)^\$font\s*=.*$", f"$font = {fuente}", texto, count=1)
+        if _escribir_si_cambia(HYPRLOCK_CONF, nuevo):
+            cambios.append("hyprlock")
+    except OSError:
+        pass
+    return {"ok": True, "fuente": fuente, "escala": escala, "cambios": cambios}
+
+
 def recargar() -> None:
     r = _run([HYPRCTL, "reload"], timeout=8)
     if not r or r.returncode != 0:
@@ -247,12 +337,14 @@ def recargar() -> None:
 def guardar(overrides: dict, recargar_hypr: bool) -> None:
     anterior = leer_overrides()
     escribir_overrides(overrides)
+    aplicar_tipografia()
     if not recargar_hypr:
         return
     try:
         recargar()
     except Exception:
         escribir_overrides(anterior)
+        aplicar_tipografia()
         try:
             recargar()
         except Exception:
@@ -274,6 +366,7 @@ def listar() -> int:
             "force_split": [[k, t] for k, t in FORCE_SPLIT],
             "kb_layout": [[k, t] for k, t in KB_LAYOUTS],
             "kb_options": [[k, t] for k, t in KB_OPTIONS],
+            "fuente": [[k, t] for k, t in FUENTES],
         },
     }, ensure_ascii=False))
     return 0
@@ -348,6 +441,8 @@ def main() -> int:
         return restablecer(args[1], not no_reload)
     if cmd == "--reset-all":
         return restablecer_todo(not no_reload)
+    if cmd == "--aplicar-tipografia":
+        return _json(aplicar_tipografia())
     return _json({"ok": False, "error": f"Opción desconocida: {cmd}"}, 2)
 
 

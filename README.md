@@ -61,8 +61,11 @@ progresivo y más.
   respaldado por `hypr-ajustes` y `~/.config/hypr/ajustes_usuario.lua`; incluye gaps,
   borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, layout,
   ancho de columna en scrolling (1.0 por defecto: ancho completo, también en el
-  espacio mágico), force_split, 21 distribuciones de teclado y opciones XKB. Se
+  espacio mágico), escala de fuente, 9 fuentes de interfaz (panel, Waybar, wofi,
+  mako y bloqueo), force_split, 21 distribuciones de teclado y opciones XKB. Se
   aplica con `hyprctl reload` y revierte si hay errores.
+- **Menú de apps:** iconos de categoría 64×64 con glifo Nerd Font centrado y
+  colores de la paleta matugen actual; se regeneran solos al cambiar el tema.
 - **Temas:** panel «Temas» con miniaturas de fondos, paleta **Automática**
   (10 esquemas de matugen: Tonal Spot, Vibrante, Expresivo, Fiel, Contenido,
   Neutro, Monocromo, Arcoíris, Ensalada de frutas, Inteligente; modo

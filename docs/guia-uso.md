@@ -35,7 +35,7 @@ Otros archivos de `~/.local/bin/`: `godot` (enlace a `Godot_v4.8-stable_linux.x8
 ### Datos y caché de los scripts
 | Ruta | Contenido |
 |---|---|
-| `~/.local/share/hyprlauncher-menu/icons/` | Iconos de categoría propios (`cat-*.png`), 64×64 con glifo Nerd Font. |
+| `~/.local/share/hyprlauncher-menu/icons/` | Iconos de categoría propios (`cat-*.png`), 64×64 con glifo Nerd Font centrado y dibujados automáticamente con la paleta de matugen (se regeneran al cambiar de tema). |
 | `~/.cache/hyprlauncher-menu/icons/` | Iconos de apps convertidos de SVG a PNG (se regeneran solos). |
 | `$XDG_RUNTIME_DIR/hyprlauncher-menu.lock` | Lock para no abrir dos menús/selectores a la vez. |
 
@@ -75,7 +75,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
    y se movieron sus enlaces de `graphical-session.target.wants` a `hyprland-session.target.wants`.
 5. **Menú de apps:** se comprobó que `hyprlauncher -m` (modo dmenu) no muestra iconos, así que se pasó el menú a **wofi en modo dmenu** con CSS propio. Wofi va en modo ventana normal (`normal_window=true`) para que un clic fuera le quite el foco; un bind temporal de ratón no consumible detecta el clic fuera y cierra el menú. Los SVG de iconos se convierten a PNG con `rsvg-convert` porque el gdk-pixbuf del sistema no trae cargador SVG.
 6. **Scripts:** están en Python 3 con docstrings; se probaron con `--dump` (menú), espacios de trabajo temporales con ventanas `kitty --class wm-test` (gestor de ventanas), y capturas reales con `grim` (swappy).
-7. **Iconos de categoría:** se generaron una vez con `rsvg-convert` a partir de SVG con glifos de `JetBrainsMono Nerd Font`.
+7. **Iconos de categoría:** `hyprlauncher-menu` los dibuja automáticamente con cairo + PangoCairo a 64×64 usando la paleta actual de matugen (`~/.config/quickshell/panel/Colores.js`): fondo redondeado `surfaceContainer`, borde y glifo `primary`, y glifo Nerd Font centrado por su caja de tinta real. Un sello `.tema-iconos` detecta cambios de tema y los regenera al abrir el menú.
 
 ---
 
@@ -412,10 +412,10 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 
 ### Ajustes visuales y de teclado (`hypr-ajustes`)
 - `~/.local/bin/hypr-ajustes` (Python) gestiona overrides en `~/.config/hypr/ajustes_usuario.lua` (`return { ["gaps_in"] = 5, ["smart_gaps"] = true, ["kb_layout"] = "es", ... }`). `hyprland.lua` lo carga con `pcall(require, "ajustes_usuario")` y aplica `ajuste(clave, defecto)` a márgenes, borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, resize_on_border, preserve_split, scrolling_column_width, layout, force_split, kb_layout y kb_options.
-- Valores por defecto actuales: `gaps_in=5`, `gaps_out=20`, `border_size=2`, `rounding=10`, `active_opacity=1.0`, `inactive_opacity=1.0`, `blur_size=3`, `blur_enabled=true`, `shadow_enabled=true`, `animations_enabled=true`, `smart_gaps=true`, `resize_on_border=false`, `preserve_split=true`, `scrolling_column_width=1.0`, `layout="dwindle"`, `force_split=2`, `kb_layout="es"`, `kb_options=""`.
+- Valores por defecto actuales: `gaps_in=5`, `gaps_out=20`, `border_size=2`, `rounding=10`, `active_opacity=1.0`, `inactive_opacity=1.0`, `blur_size=3`, `blur_enabled=true`, `shadow_enabled=true`, `animations_enabled=true`, `smart_gaps=true`, `resize_on_border=false`, `preserve_split=true`, `scrolling_column_width=1.0`, `layout="dwindle"`, `force_split=2`, `kb_layout="es"`, `kb_options=""`, `fuente="JetBrainsMono Nerd Font"`, `escala_fuente=1.0`.
 - **Smart gaps:** las reglas `workspace_rule`/`window_rule` que ponen gaps y borde a 0 con una sola ventana solo se registran si `smart_gaps` es verdadero; al desactivarlo desde el panel y recargar desaparecen.
-- **Panel:** botón **󰒓 Ajustes** en la cabecera → vista **AJUSTES DEL ESCRITORIO** con sliders (márgenes, borde, redondeo, opacidades, blur, ancho de columna en scrolling), interruptores (smart gaps, blur, sombras, animaciones, redimensionar desde borde, conservar división), chips de layout/force split y de idioma del teclado (21 distribuciones) y opciones XKB (cambiar idioma con Alt+Shift o SUPER+Espacio, Bloq Mayús = Esc/Ctrl, intercambiar Esc y Bloq Mayús, Alt derecha = Compose). Cada cambio se guarda y aplica con `hyprctl reload` (revierte si `configerrors`); botón «Restablecer ajustes». IPC: `openAjustes|closeAjustes|setSetting <clave> <valor>|resetAllSettings|reloadSettings`.
-- CLI: `hypr-ajustes --list` (JSON con `valores`, `defectos`, `sobrescritos` y `opciones`), `--set CLAVE VALOR`, `--reset CLAVE`, `--reset-all`, `--no-reload`; valida tipos, rangos y opciones y revierte si falla la recarga. El modo del monitor y los colores de matugen se gestionan aparte (`hyprland.lua` y `hypr-wallpaper`).
+- **Panel:** botón **󰒓 Ajustes** en la cabecera → vista **AJUSTES DEL ESCRITORIO** con sliders (márgenes, borde, redondeo, opacidades, blur, ancho de columna en scrolling, escala de fuente), interruptores (smart gaps, blur, sombras, animaciones, redimensionar desde borde, conservar división), chips de layout/force split, idioma del teclado (21 distribuciones), opciones XKB (cambiar idioma con Alt+Shift o SUPER+Espacio, Bloq Mayús = Esc/Ctrl, intercambiar Esc y Bloq Mayús, Alt derecha = Compose) y tipografía (9 fuentes instaladas; se aplica al panel, Waybar, wofi, mako y hyprlock). El panel es responsivo: títulos/textos largos usan elipsis y los layouts pueden encogerse, evitando desbordes por la derecha en todas las vistas. Cada cambio se guarda y aplica con `hyprctl reload` (revierte si `configerrors`); botón «Restablecer ajustes». IPC: `openAjustes|closeAjustes|setSetting <clave> <valor>|resetAllSettings|reloadSettings`.
+- CLI: `hypr-ajustes --list` (JSON con `valores`, `defectos`, `sobrescritos` y `opciones`), `--set CLAVE VALOR`, `--reset CLAVE`, `--reset-all`, `--aplicar-tipografia`, `--no-reload`; valida tipos, rangos y opciones y revierte si falla la recarga. La tipografía se propaga con `--aplicar-tipografia` (también en los post-hooks de matugen para Waybar/wofi/mako). El modo del monitor y los colores de matugen se gestionan aparte (`hyprland.lua` y `hypr-wallpaper`).
 
 
 ---

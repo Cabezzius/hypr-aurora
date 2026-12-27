@@ -44,7 +44,7 @@ PanelWindow {
     property var gruposFiltro: ["Todos", "Aplicaciones", "Ventanas", "Espacios", "Layout", "Grupos", "Paneles", "Escritorio", "Sistema", "Capturas", "Personalizados"]
     property var ajustesValores: ({})
     property var ajustesDefectos: ({})
-    property var ajustesOpciones: ({ layout: [], force_split: [], kb_layout: [], kb_options: [] })
+    property var ajustesOpciones: ({ layout: [], force_split: [], kb_layout: [], kb_options: [], fuente: [] })
     property var ajustesSobrescritos: []
     property string mensajeAjustes: ""
     property bool cargandoAjustes: false
@@ -88,6 +88,20 @@ PanelWindow {
     property string accionSeleccionadaId: ""
     property string simboloSeleccionado: ""
     property bool modoComandoAvanzado: false
+    readonly property string fuenteUI: {
+        var v = (ajustesValores && ajustesValores.fuente) ? String(ajustesValores.fuente) : ""
+        return v !== "" ? v : "JetBrainsMono Nerd Font"
+    }
+    readonly property real escalaUI: {
+        var v = Number((ajustesValores && ajustesValores.escala_fuente !== undefined) ? ajustesValores.escala_fuente : 1.0)
+        return (v >= 0.8 && v <= 1.3) ? v : 1.0
+    }
+
+    function fs(n) {
+        return Math.max(7, Math.round(Number(n) * raiz.escalaUI))
+    }
+
+    Component.onCompleted: raiz.cargarAjustes()
 
     readonly property var audioData: (datos && datos.audio) ? datos.audio : ({ sink: null, sources: [], streams: [] })
     readonly property var sinkData: (audioData && audioData.sink) ? audioData.sink : ({ vol: 0, mute: false, desc: "Sin salida de audio" })
@@ -247,7 +261,7 @@ PanelWindow {
             if (d && d.ok) {
                 raiz.ajustesValores = d.valores || ({})
                 raiz.ajustesDefectos = d.defectos || ({})
-                raiz.ajustesOpciones = d.opciones || ({ layout: [], force_split: [], kb_layout: [], kb_options: [] })
+                raiz.ajustesOpciones = d.opciones || ({ layout: [], force_split: [], kb_layout: [], kb_options: [], fuente: [] })
                 raiz.ajustesSobrescritos = d.sobrescritos || []
             }
         } catch (e) {
@@ -1417,11 +1431,12 @@ PanelWindow {
         id: tarjeta
         anchors.centerIn: parent
         width: Math.min(1180, parent.width - 96)
-        height: Math.min(840, parent.height - 84)
+        height: Math.min(880, parent.height - 60)
         radius: 22
         color: Paleta.surface
         border.width: 1
         border.color: Paleta.borde
+        clip: true
         z: 1
 
         Rectangle {
@@ -1448,22 +1463,31 @@ PanelWindow {
             // ---------- Cabecera ----------
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 18
+                Layout.minimumWidth: 0
+                spacing: 10
 
                 ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     spacing: 2
                     Text {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        elide: Text.ElideRight
                         text: raiz.vista === "atajos" ? "ATAJOS DE TECLADO"
                               : (raiz.vista === "ajustes" ? "AJUSTES DEL ESCRITORIO"
                                  : (raiz.vista === "temas" ? "TEMAS Y COLORES"
                                     : (raiz.vista === "red" ? "RED Y BLUETOOTH" : "PANEL DE CONTROL")))
                         color: Paleta.primary
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 24
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(22)
                         font.bold: true
-                        font.letterSpacing: 2
+                        font.letterSpacing: 1
                     }
                     Text {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        elide: Text.ElideRight
                         text: raiz.vista === "atajos"
                               ? "Personaliza las combinaciones · se aplican al instante"
                               : (raiz.vista === "ajustes"
@@ -1474,23 +1498,21 @@ PanelWindow {
                                        ? "Wi-Fi, conexiones y Bluetooth · NetworkManager / BlueZ"
                                        : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—"))))
                         color: Paleta.onSurfaceVariant
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 12
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
                     }
                 }
 
-                Item { Layout.fillWidth: true }
-
                 RowLayout {
-                    spacing: 6
-                    Rectangle { width: 14; height: 14; radius: 7; color: Paleta.primary }
-                    Rectangle { width: 14; height: 14; radius: 7; color: Paleta.secondary }
-                    Rectangle { width: 14; height: 14; radius: 7; color: Paleta.tertiary }
-                    Rectangle { width: 14; height: 14; radius: 7; color: Paleta.error }
+                    spacing: 5
+                    Rectangle { width: 12; height: 12; radius: 6; color: Paleta.primary }
+                    Rectangle { width: 12; height: 12; radius: 6; color: Paleta.secondary }
+                    Rectangle { width: 12; height: 12; radius: 6; color: Paleta.tertiary }
+                    Rectangle { width: 12; height: 12; radius: 6; color: Paleta.error }
                 }
 
                 Rectangle {
-                    width: 92
+                    width: 82
                     height: 34
                     radius: 10
                     color: areaAtajos.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -1500,8 +1522,8 @@ PanelWindow {
                         anchors.centerIn: parent
                         text: raiz.vista === "atajos" ? "← Volver" : "󰌌  Atajos"
                         color: raiz.vista === "atajos" ? Paleta.primary : Paleta.onSurface
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
                         font.bold: true
                     }
                     MouseArea {
@@ -1518,7 +1540,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 96
+                    width: 86
                     height: 34
                     radius: 10
                     color: areaAjustes.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -1528,8 +1550,8 @@ PanelWindow {
                         anchors.centerIn: parent
                         text: raiz.vista === "ajustes" ? "← Volver" : "󰒓  Ajustes"
                         color: raiz.vista === "ajustes" ? Paleta.primary : Paleta.onSurface
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
                         font.bold: true
                     }
                     MouseArea {
@@ -1546,7 +1568,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 90
+                    width: 82
                     height: 34
                     radius: 10
                     color: areaTemas.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -1556,8 +1578,8 @@ PanelWindow {
                         anchors.centerIn: parent
                         text: raiz.vista === "temas" ? "← Volver" : "󰏘  Temas"
                         color: raiz.vista === "temas" ? Paleta.primary : Paleta.onSurface
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
                         font.bold: true
                     }
                     MouseArea {
@@ -1574,7 +1596,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 96
+                    width: 86
                     height: 34
                     radius: 10
                     color: areaRed.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -1584,8 +1606,8 @@ PanelWindow {
                         anchors.centerIn: parent
                         text: raiz.vista === "red" ? "← Volver" : "󰤨  Red/BT"
                         color: raiz.vista === "red" ? Paleta.primary : Paleta.onSurface
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
                         font.bold: true
                     }
                     MouseArea {
@@ -1602,7 +1624,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 86
+                    width: 78
                     height: 34
                     radius: 10
                     color: areaAyuda.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -1612,8 +1634,8 @@ PanelWindow {
                         anchors.centerIn: parent
                         text: "󰋖  Ayuda"
                         color: Paleta.onSurface
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 12
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
                         font.bold: true
                     }
                     MouseArea {
@@ -1625,20 +1647,23 @@ PanelWindow {
                 }
 
                 ColumnLayout {
+                    Layout.preferredWidth: 165
+                    Layout.minimumWidth: 0
                     spacing: 2
                     Text {
                         text: raiz.hora
                         color: Paleta.onSurface
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 28
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(26)
                         font.bold: true
                         Layout.alignment: Qt.AlignRight
                     }
                     Text {
                         text: raiz.fecha
                         color: Paleta.onSurfaceVariant
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 12
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(10)
+                        elide: Text.ElideRight
                         Layout.alignment: Qt.AlignRight
                     }
                 }
@@ -1646,6 +1671,7 @@ PanelWindow {
 
             Rectangle {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 height: 1
                 color: Paleta.borde
             }
@@ -1654,12 +1680,14 @@ PanelWindow {
             RowLayout {
                 visible: raiz.vista === "principal"
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 Layout.fillHeight: true
                 spacing: 26
 
                 // ===== Columna izquierda: audio =====
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     Layout.fillHeight: true
                     Layout.preferredWidth: 620
                     spacing: 12
@@ -1667,8 +1695,8 @@ PanelWindow {
                     Text {
                         text: "AUDIO"
                         color: Paleta.primary
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 13
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(13)
                         font.bold: true
                         font.letterSpacing: 1.5
                     }
@@ -1676,6 +1704,7 @@ PanelWindow {
                     // Salida maestra
                     Rectangle {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.preferredHeight: 74
                         radius: 14
                         color: Paleta.panel
@@ -1698,8 +1727,8 @@ PanelWindow {
                                     anchors.centerIn: parent
                                     text: raiz.sinkData.mute ? "󰝟" : "󰕾"
                                     color: raiz.sinkData.mute ? Paleta.secondary : Paleta.tertiary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 17
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(17)
                                 }
                                 MouseArea {
                                     id: areaMasterMute
@@ -1711,25 +1740,28 @@ PanelWindow {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 2
 
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     spacing: 8
                                     Text {
                                         text: raiz.sinkData.desc
                                         color: Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 12
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
                                         font.bold: true
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                     }
                                     Text {
                                         text: Math.round(masterSlider.value) + "%"
                                         color: Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 12
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
                                         font.bold: true
                                     }
                                 }
@@ -1737,6 +1769,7 @@ PanelWindow {
                                 Deslizador {
                                     id: masterSlider
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     from: 0
                                     to: 150
                                     value: 40
@@ -1756,6 +1789,7 @@ PanelWindow {
                     // Micrófono
                     Rectangle {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.preferredHeight: raiz.sourcesData.length > 0 ? 88 : 40
                         radius: 14
                         color: Paleta.panel
@@ -1779,8 +1813,8 @@ PanelWindow {
                                     anchors.centerIn: parent
                                     text: raiz.micInfo.mute ? "󰍭" : "󰍬"
                                     color: raiz.micInfo.mute ? Paleta.secondary : Paleta.tertiary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 16
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(16)
                                 }
                                 MouseArea {
                                     id: areaMicMute
@@ -1792,29 +1826,33 @@ PanelWindow {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 2
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     Text {
                                         text: raiz.micInfo.desc
                                         color: Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 12
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
                                         font.bold: true
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                     }
                                     Text {
                                         text: Math.round(micSlider.value) + "%"
                                         color: Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 12
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
                                         font.bold: true
                                     }
                                 }
                                 Deslizador {
                                     id: micSlider
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     from: 0
                                     to: 100
                                     value: 0
@@ -1837,19 +1875,20 @@ PanelWindow {
                             visible: raiz.sourcesData.length === 0
                             text: "󰍭  Sin micrófono conectado"
                             color: Paleta.onSurfaceVariant
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 12
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(12)
                         }
                     }
 
                     // Aplicaciones con audio
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Text {
                             text: "APLICACIONES"
                             color: Paleta.primary
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 13
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(13)
                             font.bold: true
                             font.letterSpacing: 1.5
                         }
@@ -1857,14 +1896,15 @@ PanelWindow {
                         Text {
                             text: raiz.streamsData.length + " con audio"
                             color: Paleta.onSurfaceVariant
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 11
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(11)
                         }
                     }
 
                     ListView {
                         id: listaApps
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.preferredHeight: raiz.streamsData.length > 0 ? Math.min(214, Math.max(58, contentHeight)) : 0
                         clip: true
                         spacing: 8
@@ -1892,8 +1932,8 @@ PanelWindow {
                                     Text {
                                         text: filaApp.fila.app
                                         color: Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 12
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
                                         font.bold: true
                                         width: 150
                                         elide: Text.ElideRight
@@ -1901,8 +1941,8 @@ PanelWindow {
                                     Text {
                                         text: filaApp.fila.media ? filaApp.fila.media : "Audio"
                                         color: Paleta.onSurfaceVariant
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
                                         width: 150
                                         elide: Text.ElideRight
                                     }
@@ -1911,6 +1951,7 @@ PanelWindow {
                                 Deslizador {
                                     id: streamSlider
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     from: 0
                                     to: 150
                                     value: filaApp.fila.vol
@@ -1927,8 +1968,8 @@ PanelWindow {
                                 Text {
                                     text: Math.round(streamSlider.value) + "%"
                                     color: Paleta.onSurface
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 11
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(11)
                                     Layout.preferredWidth: 40
                                     horizontalAlignment: Text.AlignRight
                                 }
@@ -1944,8 +1985,8 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         text: filaApp.fila.mute ? "󰝟" : "󰕾"
                                         color: filaApp.fila.mute ? Paleta.secondary : Paleta.tertiary
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 14
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(14)
                                     }
                                     MouseArea {
                                         id: areaStreamMute
@@ -1961,13 +2002,14 @@ PanelWindow {
                     Text {
                         visible: raiz.streamsData.length === 0
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.preferredHeight: 40
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         text: "Sin aplicaciones reproduciendo audio"
                         color: Paleta.onSurfaceVariant
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 12
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(12)
                     }
 
                     Item { Layout.fillHeight: true }
@@ -1975,6 +2017,7 @@ PanelWindow {
                     // Atajos de referencia
                     Rectangle {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.preferredHeight: 182
                         radius: 14
                         color: Paleta.panel
@@ -1988,16 +2031,16 @@ PanelWindow {
                             Text {
                                 text: "ATAJOS"
                                 color: Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 11
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
                                 font.bold: true
                                 font.letterSpacing: 1.5
                             }
                             Text {
                                 text: "F1 / SUPER+F1   Ayuda y atajos\nSUPER+Tab       Overview de ventanas\nSUPER+ALT+D     Panel de control\nSUPER+ALT+W     Selector de fondo\nSUPER+ALT+V     Mezclador de audio\nSUPER+CTRL+F    Pantalla completa\nSUPER+L         Bloquear pantalla"
                                 color: Paleta.onSurfaceVariant
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
                                 lineHeight: 1.3
                             }
                         }
@@ -2013,14 +2056,15 @@ PanelWindow {
                     Text {
                         text: "PANTALLA"
                         color: Paleta.primary
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 13
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(13)
                         font.bold: true
                         font.letterSpacing: 1.5
                     }
 
                     Rectangle {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.preferredHeight: 92
                         radius: 14
                         color: Paleta.panel
@@ -2034,16 +2078,18 @@ PanelWindow {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 8
                                 Text {
                                     text: "󰃟"
                                     color: Paleta.secondary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 16
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(16)
                                 }
                                 Deslizador {
                                     id: brilloSlider
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     from: 5
                                     to: 100
                                     value: 60
@@ -2059,8 +2105,8 @@ PanelWindow {
                                 Text {
                                     text: Math.round(brilloSlider.value) + "%"
                                     color: Paleta.onSurface
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
                                     font.bold: true
                                     Layout.preferredWidth: 40
                                     horizontalAlignment: Text.AlignRight
@@ -2069,20 +2115,22 @@ PanelWindow {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Text {
                                     text: (raiz.monData.name || "Monitor") + "  ·  " + (raiz.monData.mode || "—")
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 10
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(10)
                                     elide: Text.ElideRight
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                 }
                                 Text {
                                     text: "DDC/CI"
                                     color: Paleta.onSurfaceVariant
                                     opacity: 0.7
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 9
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
                                 }
                             }
                         }
@@ -2091,8 +2139,8 @@ PanelWindow {
                     Text {
                         text: "ACCIONES"
                         color: Paleta.primary
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 13
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(13)
                         font.bold: true
                         font.letterSpacing: 1.5
                     }
@@ -2100,6 +2148,7 @@ PanelWindow {
                     GridLayout {
                         id: gridAcciones
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         columns: 2
                         columnSpacing: 10
                         rowSpacing: 10
@@ -2113,6 +2162,7 @@ PanelWindow {
                                                        || (modelData.id === "idle" && raiz.idleActivo)
                                                        || (modelData.id === "rec" && raiz.grabando))
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: 44
                                 radius: 12
                                 color: botonAccion.activo ? Paleta.acentoSuave : (botonAccion.encima ? Paleta.panelAlto : Paleta.panel)
@@ -2126,8 +2176,8 @@ PanelWindow {
                                     elide: Text.ElideRight
                                     text: (modelData.id === "rec" && raiz.grabando) ? "󰑊  Detener grabación" : modelData.texto
                                     color: botonAccion.activo ? Paleta.primary : Paleta.onSurface
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
                                     font.bold: true
                                 }
 
@@ -2144,14 +2194,15 @@ PanelWindow {
                     Text {
                         text: "SISTEMA"
                         color: Paleta.primary
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 13
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(13)
                         font.bold: true
                         font.letterSpacing: 1.5
                     }
 
                     GridLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         columns: 2
                         columnSpacing: 10
                         rowSpacing: 10
@@ -2160,6 +2211,7 @@ PanelWindow {
                             model: raiz.sistemaTarjetas
                             delegate: Rectangle {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: 58
                                 radius: 12
                                 color: Paleta.panel
@@ -2174,41 +2226,47 @@ PanelWindow {
                                     Text {
                                         text: modelData.icon
                                         color: Paleta.primary
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 17
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(17)
                                         Layout.alignment: Qt.AlignVCenter
                                     }
 
                                     ColumnLayout {
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         spacing: 0
 
                                         RowLayout {
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
                                             spacing: 4
                                             Text {
                                                 text: modelData.titulo
                                                 color: Paleta.onSurfaceVariant
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 9
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(9)
                                                 font.bold: true
                                             }
-                                            Item { Layout.fillWidth: true }
                                             Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                horizontalAlignment: Text.AlignRight
+                                                elide: Text.ElideRight
                                                 text: modelData.valor
                                                 color: Paleta.onSurface
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 11
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(11)
                                                 font.bold: true
                                             }
                                         }
 
                                         Text {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
                                             text: modelData.detalle
                                             color: Paleta.onSurfaceVariant
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
-                                            width: parent.width
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
                                             elide: Text.ElideRight
                                         }
                                     }
@@ -2225,6 +2283,7 @@ PanelWindow {
             Rectangle {
                 visible: raiz.vista === "red"
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 Layout.fillHeight: true
                 radius: 16
                 color: Paleta.panel
@@ -2238,14 +2297,16 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 12
 
                         Text {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: "Busca y conecta redes Wi-Fi, activa o desactiva conexiones y empareja dispositivos Bluetooth. Para redes ocultas, VPN o configuración avanzada usa «Conexiones de red»."
                             color: Paleta.onSurfaceVariant
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 11
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(11)
                             wrapMode: Text.WordWrap
                         }
 
@@ -2260,8 +2321,8 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: raiz.cargandoRed ? "Cargando…" : "Actualizar"
                                 color: Paleta.onSurface
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
                                 font.bold: true
                             }
                             MouseArea {
@@ -2275,23 +2336,26 @@ PanelWindow {
 
                     Text {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         visible: raiz.mensajeRed !== ""
                         text: raiz.mensajeRed
                         color: raiz.mensajeRed.indexOf("Error") === 0 ? Paleta.error : Paleta.primary
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
                         font.bold: true
                         elide: Text.ElideRight
                     }
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.fillHeight: true
                         spacing: 14
 
                         // ----- Columna izquierda: Wi-Fi -----
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.fillHeight: true
                             Layout.preferredWidth: 600
                             spacing: 8
@@ -2299,14 +2363,15 @@ PanelWindow {
                             Text {
                                 text: "WI-FI"
                                 color: Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(12)
                                 font.bold: true
                                 font.letterSpacing: 1.4
                             }
 
                             Rectangle {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: 76
                                 radius: 12
                                 color: Paleta.surfaceContainer
@@ -2327,16 +2392,18 @@ PanelWindow {
                                                  ? (raiz.redWifi.conectado !== "" ? "󰤨" : "󰤫")
                                                  : "󰤮")
                                         color: (raiz.redWifi.disponible && raiz.redWifi.habilitado) ? Paleta.primary : Paleta.onSurfaceVariant
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 26
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(26)
                                     }
 
                                     ColumnLayout {
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         spacing: 1
 
                                         Text {
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
                                             text: !raiz.redWifi.disponible
                                                   ? "Sin adaptador Wi-Fi"
                                                   : (!raiz.redWifi.habilitado
@@ -2345,20 +2412,21 @@ PanelWindow {
                                                         ? "Conectado a " + raiz.redWifi.conectado
                                                         : "Wi-Fi activado · sin conexión"))
                                             color: Paleta.onSurface
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 12
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(12)
                                             font.bold: true
                                             elide: Text.ElideRight
                                         }
 
                                         Text {
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
                                             text: raiz.redWifi.disponible
                                                   ? ("Interfaz: " + raiz.redWifi.dispositivo)
                                                   : "NetworkManager no detecta un dispositivo Wi-Fi"
                                             color: Paleta.onSurfaceVariant
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
                                             elide: Text.ElideRight
                                         }
                                     }
@@ -2398,13 +2466,14 @@ PanelWindow {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 8
 
                                 Text {
                                     text: "REDES DISPONIBLES"
                                     color: Paleta.primary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
                                     font.bold: true
                                     font.letterSpacing: 1.4
                                 }
@@ -2423,8 +2492,8 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         text: "󰍉  Buscar redes"
                                         color: Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
                                         font.bold: true
                                     }
                                     MouseArea {
@@ -2439,6 +2508,7 @@ PanelWindow {
 
                             Item {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.fillHeight: true
                                 clip: true
 
@@ -2463,6 +2533,7 @@ PanelWindow {
                                                 id: filaRed
                                                 property var red: modelData
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                                 Layout.preferredHeight: 50
                                                 radius: 10
                                                 color: red.actual ? Paleta.acentoSuave : Paleta.surfaceContainer
@@ -2477,33 +2548,36 @@ PanelWindow {
                                                     Text {
                                                         text: raiz.iconoWifi(filaRed.red.senal)
                                                         color: Paleta.primary
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 19
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(19)
                                                     }
 
                                                     ColumnLayout {
                                                         Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
                                                         spacing: 0
 
                                                         Text {
                                                             Layout.fillWidth: true
+                                                            Layout.minimumWidth: 0
                                                             text: filaRed.red.ssid
                                                             color: Paleta.onSurface
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 11
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(11)
                                                             font.bold: true
                                                             elide: Text.ElideRight
                                                         }
 
                                                         Text {
                                                             Layout.fillWidth: true
+                                                            Layout.minimumWidth: 0
                                                             text: (filaRed.red.seguridad !== "" ? filaRed.red.seguridad : "Abierta")
                                                                   + " · " + filaRed.red.senal + "%"
                                                                   + (filaRed.red.guardada ? " · guardada" : "")
                                                                   + (filaRed.red.actual ? " · conectada" : "")
                                                             color: filaRed.red.actual ? Paleta.primary : Paleta.onSurfaceVariant
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 9
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(9)
                                                             elide: Text.ElideRight
                                                         }
                                                     }
@@ -2522,8 +2596,8 @@ PanelWindow {
                                                             anchors.centerIn: parent
                                                             text: filaRed.red.actual ? "Desconectar" : "Conectar"
                                                             color: areaBotonWifi.containsMouse && filaRed.red.actual ? Paleta.error : Paleta.onSurface
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 9
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(9)
                                                             font.bold: true
                                                         }
 
@@ -2558,8 +2632,8 @@ PanelWindow {
                                              ? "El Wi-Fi está desactivado. Actívalo para buscar redes"
                                              : "No hay redes visibles. Pulsa «Buscar redes»")
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 11
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(11)
                                 }
 
                                 Rectangle {
@@ -2588,10 +2662,11 @@ PanelWindow {
 
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: "Pulsa «Conectar» en una red protegida e introduce la contraseña. Las redes guardadas y las abiertas se conectan directamente. Para redes ocultas, VPN o Ethernet usa «Abrir Conexiones de red»."
                                 color: Paleta.onSurfaceVariant
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 9
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(9)
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -2599,6 +2674,7 @@ PanelWindow {
                         // ----- Columna derecha: Bluetooth y conexiones -----
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.fillHeight: true
                             Layout.preferredWidth: 430
                             spacing: 8
@@ -2606,14 +2682,15 @@ PanelWindow {
                             Text {
                                 text: "BLUETOOTH"
                                 color: Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(12)
                                 font.bold: true
                                 font.letterSpacing: 1.4
                             }
 
                             Rectangle {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: 72
                                 radius: 12
                                 color: Paleta.surfaceContainer
@@ -2630,34 +2707,37 @@ PanelWindow {
                                     Text {
                                         text: (raiz.redBluetooth.disponible && raiz.redBluetooth.encendido) ? "󰂯" : "󰂲"
                                         color: (raiz.redBluetooth.disponible && raiz.redBluetooth.encendido) ? Paleta.primary : Paleta.onSurfaceVariant
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 24
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(24)
                                     }
 
                                     ColumnLayout {
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         spacing: 1
 
                                         Text {
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
                                             text: !raiz.redBluetooth.disponible
                                                   ? "Sin adaptador Bluetooth"
                                                   : (raiz.redBluetooth.encendido ? "Bluetooth encendido" : "Bluetooth apagado")
                                             color: Paleta.onSurface
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 12
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(12)
                                             font.bold: true
                                             elide: Text.ElideRight
                                         }
 
                                         Text {
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
                                             text: !raiz.redBluetooth.disponible
                                                   ? "Activa el servicio Bluetooth o conecta un adaptador"
                                                   : (raiz.redBluetooth.nombre !== "" ? raiz.redBluetooth.nombre : "Adaptador Bluetooth")
                                             color: Paleta.onSurfaceVariant
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
                                             elide: Text.ElideRight
                                         }
                                     }
@@ -2697,6 +2777,7 @@ PanelWindow {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 8
 
                                 Rectangle {
@@ -2711,8 +2792,8 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         text: "󰍉  Buscar"
                                         color: Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
                                         font.bold: true
                                     }
                                     MouseArea {
@@ -2726,6 +2807,7 @@ PanelWindow {
 
                                 Rectangle {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     height: 30
                                     radius: 9
                                     opacity: raiz.redBluetooth.disponible ? 1.0 : 0.45
@@ -2736,8 +2818,8 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         text: "󰐕  Añadir dispositivo"
                                         color: areaAnadirBt.containsMouse ? Paleta.primary : Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
                                         font.bold: true
                                     }
                                     MouseArea {
@@ -2752,6 +2834,7 @@ PanelWindow {
 
                             Item {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.fillHeight: true
                                 clip: true
 
@@ -2776,6 +2859,7 @@ PanelWindow {
                                                 id: filaBt
                                                 property var dev: modelData
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                                 Layout.preferredHeight: 52
                                                 radius: 10
                                                 color: dev.conectado ? Paleta.acentoSuave : Paleta.surfaceContainer
@@ -2790,31 +2874,34 @@ PanelWindow {
                                                     Text {
                                                         text: "󰂯"
                                                         color: Paleta.primary
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 17
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(17)
                                                     }
 
                                                     ColumnLayout {
                                                         Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
                                                         spacing: 0
 
                                                         Text {
                                                             Layout.fillWidth: true
+                                                            Layout.minimumWidth: 0
                                                             text: filaBt.dev.nombre
                                                             color: Paleta.onSurface
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 11
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(11)
                                                             font.bold: true
                                                             elide: Text.ElideRight
                                                         }
 
                                                         Text {
                                                             Layout.fillWidth: true
+                                                            Layout.minimumWidth: 0
                                                             text: filaBt.dev.mac
                                                                   + (filaBt.dev.conectado ? " · conectado" : (filaBt.dev.emparejado ? " · emparejado" : " · disponible"))
                                                             color: filaBt.dev.conectado ? Paleta.primary : Paleta.onSurfaceVariant
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 9
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(9)
                                                             elide: Text.ElideRight
                                                         }
                                                     }
@@ -2833,8 +2920,8 @@ PanelWindow {
                                                             anchors.centerIn: parent
                                                             text: filaBt.dev.conectado ? "Desconectar" : (filaBt.dev.emparejado ? "Conectar" : "Emparejar")
                                                             color: areaBotonBt.containsMouse && filaBt.dev.conectado ? Paleta.error : Paleta.onSurface
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 9
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(9)
                                                             font.bold: true
                                                         }
 
@@ -2867,8 +2954,8 @@ PanelWindow {
                                              ? "Enciende el Bluetooth para ver dispositivos"
                                              : "No hay dispositivos. Pulsa «Buscar» o «Añadir dispositivo».")
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 10
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(10)
                                 }
 
                                 Rectangle {
@@ -2897,19 +2984,21 @@ PanelWindow {
 
                             Rectangle {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 height: 1
                                 color: Paleta.borde
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 8
 
                                 Text {
                                     text: "CONEXIONES"
                                     color: Paleta.primary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
                                     font.bold: true
                                     font.letterSpacing: 1.4
                                 }
@@ -2927,8 +3016,8 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         text: "󰒓  Abrir Conexiones de red…"
                                         color: areaConexionesEditor.containsMouse ? Paleta.primary : Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 9
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(9)
                                         font.bold: true
                                     }
                                     MouseArea {
@@ -2942,6 +3031,7 @@ PanelWindow {
 
                             Item {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: 96
                                 clip: true
 
@@ -2964,6 +3054,7 @@ PanelWindow {
                                             delegate: Rectangle {
                                                 property var conexion: modelData
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                                 Layout.preferredHeight: 30
                                                 radius: 7
                                                 color: Paleta.surfaceContainer
@@ -2983,22 +3074,25 @@ PanelWindow {
 
                                                     ColumnLayout {
                                                         Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
                                                         spacing: 0
                                                         Text {
                                                             Layout.fillWidth: true
+                                                            Layout.minimumWidth: 0
                                                             text: conexion.nombre
                                                             color: Paleta.onSurface
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 9
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(9)
                                                             font.bold: true
                                                             elide: Text.ElideRight
                                                         }
                                                         Text {
                                                             Layout.fillWidth: true
+                                                            Layout.minimumWidth: 0
                                                             text: conexion.etiqueta + (conexion.dispositivo !== "" ? " · " + conexion.dispositivo : "")
                                                             color: Paleta.onSurfaceVariant
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 8
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(8)
                                                             elide: Text.ElideRight
                                                         }
                                                     }
@@ -3016,8 +3110,8 @@ PanelWindow {
                                                             anchors.centerIn: parent
                                                             text: conexion.activo ? "Desactivar" : "Activar"
                                                             color: areaConexionBtn.containsMouse && conexion.activo ? Paleta.error : Paleta.onSurface
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 8
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(8)
                                                             font.bold: true
                                                         }
                                                         MouseArea {
@@ -3042,6 +3136,7 @@ PanelWindow {
             Rectangle {
                 visible: raiz.vista === "temas"
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 Layout.fillHeight: true
                 radius: 16
                 color: Paleta.panel
@@ -3055,28 +3150,32 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 12
 
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 2
 
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: "Elige un fondo de pantalla y cómo matugen genera la paleta. El tema se aplica a Waybar, wofi, mako, bordes de Hyprland y los tres paneles de Quickshell."
                                 color: Paleta.onSurfaceVariant
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 11
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
                                 wrapMode: Text.WordWrap
                             }
 
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 visible: raiz.mensajeTema !== ""
                                 text: raiz.mensajeTema
                                 color: raiz.mensajeTema.indexOf("Error") === 0 ? Paleta.error : Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 11
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
                                 font.bold: true
                                 elide: Text.ElideRight
                             }
@@ -3085,12 +3184,14 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.fillHeight: true
                         spacing: 14
 
                         // ----- Columna izquierda: fondos disponibles -----
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.fillHeight: true
                             Layout.preferredWidth: 590
                             spacing: 8
@@ -3098,14 +3199,15 @@ PanelWindow {
                             Text {
                                 text: "FONDO DE PANTALLA"
                                 color: Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(12)
                                 font.bold: true
                                 font.letterSpacing: 1.4
                             }
 
                             Item {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.fillHeight: true
                                 clip: true
 
@@ -3169,8 +3271,8 @@ PanelWindow {
                                                         anchors.verticalCenter: parent.verticalCenter
                                                         text: tarjetaFondo.ruta.split("/").pop().replace(/\.[^.]+$/, "")
                                                         color: tarjetaFondo.seleccionado ? Paleta.primary : Paleta.onSurface
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 10
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(10)
                                                         font.bold: true
                                                         elide: Text.ElideRight
                                                     }
@@ -3193,8 +3295,8 @@ PanelWindow {
                                                         anchors.centerIn: parent
                                                         text: "● actual"
                                                         color: Paleta.primary
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 8
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(8)
                                                         font.bold: true
                                                     }
                                                 }
@@ -3215,8 +3317,8 @@ PanelWindow {
                                     visible: !raiz.cargandoTemas && raiz.temasFondos.length === 0
                                     text: "No hay fondos en ~/Imágenes/fondos"
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
                                 }
 
                                 Rectangle {
@@ -3254,10 +3356,11 @@ PanelWindow {
 
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: "Añade más imágenes a tu carpeta de fondos (~/Imágenes/fondos) y aparecerán aquí automáticamente."
                                 color: Paleta.onSurfaceVariant
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 9
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(9)
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -3279,19 +3382,21 @@ PanelWindow {
                                 Text {
                                     text: "TIPO DE PALETA"
                                     color: Paleta.primary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
                                     font.bold: true
                                     font.letterSpacing: 1.4
                                 }
 
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     spacing: 6
 
                                     Rectangle {
                                         property bool sel: raiz.paletaSeleccionada === "auto"
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         Layout.preferredHeight: 28
                                         radius: 8
                                         color: sel ? Paleta.acentoSuave : (areaTipoAuto.containsMouse ? Paleta.panelAlto : "transparent")
@@ -3301,8 +3406,8 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             text: "Automática (fondo)"
                                             color: parent.sel ? Paleta.primary : Paleta.onSurface
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
                                             font.bold: true
                                         }
                                         MouseArea {
@@ -3316,6 +3421,7 @@ PanelWindow {
                                     Rectangle {
                                         property bool sel: raiz.paletaSeleccionada !== "auto"
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         Layout.preferredHeight: 28
                                         radius: 8
                                         color: sel ? Paleta.acentoSuave : (areaTipoFamoso.containsMouse ? Paleta.panelAlto : "transparent")
@@ -3325,8 +3431,8 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             text: "Temas famosos"
                                             color: parent.sel ? Paleta.primary : Paleta.onSurface
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
                                             font.bold: true
                                         }
                                         MouseArea {
@@ -3344,14 +3450,15 @@ PanelWindow {
                                 ColumnLayout {
                                     visible: raiz.paletaSeleccionada === "auto"
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     spacing: 8
 
                                     Text {
                                         Layout.topMargin: 2
                                         text: "ESQUEMA DE COLOR"
                                         color: Paleta.primary
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 12
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
                                         font.bold: true
                                         font.letterSpacing: 1.4
                                     }
@@ -3359,6 +3466,7 @@ PanelWindow {
                                     Flow {
                                         id: flujoEsquemas
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         Layout.preferredHeight: implicitHeight
                                         spacing: 6
 
@@ -3381,8 +3489,8 @@ PanelWindow {
                                                     elide: Text.ElideRight
                                                     text: modelData[1]
                                                     color: chipEsquema.sel ? Paleta.primary : Paleta.onSurface
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 9
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(9)
                                                     font.bold: true
                                                 }
 
@@ -3400,14 +3508,15 @@ PanelWindow {
                                         Layout.topMargin: 2
                                         text: "MODO"
                                         color: Paleta.primary
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 12
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
                                         font.bold: true
                                         font.letterSpacing: 1.4
                                     }
 
                                     RowLayout {
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         spacing: 6
 
                                         Repeater {
@@ -3416,6 +3525,7 @@ PanelWindow {
                                                 id: chipModo
                                                 property bool sel: raiz.modoSeleccionado === modelData[0]
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                                 Layout.preferredHeight: 28
                                                 radius: 8
                                                 color: sel ? Paleta.acentoSuave : (areaModo.containsMouse ? Paleta.panelAlto : "transparent")
@@ -3426,8 +3536,8 @@ PanelWindow {
                                                     anchors.centerIn: parent
                                                     text: modelData[1]
                                                     color: chipModo.sel ? Paleta.primary : Paleta.onSurface
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 9
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(9)
                                                     font.bold: true
                                                 }
 
@@ -3445,26 +3555,28 @@ PanelWindow {
                                         Layout.topMargin: 2
                                         text: "CONTRASTE"
                                         color: Paleta.primary
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 12
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
                                         font.bold: true
                                         font.letterSpacing: 1.4
                                     }
 
                                     RowLayout {
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         spacing: 8
 
                                         Text {
                                             text: "Mínimo"
                                             color: Paleta.onSurfaceVariant
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 8
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(8)
                                         }
 
                                         Deslizador {
                                             id: sliderContraste
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
                                             from: -1
                                             to: 1
                                             stepSize: 0.1
@@ -3479,8 +3591,8 @@ PanelWindow {
                                         Text {
                                             text: "Máximo"
                                             color: Paleta.onSurfaceVariant
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 8
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(8)
                                         }
 
                                         Text {
@@ -3488,8 +3600,8 @@ PanelWindow {
                                             horizontalAlignment: Text.AlignRight
                                             text: (raiz.contrasteSeleccionado > 0 ? "+" : "") + Number(raiz.contrasteSeleccionado).toFixed(1)
                                             color: Paleta.primary
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 10
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(10)
                                             font.bold: true
                                         }
                                     }
@@ -3498,14 +3610,15 @@ PanelWindow {
                                 ColumnLayout {
                                     visible: raiz.paletaSeleccionada !== "auto"
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     spacing: 6
 
                                     Text {
                                         Layout.topMargin: 2
                                         text: "TEMAS FAMOSOS (paleta fija)"
                                         color: Paleta.primary
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 12
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
                                         font.bold: true
                                         font.letterSpacing: 1.4
                                     }
@@ -3513,6 +3626,7 @@ PanelWindow {
                                     Flow {
                                         id: flujoPaletas
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         Layout.preferredHeight: implicitHeight
                                         spacing: 6
 
@@ -3552,10 +3666,11 @@ PanelWindow {
 
                                                     Text {
                                                         Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
                                                         text: tarjetaPaleta.paleta.nombre
                                                         color: tarjetaPaleta.sel ? Paleta.primary : Paleta.onSurface
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 8
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(8)
                                                         font.bold: true
                                                         elide: Text.ElideRight
                                                     }
@@ -3573,10 +3688,11 @@ PanelWindow {
 
                                     Text {
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         text: "Paletas de los temas más populares de Hyprland y editores. La paleta manda sobre el esquema/modo/contraste automático; el fondo se aplica igualmente."
                                         color: Paleta.onSurfaceVariant
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 9
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(9)
                                         wrapMode: Text.WordWrap
                                     }
                                 }
@@ -3585,14 +3701,15 @@ PanelWindow {
                                     Layout.topMargin: 2
                                     text: "PALETA ACTUAL"
                                     color: Paleta.primary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
                                     font.bold: true
                                     font.letterSpacing: 1.4
                                 }
 
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     spacing: 8
 
                                     Repeater {
@@ -3612,10 +3729,11 @@ PanelWindow {
 
                                 Text {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     text: "Al aplicar, hyprpaper cambia el fondo y matugen regenera Waybar, wofi, mako, bordes de Hyprland y los paneles. El panel se reiniciará para cargar la paleta nueva."
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 9
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
                                     wrapMode: Text.WordWrap
                                 }
 
@@ -3623,6 +3741,7 @@ PanelWindow {
 
                                 Rectangle {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     Layout.preferredHeight: 38
                                     radius: 10
                                     color: raiz.aplicandoTema
@@ -3638,8 +3757,8 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         text: raiz.aplicandoTema ? "Aplicando tema…" : "󰏘  Aplicar tema"
                                         color: Paleta.primary
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
                                         font.bold: true
                                     }
 
@@ -3661,6 +3780,7 @@ PanelWindow {
             Rectangle {
                 visible: raiz.vista === "ajustes"
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 Layout.fillHeight: true
                 radius: 16
                 color: Paleta.panel
@@ -3674,14 +3794,16 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 12
 
                         Text {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: "Cambia márgenes, bordes, efectos, diseño de ventanas y teclado. Cada cambio se guarda y se aplica al instante."
                             color: Paleta.onSurfaceVariant
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 11
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(11)
                             wrapMode: Text.WordWrap
                         }
 
@@ -3696,8 +3818,8 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: "Restablecer ajustes"
                                 color: Paleta.onSurface
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 11
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
                                 font.bold: true
                             }
                             MouseArea {
@@ -3711,23 +3833,26 @@ PanelWindow {
 
                     Text {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         visible: raiz.mensajeAjustes !== ""
                         text: raiz.mensajeAjustes
                         color: raiz.mensajeAjustes.indexOf("Error") === 0 ? Paleta.error : Paleta.primary
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
                         font.bold: true
                         elide: Text.ElideRight
                     }
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.fillHeight: true
                         spacing: 14
 
                         // ----- Columna izquierda: apariencia y efectos -----
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.fillHeight: true
                             Layout.preferredWidth: 540
                             spacing: 8
@@ -3735,8 +3860,8 @@ PanelWindow {
                             Text {
                                 text: "APARIENCIA Y MÁRGENES"
                                 color: Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(12)
                                 font.bold: true
                                 font.letterSpacing: 1.4
                             }
@@ -3750,24 +3875,27 @@ PanelWindow {
                                     { clave: "active_opacity", etiqueta: "Opacidad ventana activa", min: 0.3, max: 1.0, paso: 0.05, porcentaje: true },
                                     { clave: "inactive_opacity", etiqueta: "Opacidad ventana inactiva", min: 0.3, max: 1.0, paso: 0.05, porcentaje: true },
                                     { clave: "blur_size", etiqueta: "Intensidad del desenfoque", min: 1, max: 16, paso: 1 },
-                                    { clave: "scrolling_column_width", etiqueta: "Ancho columna en scrolling", min: 0.1, max: 1.0, paso: 0.05, porcentaje: true }
+                                    { clave: "scrolling_column_width", etiqueta: "Ancho columna en scrolling", min: 0.1, max: 1.0, paso: 0.05, porcentaje: true },
+                                    { clave: "escala_fuente", etiqueta: "Escala de fuente", min: 0.8, max: 1.3, paso: 0.05, porcentaje: true }
                                 ]
                                 delegate: RowLayout {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     spacing: 10
 
                                     Text {
                                         Layout.preferredWidth: 190
                                         text: modelData.etiqueta
                                         color: Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
                                         elide: Text.ElideRight
                                     }
 
                                     Deslizador {
                                         id: sliderAjuste
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         from: modelData.min
                                         to: modelData.max
                                         stepSize: modelData.paso
@@ -3792,8 +3920,8 @@ PanelWindow {
                                         horizontalAlignment: Text.AlignRight
                                         text: raiz.formatearAjuste(modelData, sliderAjuste.value)
                                         color: Paleta.primary
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
                                         font.bold: true
                                     }
                                 }
@@ -3801,6 +3929,7 @@ PanelWindow {
 
                             Rectangle {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 height: 1
                                 color: Paleta.borde
                             }
@@ -3808,8 +3937,8 @@ PanelWindow {
                             Text {
                                 text: "EFECTOS Y CONDUCTA"
                                 color: Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(12)
                                 font.bold: true
                                 font.letterSpacing: 1.4
                             }
@@ -3817,6 +3946,7 @@ PanelWindow {
                             Flow {
                                 id: flujoAjustesToggles
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: implicitHeight
                                 spacing: 8
 
@@ -3846,24 +3976,27 @@ PanelWindow {
 
                                             ColumnLayout {
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                                 spacing: 0
 
                                                 Text {
                                                     Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
                                                     text: modelData.etiqueta
                                                     color: Paleta.onSurface
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 10
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(10)
                                                     font.bold: true
                                                     elide: Text.ElideRight
                                                 }
 
                                                 Text {
                                                     Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
                                                     text: modelData.detalle
                                                     color: Paleta.onSurfaceVariant
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 8
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(8)
                                                     elide: Text.ElideRight
                                                 }
                                             }
@@ -3897,12 +4030,76 @@ PanelWindow {
                                 }
                             }
 
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                height: 1
+                                color: Paleta.borde
+                            }
+
+                            Text {
+                                text: "TIPOGRAFÍA"
+                                color: Paleta.primary
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(12)
+                                font.bold: true
+                                font.letterSpacing: 1.4
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: "Fuente de la interfaz (panel, Waybar, wofi, mako y bloqueo)"
+                                color: Paleta.onSurfaceVariant
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
+                                font.bold: true
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredHeight: implicitHeight
+                                spacing: 6
+
+                                Repeater {
+                                    model: raiz.ajustesOpciones.fuente
+                                    delegate: Rectangle {
+                                        id: chipFuente
+                                        property bool sel: String(raiz.ajustesValores.fuente) === String(modelData[0])
+                                        width: textoChipFuente.implicitWidth + 16
+                                        height: 25
+                                        radius: 8
+                                        color: sel ? Paleta.acentoSuave : (areaChipFuente.containsMouse ? Paleta.panelAlto : "transparent")
+                                        border.width: 1
+                                        border.color: sel ? Paleta.primary : (areaChipFuente.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                        Text {
+                                            id: textoChipFuente
+                                            anchors.centerIn: parent
+                                            text: modelData[1]
+                                            color: chipFuente.sel ? Paleta.primary : Paleta.onSurface
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaChipFuente
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.fijarAjuste("fuente", modelData[0])
+                                        }
+                                    }
+                                }
+                            }
+
                             Item { Layout.fillHeight: true }
                         }
 
                         // ----- Columna derecha: distribución y teclado -----
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.fillHeight: true
                             Layout.preferredWidth: 450
                             spacing: 8
@@ -3910,8 +4107,8 @@ PanelWindow {
                             Text {
                                 text: "DISTRIBUCIÓN DE VENTANAS"
                                 color: Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(12)
                                 font.bold: true
                                 font.letterSpacing: 1.4
                             }
@@ -3919,13 +4116,14 @@ PanelWindow {
                             Text {
                                 text: "Diseño de los espacios"
                                 color: Paleta.onSurfaceVariant
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
                                 font.bold: true
                             }
 
                             Flow {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: implicitHeight
                                 spacing: 6
 
@@ -3945,8 +4143,8 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             text: modelData[1]
                                             color: chipLayout.sel ? Paleta.primary : Paleta.onSurface
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 10
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(10)
                                             font.bold: true
                                         }
                                         MouseArea {
@@ -3962,13 +4160,14 @@ PanelWindow {
                             Text {
                                 text: "Dónde colocar ventanas nuevas (solo dwindle)"
                                 color: Paleta.onSurfaceVariant
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
                                 font.bold: true
                             }
 
                             Flow {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: implicitHeight
                                 spacing: 6
 
@@ -3988,8 +4187,8 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             text: modelData[1]
                                             color: chipSplit.sel ? Paleta.primary : Paleta.onSurface
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
                                             font.bold: true
                                         }
                                         MouseArea {
@@ -4004,6 +4203,7 @@ PanelWindow {
 
                             Rectangle {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 height: 1
                                 color: Paleta.borde
                             }
@@ -4011,8 +4211,8 @@ PanelWindow {
                             Text {
                                 text: "TECLADO"
                                 color: Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 12
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(12)
                                 font.bold: true
                                 font.letterSpacing: 1.4
                             }
@@ -4020,13 +4220,14 @@ PanelWindow {
                             Text {
                                 text: "Idioma de la distribución"
                                 color: Paleta.onSurfaceVariant
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
                                 font.bold: true
                             }
 
                             Flow {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: implicitHeight
                                 spacing: 6
 
@@ -4046,8 +4247,8 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             text: modelData[1]
                                             color: chipKbLayout.sel ? Paleta.primary : Paleta.onSurface
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
                                             font.bold: true
                                         }
                                         MouseArea {
@@ -4064,13 +4265,14 @@ PanelWindow {
                                 Layout.topMargin: 4
                                 text: "Teclas especiales / cambio de idioma"
                                 color: Paleta.onSurfaceVariant
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
                                 font.bold: true
                             }
 
                             Flow {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: implicitHeight
                                 spacing: 6
 
@@ -4090,8 +4292,8 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             text: modelData[1]
                                             color: chipKbOption.sel ? Paleta.primary : Paleta.onSurface
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 9
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
                                             font.bold: true
                                         }
                                         MouseArea {
@@ -4108,10 +4310,11 @@ PanelWindow {
 
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: "Monitor actual: " + (raiz.monData.name || "—") + " · " + (raiz.monData.mode || "—") + ". El modo del monitor y los colores de matugen se gestionan aparte (fondo de pantalla / hyprland.lua)."
                                 color: Paleta.onSurfaceVariant
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 9
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(9)
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -4123,6 +4326,7 @@ PanelWindow {
             Rectangle {
                 visible: raiz.vista === "atajos"
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 Layout.fillHeight: true
                 radius: 16
                 color: Paleta.panel
@@ -4136,14 +4340,16 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 12
 
                         Text {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: "Pulsa «Cambiar» para modificar un atajo o «+ Nuevo atajo» para crear uno eligiendo una aplicación de la lista, sin comandos. Esc cancela la captura; desde la lista, Esc vuelve al panel. Los atajos se aplican al instante."
                             color: Paleta.onSurfaceVariant
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 11
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(11)
                             wrapMode: Text.WordWrap
                         }
 
@@ -4158,8 +4364,8 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: "+ Nuevo atajo"
                                 color: areaNuevoAtajo.containsMouse ? Paleta.primary : Paleta.onSurface
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 11
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
                                 font.bold: true
                             }
                             MouseArea {
@@ -4181,8 +4387,8 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: "Restablecer predefinidos"
                                 color: Paleta.onSurface
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 11
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
                                 font.bold: true
                             }
                             MouseArea {
@@ -4196,17 +4402,19 @@ PanelWindow {
 
                     Text {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         visible: raiz.mensajeAtajos !== ""
                         text: raiz.mensajeAtajos
                         color: raiz.mensajeAtajos.indexOf("Error") === 0 ? Paleta.error : Paleta.primary
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 11
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
                         font.bold: true
                         elide: Text.ElideRight
                     }
 
                     Flow {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.preferredHeight: implicitHeight
                         spacing: 6
 
@@ -4226,8 +4434,8 @@ PanelWindow {
                                     anchors.centerIn: parent
                                     text: modelData
                                     color: seleccionado ? Paleta.primary : Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 10
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(10)
                                     font.bold: true
                                 }
 
@@ -4243,6 +4451,7 @@ PanelWindow {
 
                     Item {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.fillHeight: true
                         clip: true
 
@@ -4271,6 +4480,7 @@ PanelWindow {
                                         property var atajo: modelData
                                         property bool capturando: raiz.capturandoId === atajo.id
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
                                         Layout.preferredHeight: 48
                                         radius: 11
                                         color: Paleta.surfaceContainer
@@ -4296,8 +4506,8 @@ PanelWindow {
                                                         anchors.centerIn: parent
                                                         text: filaAtajo.atajo.simbolo || "＋"
                                                         color: Paleta.primary
-                                                        font.family: "JetBrainsMono Nerd Font"
-                                                        font.pixelSize: 12
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(12)
                                                         font.bold: true
                                                     }
                                                 }
@@ -4318,28 +4528,31 @@ PanelWindow {
 
                                             ColumnLayout {
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                                 spacing: 0
 
                                                 Text {
                                                     Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
                                                     text: filaAtajo.atajo.etiqueta
                                                     color: Paleta.onSurface
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 11
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(11)
                                                     font.bold: true
                                                     elide: Text.ElideRight
                                                 }
 
                                                 Text {
                                                     Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
                                                     text: filaAtajo.atajo.grupo + (filaAtajo.atajo.custom
                                                           ? (filaAtajo.atajo.accion !== "" ? " · acción extra" : " · aplicación")
                                                           : (filaAtajo.atajo.personalizado
                                                              ? " · personalizado"
                                                              : (filaAtajo.atajo.sin_asignar ? " · sin asignar" : "")))
                                                     color: (filaAtajo.atajo.personalizado || filaAtajo.atajo.custom) ? Paleta.primary : Paleta.onSurfaceVariant
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 9
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(9)
                                                     elide: Text.ElideRight
                                                 }
                                             }
@@ -4363,8 +4576,8 @@ PanelWindow {
                                                     color: filaAtajo.capturando
                                                            ? Paleta.primary
                                                            : (filaAtajo.atajo.tecla !== "" ? Paleta.onSurface : Paleta.onSurfaceVariant)
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 10
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(10)
                                                     font.bold: true
                                                 }
                                             }
@@ -4381,8 +4594,8 @@ PanelWindow {
                                                     anchors.centerIn: parent
                                                     text: filaAtajo.atajo.tecla === "" ? "Asignar" : "Cambiar"
                                                     color: Paleta.onSurface
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 10
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(10)
                                                     font.bold: true
                                                 }
 
@@ -4409,8 +4622,8 @@ PanelWindow {
                                                     anchors.centerIn: parent
                                                     text: filaAtajo.atajo.custom ? "Borrar" : "Reset"
                                                     color: areaRestablecer.containsMouse && filaAtajo.atajo.custom ? Paleta.error : Paleta.onSurface
-                                                    font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 10
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(10)
                                                     font.bold: true
                                                 }
 
@@ -4440,8 +4653,8 @@ PanelWindow {
                                   ? "No hay atajos personalizados. Pulsa «+ Nuevo atajo» para crear uno."
                                   : "No hay atajos en este grupo"
                             color: Paleta.onSurfaceVariant
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 12
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(12)
                         }
 
                         Rectangle {
@@ -4481,7 +4694,12 @@ PanelWindow {
             // ---------- Pie ----------
             RowLayout {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 12
                 Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: raiz.vista === "atajos"
                           ? "Atajos guardados en ~/.config/hypr/atajos_usuario.lua y atajos_custom.lua · Esc vuelve al panel · clic en el fondo cierra"
                           : (raiz.vista === "ajustes"
@@ -4492,16 +4710,15 @@ PanelWindow {
                                    ? "Red: NetworkManager · Bluetooth: BlueZ · Esc vuelve al panel · clic en el fondo cierra"
                                    : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel")))
                     color: Paleta.onSurfaceVariant
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 11
+                    font.family: raiz.fuenteUI
+                    font.pixelSize: raiz.fs(11)
                 }
-                Item { Layout.fillWidth: true }
                 Text {
                     text: "matugen  ·  Quickshell"
                     color: Paleta.onSurfaceVariant
                     opacity: 0.7
-                    font.family: "JetBrainsMono Nerd Font"
-                    font.pixelSize: 10
+                    font.family: raiz.fuenteUI
+                    font.pixelSize: raiz.fs(10)
                 }
             }
         }
@@ -4536,14 +4753,16 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 10
 
                         Text {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: "CONECTAR A WI-FI"
                             color: Paleta.primary
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 16
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(16)
                             font.bold: true
                             font.letterSpacing: 1.5
                         }
@@ -4559,8 +4778,8 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: "Cancelar"
                                 color: Paleta.onSurface
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
                                 font.bold: true
                             }
                             MouseArea {
@@ -4574,25 +4793,28 @@ PanelWindow {
 
                     Text {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: "Red: " + raiz.wifiSsid
                         color: Paleta.onSurface
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 13
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(13)
                         font.bold: true
                         elide: Text.ElideRight
                     }
 
                     Text {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: "Introduce la contraseña de la red Wi-Fi para conectarte."
                         color: Paleta.onSurfaceVariant
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 10
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(10)
                         wrapMode: Text.WordWrap
                     }
 
                     Rectangle {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.preferredHeight: 40
                         radius: 9
                         color: Paleta.panel
@@ -4608,8 +4830,8 @@ PanelWindow {
                             selectionColor: Paleta.primary
                             selectedTextColor: Paleta.surface
                             echoMode: TextInput.Password
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 12
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(12)
                             text: raiz.wifiPassword
                             onTextChanged: if (raiz.wifiPassword !== text) raiz.wifiPassword = text
                             Keys.onReturnPressed: raiz.conectarWifiConPassword()
@@ -4619,11 +4841,12 @@ PanelWindow {
 
                     Text {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         visible: raiz.wifiError !== ""
                         text: raiz.wifiError
                         color: Paleta.error
-                        font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 10
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(10)
                         font.bold: true
                         wrapMode: Text.WordWrap
                     }
@@ -4632,6 +4855,7 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 10
 
                         Item { Layout.fillWidth: true }
@@ -4647,8 +4871,8 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: "Cancelar"
                                 color: Paleta.onSurface
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
                                 font.bold: true
                             }
                             MouseArea {
@@ -4671,8 +4895,8 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: raiz.wifiConectando ? "Conectando…" : "Conectar"
                                 color: Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
                                 font.bold: true
                             }
                             MouseArea {
@@ -4719,27 +4943,30 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: 10
 
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 2
 
                             Text {
                                 text: "NUEVO ATAJO"
                                 color: Paleta.primary
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 16
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(16)
                                 font.bold: true
                                 font.letterSpacing: 1.5
                             }
 
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: "Elige una aplicación o una acción (ventanas, espacios, sistema…) de la lista, asígnale una combinación de teclas y pulsa «Crear atajo». No hace falta saber comandos."
                                 color: Paleta.onSurfaceVariant
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 11
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -4755,8 +4982,8 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: "Cancelar"
                                 color: Paleta.onSurface
-                                font.family: "JetBrainsMono Nerd Font"
-                                font.pixelSize: 10
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
                                 font.bold: true
                             }
                             MouseArea {
@@ -4770,22 +4997,26 @@ PanelWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.fillHeight: true
                         spacing: 14
 
                         // ----- Columna izquierda: buscador y catálogo (apps / acciones) -----
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.fillHeight: true
                             spacing: 8
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 8
 
                                 Rectangle {
                                     property bool activo: raiz.pestanaNuevo === "aplicaciones"
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     Layout.preferredHeight: 34
                                     radius: 9
                                     color: activo ? Paleta.acentoSuave : (areaPestanaApps.containsMouse ? Paleta.panelAlto : Paleta.panel)
@@ -4795,8 +5026,8 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         text: "󰀻  Aplicaciones"
                                         color: parent.activo ? Paleta.primary : Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
                                         font.bold: true
                                     }
                                     MouseArea {
@@ -4810,6 +5041,7 @@ PanelWindow {
                                 Rectangle {
                                     property bool activo: raiz.pestanaNuevo === "acciones"
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     Layout.preferredHeight: 34
                                     radius: 9
                                     color: activo ? Paleta.acentoSuave : (areaPestanaAcciones.containsMouse ? Paleta.panelAlto : Paleta.panel)
@@ -4819,8 +5051,8 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         text: "󰖯  Acciones (ventanas, espacios…)"
                                         color: parent.activo ? Paleta.primary : Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
                                         font.bold: true
                                     }
                                     MouseArea {
@@ -4834,6 +5066,7 @@ PanelWindow {
 
                             Rectangle {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.preferredHeight: 40
                                 radius: 10
                                 color: Paleta.panel
@@ -4847,8 +5080,8 @@ PanelWindow {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "󰍉"
                                     color: Paleta.primary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 15
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(15)
                                 }
 
                                 Text {
@@ -4863,8 +5096,8 @@ PanelWindow {
                                           : "Buscar aplicación…"
                                     color: Paleta.onSurfaceVariant
                                     opacity: 0.7
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 11
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(11)
                                 }
 
                                 TextInput {
@@ -4878,8 +5111,8 @@ PanelWindow {
                                     color: Paleta.onSurface
                                     selectionColor: Paleta.primary
                                     selectedTextColor: Paleta.surface
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 12
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
                                     text: raiz.busquedaApp
                                     onTextChanged: {
                                         if (raiz.busquedaApp !== text)
@@ -4892,10 +5125,12 @@ PanelWindow {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 8
 
                                 Text {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     text: raiz.pestanaNuevo === "acciones"
                                           ? (raiz.busquedaApp.trim() !== ""
                                              ? raiz.elementosFiltrados.length + " coincidencias"
@@ -4906,8 +5141,8 @@ PanelWindow {
                                                ? raiz.elementosFiltrados.length + " coincidencias"
                                                : raiz.appsInstaladas.length + " aplicaciones instaladas")
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 10
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(10)
                                     elide: Text.ElideRight
                                 }
 
@@ -4923,8 +5158,8 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         text: "Limpiar"
                                         color: Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 9
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(9)
                                         font.bold: true
                                     }
                                     MouseArea {
@@ -4938,6 +5173,7 @@ PanelWindow {
 
                             Item {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.fillHeight: true
                                 clip: true
 
@@ -5001,7 +5237,7 @@ PanelWindow {
                                                                       ? (tarjetaApp.app.simbolo || "＋")
                                                                       : (tarjetaApp.app.nombre || "?").charAt(0).toUpperCase()
                                                                 color: Paleta.primary
-                                                                font.family: "JetBrainsMono Nerd Font"
+                                                                font.family: raiz.fuenteUI
                                                                 font.pixelSize: tarjetaApp.esAccion ? 15 : 14
                                                                 font.bold: true
                                                             }
@@ -5023,27 +5259,30 @@ PanelWindow {
 
                                                     ColumnLayout {
                                                         Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
                                                         spacing: 0
 
                                                         Text {
                                                             Layout.fillWidth: true
+                                                            Layout.minimumWidth: 0
                                                             text: tarjetaApp.nombreItem
                                                             color: Paleta.onSurface
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 11
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(11)
                                                             font.bold: true
                                                             elide: Text.ElideRight
                                                         }
 
                                                         Text {
                                                             Layout.fillWidth: true
+                                                            Layout.minimumWidth: 0
                                                             visible: tarjetaApp.subItem !== ""
                                                             text: tarjetaApp.subItem
                                                             color: tarjetaApp.esAccion && tarjetaApp.app.personalizado
                                                                    ? Paleta.primary
                                                                    : Paleta.onSurfaceVariant
-                                                            font.family: "JetBrainsMono Nerd Font"
-                                                            font.pixelSize: 9
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(9)
                                                             elide: Text.ElideRight
                                                         }
                                                     }
@@ -5079,8 +5318,8 @@ PanelWindow {
                                             ? "No hay acciones que coincidan con «" + raiz.busquedaApp.trim() + "»"
                                             : "No hay aplicaciones que coincidan con «" + raiz.busquedaApp.trim() + "»"
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 11
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(11)
                                 }
 
                                 Rectangle {
@@ -5134,14 +5373,15 @@ PanelWindow {
                                 Text {
                                     text: "ATAJO"
                                     color: Paleta.primary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 11
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(11)
                                     font.bold: true
                                     font.letterSpacing: 1.5
                                 }
 
                                 Rectangle {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     Layout.preferredHeight: 74
                                     radius: 11
                                     color: Paleta.surfaceContainer
@@ -5170,7 +5410,7 @@ PanelWindow {
                                                           ? (raiz.accionSeleccionadaId !== "" ? raiz.simboloSeleccionado : "＋")
                                                           : (raiz.nuevoAppId !== "" || raiz.modoComandoAvanzado ? "✓" : "＋")
                                                     color: Paleta.primary
-                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.family: raiz.fuenteUI
                                                     font.pixelSize: raiz.pestanaNuevo === "acciones" && raiz.accionSeleccionadaId !== "" ? 21 : 18
                                                     font.bold: true
                                                 }
@@ -5192,10 +5432,12 @@ PanelWindow {
 
                                         ColumnLayout {
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
                                             spacing: 1
 
                                             Text {
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                                 text: raiz.modoComandoAvanzado
                                                       ? (raiz.nuevaEtiqueta || "Comando manual")
                                                       : raiz.pestanaNuevo === "acciones"
@@ -5204,14 +5446,15 @@ PanelWindow {
                                                 color: raiz.haySeleccionNueva()
                                                        ? Paleta.onSurface
                                                        : Paleta.onSurfaceVariant
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 12
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(12)
                                                 font.bold: true
                                                 elide: Text.ElideRight
                                             }
 
                                             Text {
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                                 text: raiz.modoComandoAvanzado
                                                       ? "Modo avanzado"
                                                       : raiz.pestanaNuevo === "acciones"
@@ -5222,8 +5465,8 @@ PanelWindow {
                                                 color: raiz.haySeleccionNueva()
                                                        ? Paleta.primary
                                                        : Paleta.onSurfaceVariant
-                                                font.family: "JetBrainsMono Nerd Font"
-                                                font.pixelSize: 9
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(9)
                                                 elide: Text.ElideRight
                                             }
                                         }
@@ -5233,13 +5476,14 @@ PanelWindow {
                                 Text {
                                     text: "Nombre del atajo"
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 10
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(10)
                                     font.bold: true
                                 }
 
                                 Rectangle {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     Layout.preferredHeight: 36
                                     radius: 9
                                     color: Paleta.surfaceContainer
@@ -5253,8 +5497,8 @@ PanelWindow {
                                         color: Paleta.onSurface
                                         selectionColor: Paleta.primary
                                         selectedTextColor: Paleta.surface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
                                         text: raiz.nuevaEtiqueta
                                         onTextChanged: if (raiz.nuevaEtiqueta !== text) raiz.nuevaEtiqueta = text
                                         Keys.onEscapePressed: raiz.cerrarDialogoNuevo()
@@ -5265,14 +5509,15 @@ PanelWindow {
                                     visible: raiz.modoComandoAvanzado
                                     text: "Comando manual"
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 10
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(10)
                                     font.bold: true
                                 }
 
                                 Rectangle {
                                     visible: raiz.modoComandoAvanzado
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     Layout.preferredHeight: 36
                                     radius: 9
                                     color: Paleta.surfaceContainer
@@ -5286,8 +5531,8 @@ PanelWindow {
                                         text: "p. ej. brave, kitty -e htop"
                                         color: Paleta.onSurfaceVariant
                                         opacity: 0.65
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 10
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
                                     }
                                     TextInput {
                                         id: comandoInput
@@ -5297,8 +5542,8 @@ PanelWindow {
                                         color: Paleta.onSurface
                                         selectionColor: Paleta.primary
                                         selectedTextColor: Paleta.surface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
                                         text: raiz.nuevoComando
                                         onTextChanged: if (raiz.nuevoComando !== text) raiz.nuevoComando = text
                                         Keys.onEscapePressed: raiz.cerrarDialogoNuevo()
@@ -5308,13 +5553,14 @@ PanelWindow {
                                 Text {
                                     text: "Combinación de teclas"
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 10
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(10)
                                     font.bold: true
                                 }
 
                                 Rectangle {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     Layout.preferredHeight: 50
                                     radius: 10
                                     color: raiz.capturandoId === "__nuevo__" ? Paleta.acentoSuave : Paleta.surfaceContainer
@@ -5332,7 +5578,7 @@ PanelWindow {
                                         color: raiz.capturandoId === "__nuevo__"
                                                ? Paleta.primary
                                                : (raiz.nuevaTecla !== "" ? Paleta.onSurface : Paleta.onSurfaceVariant)
-                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.family: raiz.fuenteUI
                                         font.pixelSize: (raiz.nuevaTecla !== "" && raiz.capturandoId !== "__nuevo__") ? 13 : 11
                                         font.bold: true
                                     }
@@ -5340,6 +5586,7 @@ PanelWindow {
 
                                 Rectangle {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     Layout.preferredHeight: 36
                                     radius: 9
                                     color: areaCapturarNueva.containsMouse ? Paleta.acentoSuave : Paleta.panelAlto
@@ -5352,8 +5599,8 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         text: raiz.capturandoId === "__nuevo__" ? "Escuchando teclas… (Esc cancela)" : "󰌌  Capturar tecla"
                                         color: raiz.capturandoId === "__nuevo__" ? Paleta.primary : Paleta.onSurface
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 11
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
                                         font.bold: true
                                     }
 
@@ -5367,32 +5614,35 @@ PanelWindow {
 
                                 Text {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     text: "Mantén pulsado SUPER, CTRL, ALT o SHIFT mientras eliges la tecla. Esc cancela la captura."
                                     color: Paleta.onSurfaceVariant
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 9
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
                                     wrapMode: Text.WordWrap
                                 }
 
                                 Text {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     visible: raiz.pestanaNuevo === "acciones"
                                     text: raiz.teclaAccionSeleccionada !== ""
                                           ? "Se añade una combinación extra; la combinación actual de la acción se conserva."
                                           : "Se asignará una combinación a esta acción, que aún no tiene atajo."
                                     color: Paleta.primary
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 9
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
                                     wrapMode: Text.WordWrap
                                 }
 
                                 Text {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     visible: raiz.errorNuevo !== ""
                                     text: raiz.errorNuevo
                                     color: Paleta.error
-                                    font.family: "JetBrainsMono Nerd Font"
-                                    font.pixelSize: 10
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(10)
                                     font.bold: true
                                     wrapMode: Text.WordWrap
                                 }
@@ -5402,6 +5652,7 @@ PanelWindow {
                                 Rectangle {
                                     visible: raiz.pestanaNuevo === "aplicaciones"
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     Layout.preferredHeight: 26
                                     radius: 8
                                     color: areaAvanzado.containsMouse ? Paleta.panelAlto : "transparent"
@@ -5417,8 +5668,8 @@ PanelWindow {
                                               ? "← Volver al selector de aplicaciones"
                                               : "¿Necesitas un comando? Modo avanzado"
                                         color: raiz.modoComandoAvanzado ? Paleta.primary : Paleta.onSurfaceVariant
-                                        font.family: "JetBrainsMono Nerd Font"
-                                        font.pixelSize: 9
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(9)
                                         font.bold: true
                                     }
 
@@ -5432,6 +5683,7 @@ PanelWindow {
 
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     spacing: 8
 
                                     Item { Layout.fillWidth: true }
@@ -5447,8 +5699,8 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             text: "Cancelar"
                                             color: Paleta.onSurface
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 10
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(10)
                                             font.bold: true
                                         }
                                         MouseArea {
@@ -5474,8 +5726,8 @@ PanelWindow {
                                             color: raiz.puedeGuardarNuevo()
                                                    ? Paleta.primary
                                                    : Paleta.onSurface
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 10
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(10)
                                             font.bold: true
                                         }
                                         MouseArea {
