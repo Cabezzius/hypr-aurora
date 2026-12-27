@@ -1,4 +1,4 @@
-# hyprland-dots
+# hypr-aurora
 
 Escritorio **Hyprland** para Arch Linux con Waybar, wofi, mako, matugen y tres paneles
 hechos con **Quickshell**: overview de espacios, panel de control y ayuda.
@@ -121,8 +121,8 @@ sudo pacman -S --needed \
 ## Instalación
 
 ```bash
-git clone <tu-repositorio> hyprland-dots
-cd hyprland-dots
+git clone <tu-repositorio> hypr-aurora
+cd hypr-aurora
 chmod +x install.sh uninstall.sh
 ./install.sh --dry-run     # opcional: ver qué haría
 ./install.sh               # instalar
