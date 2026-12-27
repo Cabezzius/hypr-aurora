@@ -4,6 +4,23 @@ Guía práctica para el día a día. Si acabas de instalar el escritorio, empiez
 
 > En esta guía usamos `~/Imágenes/fondos` como ejemplo; la carpeta real es la que devuelve `xdg-user-dir PICTURES` + `/fondos` (en un sistema en inglés suele ser `~/Pictures/fondos`). El instalador y el panel usan siempre la ruta real.
 
+## 0. Verificar la instalación y ver la demo
+
+Desde la carpeta del repositorio, dentro de Hyprland:
+
+```bash
+./verificar-instalacion.sh
+```
+
+Revisa que Hyprland, los servicios, Quickshell, atajos, archivos, fondos y herramientas estén correctos. Si hay algún `FAIL`, indica qué falta y suele bastar con cerrar sesión y volver a entrar.
+
+Para ver un recorrido guiado por el escritorio (no cambia tu configuración):
+
+```bash
+./demo-aurora.sh                  # pulsa Enter para pasar de paso
+./demo-aurora.sh --auto --delay 3 # se avanza solo cada 3 s
+```
+
 ## 1. Primer contacto: qué tienes en pantalla
 
 Al entrar en Hyprland verás:

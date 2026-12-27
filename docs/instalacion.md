@@ -4,6 +4,42 @@ Esta guía instala el escritorio **hypr-aurora** en Arch Linux sobre una sesión
 
 > Para la referencia completa de archivos y comandos, consulta [`guia-uso.md`](guia-uso.md). Para aprender a usar el escritorio, consulta [`uso-paso-a-paso.md`](uso-paso-a-paso.md).
 
+## Instalación automática desde Arch / Hyprland crudo
+
+Si partes de una instalación de Arch Linux (también si solo tienes TTY, sin Hyprland configurado), este script hace todo el proceso:
+
+```bash
+# Si aún no tienes git en una instalación mínima:
+sudo pacman -S --needed git
+
+git clone https://github.com/Cabezzius/hypr-aurora.git
+cd hypr-aurora
+./instalar-hyprland.sh
+```
+
+`instalar-hyprland.sh`:
+
+1. Comprueba que es Arch Linux y que se ejecuta como usuario normal (pide `sudo` cuando hace falta).
+2. Inicializa el llavero de pacman si hiciera falta y actualiza el sistema (`pacman -Syu`).
+3. Instala Hyprland, SDDM, Waybar, wofi, mako, matugen, Quickshell, PipeWire, NetworkManager, Bluetooth, navegador/terminal y el resto de dependencias de hypr-aurora.
+4. Si no estás dentro de Hyprland, intenta detectar el monitor conectado por DRM y lo pasa a `install.sh`.
+5. Configura **SDDM** como gestor de sesión, con **autologin a la sesión Hyprland** para tu usuario (si ya tienes otro gestor de sesión, no lo sustituye y te avisa).
+6. Ejecuta `install.sh` con la configuración de hypr-aurora.
+7. Si estás en una TTY, inicia SDDM al terminar para entrar directamente en Hyprland.
+
+Opciones:
+
+```bash
+./instalar-hyprland.sh --dry-run        # ver el plan sin modificar nada
+./instalar-hyprland.sh --monitor DP-1 --mode 2560x1440@144
+./instalar-hyprland.sh --skip-update    # no ejecuta pacman -Syu
+./instalar-hyprland.sh --no-sddm        # solo paquetes + configuración
+./instalar-hyprland.sh --no-autologin   # SDDM sin autologin
+./instalar-hyprland.sh --no-start       # no arrancar SDDM automáticamente
+```
+
+Después de entrar en Hyprland, pasa a [Verificar la instalación y ver la demo](#verificar-la-instalación-y-ver-la-demo). Si prefieres hacerlo a mano, sigue los pasos siguientes.
+
 ## 1. Requisitos previos
 
 Necesitas:
@@ -174,6 +210,25 @@ Pruebas visuales rápidas:
 - `SUPER+ALT+R`: menú de aplicaciones por categorías; dentro verás la categoría **Configuración** con accesos al panel, atajos, ajustes, temas, red y notificaciones.
 - `SUPER+ALT+W`: selector de fondo de pantalla con wofi.
 - `SUPER+Tab`: overview de espacios.
+
+## Verificar la instalación y ver la demo
+
+Dentro de Hyprland, desde la carpeta del repositorio:
+
+```bash
+./verificar-instalacion.sh
+```
+
+Comprueba entorno Hyprland, comandos, scripts, archivos generados, tema de hyprlock, fondo de hyprpaper, `configerrors`, opciones obsoletas, atajos, servicios, instancias de Quickshell, autostart, datos del panel, audio, fondos y red/Bluetooth. Muestra `PASS`, `WARN` o `FAIL` y devuelve código de salida 1 si hay errores.
+
+Para ver las funciones en marcha sin cambiar tu configuración:
+
+```bash
+./demo-aurora.sh                 # recorrido guiado: pulsa Enter entre pasos
+./demo-aurora.sh --auto --delay 3  # avanza automáticamente cada 3 segundos
+```
+
+Abre el panel principal, Atajos, Ajustes, Temas, Red/BT, Notificaciones, el overview y la ayuda, y los cierra al terminar.
 
 ## 7. Ajustes posteriores recomendados
 

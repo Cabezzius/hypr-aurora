@@ -18,6 +18,26 @@ progresivo y más.
 - [Uso paso a paso](docs/uso-paso-a-paso.md): panel, atajos, temas, fondos y rotación, audio, red/Bluetooth, ventanas y mantenimiento diario.
 - [Guía completa de referencia](docs/guia-uso.md): todos los archivos, scripts, atajos y detalles técnicos.
 
+## Instalación automática desde Arch / Hyprland crudo
+
+Si partes de Arch Linux (incluso en una TTY, sin Hyprland configurado) y quieres entrar directamente en hypr-aurora:
+
+```bash
+sudo pacman -S --needed git
+git clone https://github.com/Cabezzius/hypr-aurora.git
+cd hypr-aurora
+./instalar-hyprland.sh
+```
+
+El script actualiza el sistema, instala Hyprland y todas las dependencias, configura **SDDM con autologin a Hyprland**, ejecuta `install.sh` y arranca SDDM si estás en una TTY. Tiene opciones `--dry-run`, `--no-sddm`, `--no-autologin`, `--no-start`, `--skip-update`, `--monitor` y `--mode` (`./instalar-hyprland.sh --help`).
+
+Al entrar en Hyprland:
+
+```bash
+./verificar-instalacion.sh   # comprueba que todo ha salido bien (PASS/WARN/FAIL)
+./demo-aurora.sh             # recorrido guiado por las funciones; --auto para modo automático
+```
+
 ## Características
 
 - **Hyprland**: `hyprland.lua` con layouts master/scrolling de prueba (espacios 11/12),
@@ -206,6 +226,9 @@ assets/wallpapers/           8 fondos libres originales CC0 (fondo-*.png)
 docs/instalacion.md          guía de instalación paso a paso
 docs/uso-paso-a-paso.md      guía de uso diaria paso a paso
 docs/guia-uso.md             guía completa de uso y mantenimiento
+instalar-hyprland.sh         instalación completa de Hyprland + hypr-aurora (Arch/TTY)
+verificar-instalacion.sh     comprobación posterior a la instalación
+demo-aurora.sh               recorrido guiado por las funciones del escritorio
 install.sh / uninstall.sh
 ```
 
