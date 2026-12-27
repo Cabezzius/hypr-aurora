@@ -26,15 +26,18 @@ progresivo y más.
     «Atajos»: 137 acciones, apps instaladas y combinaciones extra) y **ajustes
     visuales y de teclado** (botón «Ajustes»: márgenes, borde, redondeo, opacidades,
     blur, sombras, animaciones, smart gaps, layout, force split, idioma del teclado y
-    opciones XKB). Todo se aplica al instante y se guarda en
+    opciones XKB) y **temas** (botón «Temas»: miniaturas de los fondos, 10 esquemas
+    de matugen, modo oscuro/claro/automático y contraste; se guarda en
+    `~/.config/hypr/tema_usuario.json`). Todo se aplica al instante y se guarda en
     `~/.config/hypr/{atajos_usuario,atajos_custom,ajustes_usuario}.lua`).
   - `ayuda` (`F1` / `SUPER+F1`): atajos y guía de uso con scroll.
-- **matugen 4**: paleta Material You oscura generada desde el fondo; colorea Waybar,
+- **matugen 4**: paleta Material You generada desde el fondo (10 esquemas, modo oscuro/claro/automático y contraste); colorea Waybar,
   wofi, mako, bordes de Hyprland y los tres paneles de Quickshell.
 - **Scripts** en `~/.local/bin/hypr*`: brillo (`hypr-brightness`), mezclador
   (`hypr-mixer`), micrófono (`hypr-mic-status`), GPU (`hypr-gpu-info`), grabar
-  (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), ajustes (`hypr-ajustes`), capturas con
-  swappy (`hypr-screenshot`), fondos (`hypr-wallpaper`), red (`hypr-network-menu`),
+  (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), ajustes
+  (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`), capturas con swappy
+  (`hypr-screenshot`), red (`hypr-network-menu`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), inhibidor (`hypr-idle`),
   overview/panel/ayuda, gestor de ventanas (`hypr-window-manager`) y menú de
   apps/emojis/portapapeles (`hyprlauncher-menu`).
@@ -53,6 +56,11 @@ progresivo y más.
   borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, layout,
   force_split, 21 distribuciones de teclado y opciones XKB. Se aplica con
   `hyprctl reload` y revierte si hay errores.
+- **Temas:** panel «Temas» con miniaturas de fondos, 10 esquemas de matugen
+  (Tonal Spot, Vibrante, Expresivo, Fiel, Contenido, Neutro, Monocromo, Arcoíris,
+  Ensalada de frutas, Inteligente), modo oscuro/claro/automático y contraste de
+  -1 a 1; se guarda en `~/.config/hypr/tema_usuario.json` y se regenera todo con
+  `hypr-wallpaper`.
 
 La guía completa de uso está en [`docs/guia-uso.md`](docs/guia-uso.md).
 
@@ -151,7 +159,7 @@ ayuda (`F1`/`SUPER+F1`).
 
 ```
 bin/                         scripts hypr* (se instalan en ~/.local/bin)
-config/hypr/                 hyprland.lua, hypridle, hyprlock, hyprpaper, hyprlauncher, atajos_usuario.lua, atajos_custom.lua, ajustes_usuario.lua
+config/hypr/                 hyprland.lua, hypridle, hyprlock, hyprpaper, hyprlauncher, atajos_usuario.lua, atajos_custom.lua, ajustes_usuario.lua, tema_usuario.json
 config/waybar/config.jsonc   módulos y acciones de Waybar
 config/wofi/hypr-menu.conf   configuración del menú wofi
 config/matugen/              config.toml + plantillas de Waybar, wofi, mako,
@@ -168,7 +176,7 @@ Los archivos **generados** (`waybar/style.css`, `wofi/hypr-menu.css`,
 
 ## Personalización
 
-- **Fondo/tema**: `SUPER+ALT+W` o `matugen image <imagen> --prefer saturation --mode dark --config ~/.config/matugen/config.toml`.
+- **Fondo/tema**: panel «Temas», `SUPER+ALT+W` (`hypr-wallpaper`) o `hypr-wallpaper --set <imagen> --esquema scheme-tonal-spot --modo dark --contraste 0`.
 - **Plantillas visuales**: edita `~/.config/matugen/templates/*` y vuelve a ejecutar matugen (no edites los archivos generados).
 - **Monitor/Hz**: `hl.monitor({...})` en `~/.config/hypr/hyprland.lua`.
 - **Rutas**: si quieres tu propio fork, los `@HOME@`/`@PICTURES@`/`@MONITOR@` solo se

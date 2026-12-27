@@ -234,7 +234,9 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 - Colores en `~/.config/waybar/style.css`: **generado por matugen** desde `~/.config/matugen/templates/waybar.css` (paleta Material You oscura; fondo `surface_lowest` translúcido, acentos `primary`/`tertiary`, radio 14 px, `JetBrainsMono Nerd Font`). No editar `style.css` a mano: editar la plantilla y ejecutar matugen (o cambiar el fondo con `hypr-wallpaper`).
 - Recargar tras editar la plantilla:
   ```bash
-  matugen image ~/Imágenes/fondos/fondo-aurora.png --prefer saturation --mode dark --config ~/.config/matugen/config.toml
+  hypr-wallpaper --set ~/Imágenes/fondos/fondo-aurora.png --esquema scheme-vibrant --modo dark --contraste 0
+  # o directamente a mano:
+  matugen image ~/Imágenes/fondos/fondo-aurora.png --prefer saturation --type scheme-tonal-spot --mode dark --contrast 0 --config ~/.config/matugen/config.toml
   systemctl --user restart waybar.service
   ```
 - Señales de refresco: grabación `SIGRTMIN+9`, No molestar `+8`, inhibidor `+10`, brillo `+11`, micrófono `+12`.
@@ -305,16 +307,18 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 - **Colores de borde:** `hyprland.lua` hace `local colores = require("colores")`; `~/.config/hypr/colores.lua` lo genera matugen con `primary` y `tertiary`.
 
 ### Matugen (tema dinámico desde el fondo)
-- Configuración: `~/.config/matugen/config.toml` (sección `[config] reload_apps = false` y plantillas).
+- Configuración: `~/.config/matugen/config.toml` (sección `[config] reload_apps = false` y plantillas). Las preferencias de esquema/modo/contraste viven en `~/.config/hypr/tema_usuario.json` y las usa `hypr-wallpaper`; el panel «Temas» las edita gráficamente.
 - Plantillas en `~/.config/matugen/templates/`:
   - `waybar.css` → `~/.config/waybar/style.css` (hook: `pkill -SIGUSR2 -x waybar`)
   - `wofi.css` → `~/.config/wofi/hypr-menu.css`
   - `mako.conf` → `~/.config/mako/config` (hook: `makoctl reload`)
   - `hypr-colores.lua` → `~/.config/hypr/colores.lua` (hook: `hyprctl reload`)
-  - `quickshell-colores.js` → `~/.config/quickshell/overview/Colores.js` (hook: `hypr-overview --restart`)
+  - `quickshell-colores.js` → `~/.config/quickshell/{overview,panel,ayuda}/Colores.js` (hooks: `hypr-overview|hypr-panel|hypr-ayuda --restart`)
 - Regenerar a mano:
   ```bash
-  matugen image ~/Imágenes/fondos/fondo-aurora.png --prefer saturation --mode dark --config ~/.config/matugen/config.toml
+  hypr-wallpaper --set ~/Imágenes/fondos/fondo-aurora.png --esquema scheme-vibrant --modo dark --contraste 0
+  # o directamente a mano:
+  matugen image ~/Imágenes/fondos/fondo-aurora.png --prefer saturation --type scheme-tonal-spot --mode dark --contrast 0 --config ~/.config/matugen/config.toml
   ```
 - Sintaxis de plantilla: `{{colors.primary.default.hex}}`, `{{colors.primary.default.hex_stripped}}`, `{{colors.surface_container_lowest.default.rgb}}`, etc. En CSS/Wofi se usan `@define-color` y `alpha(@color, 0.85)` (GTK3 CSS); en QML los colores con alfa van como `#AARRGGBB`.
 - No editar los archivos generados (`style.css`, `hypr-menu.css`, `config` de mako, `colores.lua`, `Colores.js`) si se quiere conservar el cambio: editar la plantilla correspondiente.
@@ -341,11 +345,13 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 - `~/.local/bin/hypr-session-menu`: menú de sesión (bloquear, suspender, reiniciar, apagar, cerrar sesión; confirmación zenity en las destructivas).
 - `~/.local/bin/hypr-ui.py`: utilidades compartidas (reutiliza `hyprlauncher-menu.elegir` para wofi estilizado, `notificar`, `confirmar`, `escalar`, `barra`). Los scripts nuevos la importan.
 
-### Selector de fondo de pantalla (`hypr-wallpaper`)
-- `SUPER+ALT+W` abre wofi con los fondos de `~/Imágenes/fondos/` (vista previa de imagen, marca `●` en el actual). También acepta `--set RUTA` y `--list`.
-- Al elegir: aplica con `hyprctl hyprpaper wallpaper HDMI-A-1,<ruta>` (hyprpaper 0.8.5), actualiza `~/.config/hypr/hyprpaper.conf` y la ruta de fondo de `~/.config/hypr/hyprlock.conf`, ejecuta matugen (regenera Waybar/wofi/mako/Hyprland/Quickshell y recarga cada uno) y avisa.
-- Añadir fondos = copiar imágenes a `~/Imágenes/fondos/` y volver a abrir el selector.
-
+### Temas y selector de fondo de pantalla (`hypr-wallpaper`)
+- `SUPER+ALT+W` abre wofi con los fondos de `~/Imágenes/fondos/` (vista previa, marca `●` en el actual). El botón **Temas** del panel ofrece la misma selección integrada con miniaturas, además de esquema, modo y contraste.
+- `hypr-wallpaper --list` devuelve JSON con `actual`, `fondos`, `tema`, `esquemas` (10 variantes de matugen) y `modos` (`dark`, `light`, `smart`).
+- `hypr-wallpaper --set RUTA [--esquema TIPO] [--modo dark|light|smart] [--contraste -1..1] [--json]` aplica el fondo con `hyprctl hyprpaper wallpaper <monitor>,<ruta>` (hyprpaper 0.8.5), actualiza `~/.config/hypr/hyprpaper.conf` y la ruta de `~/.config/hypr/hyprlock.conf`, guarda las preferencias en `~/.config/hypr/tema_usuario.json` y ejecuta `matugen image` con `--prefer saturation --type <esquema> --mode <modo> --contrast <contraste>`; regenera Waybar, wofi, mako, bordes de Hyprland y los tres paneles de Quickshell.
+- Esquemas disponibles: `scheme-tonal-spot` (por defecto), `scheme-vibrant`, `scheme-expressive`, `scheme-fidelity`, `scheme-content`, `scheme-neutral`, `scheme-monochrome`, `scheme-rainbow`, `scheme-fruit-salad` y `scheme-smart`. Modos: `dark`, `light` y `smart` (automático). Contraste de -1 (mínimo) a 1 (máximo); por defecto 0.
+- Tema por defecto: `{"esquema":"scheme-tonal-spot","modo":"dark","contraste":0.0}`. El panel lanza la aplicación desacoplada porque los hooks de matugen reinician los paneles; el archivo de tema se guarda antes de ejecutar matugen para no perderlo.
+- Añadir fondos = copiar imágenes a `~/Imágenes/fondos/` y volver a abrir el selector o la vista Temas.
 ### Overview de espacios con Quickshell (`SUPER+Tab`)
 - Configuración QML: `~/.config/quickshell/overview/shell.qml` (+ `Colores.js` generado por matugen). Se lanza al iniciar Hyprland con `~/.local/bin/hypr-overview --start` y también bajo demanda.
 - Ventana `PanelWindow` de capa overlay a pantalla completa (focusable, `Esc` o clic en el fondo cierra; `SUPER+Tab` alterna). Muestra tarjetas por espacio 1–5 y los existentes (11/12, etc.) con las ventanas de cada uno; clic en una ventana la enfoca con `hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "address:0x..." }))'`, clic en la cabecera de un espacio lo enfoca; refresca cada 0,9 s con `hyprctl -j workspaces/clients`.
@@ -356,8 +362,9 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 ### Panel de control gráfico (`SUPER+ALT+D`)
 - QML en `~/.config/quickshell/panel/shell.qml` + `Deslizador.qml` + `Colores.js` (generado por matugen). Se lanza al iniciar Hyprland con `~/.local/bin/hypr-panel --start` y también bajo demanda.
 - `~/.local/bin/hypr-panel [toggle|open|close|status|--start|--restart]` controla la instancia Quickshell `panel` (IPC `qs ipc -c panel call panel ...`). Atajo `SUPER+ALT+D`; `Esc`, clic en el fondo o `SUPER+ALT+D` cierran.
-- **Cabecera:** título, `Hyprland · GPU · modo del monitor`, muestras de la paleta matugen, botón **󰌌 Atajos** (abre el editor de atajos), botón **󰒓 Ajustes** (abre la vista de apariencia, distribución y teclado), botón **󰋖 Ayuda** (cierra el panel y abre la ayuda), reloj y fecha.
+- **Cabecera:** título, `Hyprland · GPU · modo del monitor`, muestras de la paleta matugen, botón **󰌌 Atajos** (abre el editor de atajos), botón **󰒓 Ajustes** (abre la vista de apariencia, distribución y teclado), botón **󰏘 Temas** (abre la vista de fondos, esquemas y contraste), botón **󰋖 Ayuda** (cierra el panel y abre la ayuda), reloj y fecha.
 - **Atajos de teclado:** botón «Atajos» → lista de 137 acciones predefinidas agrupadas (Aplicaciones, Ventanas, Espacios, Layout, Grupos, Paneles, Escritorio, Sistema y Capturas) con su combinación actual; 64 de ellas no tienen combinación por defecto y muestran «Sin asignar» con botón «Asignar». Chips de filtro por grupo y sección **Personalizados**. «Cambiar»/«Asignar» entra en modo captura (con `ShortcutInhibitor` de Quickshell para que Hyprland no dispare atajos mientras se pulsa la nueva combinación); `Esc` cancela la captura y, sin captura ni diálogo, vuelve al panel. Los cambios de acciones predefinidas se guardan en `~/.config/hypr/atajos_usuario.lua` y los atajos nuevos (aplicaciones instaladas, comandos o combinaciones extra de acciones) en `~/.config/hypr/atajos_custom.lua`; ambos se aplican con `hyprctl reload`. `hyprland.lua` carga los primeros con `require("atajos_usuario")` mediante `atajo(id, por_defecto)`, registra cada despachador con `vincular(id, clave, despachador)` (acepta clave vacía para acciones sin atajo) y `accionDisponible(id, despachador)`; carga `require("atajos_custom")` para despachadores extra o `hl.dsp.exec_cmd(comando)`. Botón «+ Nuevo atajo» con **dos pestañas**: **«Aplicaciones»** (apps instaladas con buscador, iconos, nombre y descripción; lee los `.desktop` del sistema y de Flatpak) y **«Acciones»** (las 137 acciones con buscador, símbolo de grupo y combinación actual; si una acción no tiene atajo, «Crear atajo» se lo asigna, y si ya tiene, añade una combinación extra sin borrar la actual). Se elige, se pulsa «Capturar tecla», se ajusta el nombre si se quiere y se pulsa «Crear atajo», sin escribir comandos; el enlace «Modo avanzado» permite comando manual. «Reset» en predefinidos modificados, «Borrar» en personalizados y «Restablecer predefinidos»; validación de modificador mínimo, duplicados y conflictos con atajos activos. La ayuda `F1` es personalizable, pero `SUPER+F1` queda fijo. Por consola: `hypr-atajos --list`, `--apps`, `--set ID "SUPER + Return"`, `--reset ID`, `--reset-all`, `--add-app ETIQUETA ID_APP TECLA`, `--add-action ETIQUETA ID_ACCION TECLA`, `--add-custom ETIQUETA COMANDO TECLA`, `--del-custom ID`; IPC del panel: `openAtajos|closeAtajos|setShortcut <id> <tecla>|resetShortcut <id>|resetAllShortcuts|openNewShortcutDialog|closeNewShortcutDialog|setNewShortcutTab <pestana>|selectAppById <id_app>|selectActionById <id_accion>|addAppShortcut <etiqueta> <id_app> <tecla>|addActionShortcut <etiqueta> <id_accion> <tecla>|addCustomShortcut <etiqueta> <comando> <tecla>|deleteCustomShortcut <id>`.
+- **Temas:** botón «Temas» → vista **TEMAS Y COLORES** con miniaturas de los fondos de `~/Imágenes/fondos`, 10 esquemas de color de matugen, modo Oscuro/Claro/Automático y deslizador de contraste; «Aplicar tema» guarda en `~/.config/hypr/tema_usuario.json`, actualiza hyprpaper/hyprlock y regenera Waybar/wofi/mako/bordes/paneles. IPC: `openTemas|closeTemas|selectThemeWallpaper <ruta>|selectThemeScheme <esquema>|selectThemeMode <modo>|setThemeContrast <n>|applyTheme`.
 - **Audio:** deslizador de salida maestra (0–150 %, botón de mute), micrófono real si existe (en este PC no hay: «Sin micrófono conectado») y lista **por aplicaciones** con audio (`pactl -f json list sink-inputs`): nombre, media, deslizador 0–150 % y botón de mute por app. Los cambios se aplican con `pactl set-sink-volume @DEFAULT_SINK@`, `set-sink-input-volume <id>`, `set-source-volume @DEFAULT_SOURCE@` y sus `set-*-mute`; el refresco automático (1,8 s) se pausa mientras se arrastra un deslizador.
 - **Pantalla:** deslizador de brillo DDC/CI (5–100 %; lee con `hypr-brightness --status` al abrir y aplica con `hypr-brightness set N`), nombre del monitor, modo (`1920×1080 @ 100 Hz`) y etiqueta DDC/CI.
 - **Acciones:** botones con estado activo para **No molestar**, **Inhibir inactividad**, **Grabar pantalla** (*Detener grabación* mientras graba) y **Grabar región**; **Bloquear**, **Overview**, **Fondo de pantalla**, **Sesión** (cierran el panel y lanzan el script correspondiente), y mantenimiento **Recargar Hyprland** / **Reiniciar Waybar**.

@@ -196,6 +196,11 @@ if [[ -f "$CONFIG_DIR/hypr/ajustes_usuario.lua" ]]; then
 else
     copy_file "$REPO_DIR/config/hypr/ajustes_usuario.lua" "$CONFIG_DIR/hypr/ajustes_usuario.lua" 644
 fi
+if [[ -f "$CONFIG_DIR/hypr/tema_usuario.json" ]]; then
+    log "Se conserva tu tema (fondo, esquema, modo y contraste): ~/.config/hypr/tema_usuario.json"
+else
+    copy_file "$REPO_DIR/config/hypr/tema_usuario.json" "$CONFIG_DIR/hypr/tema_usuario.json" 644
+fi
 render_file "$REPO_DIR/config/waybar/config.jsonc"  "$CONFIG_DIR/waybar/config.jsonc"  644
 render_file "$REPO_DIR/config/wofi/hypr-menu.conf"  "$CONFIG_DIR/wofi/hypr-menu.conf"  644
 render_file "$REPO_DIR/config/matugen/config.toml"  "$CONFIG_DIR/matugen/config.toml"  644

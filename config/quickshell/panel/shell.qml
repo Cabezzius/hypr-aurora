@@ -48,6 +48,17 @@ PanelWindow {
     property var ajustesSobrescritos: []
     property string mensajeAjustes: ""
     property bool cargandoAjustes: false
+    property string temasActual: ""
+    property var temasFondos: []
+    property var temasEsquemas: []
+    property var temasModos: []
+    property string temaSeleccionado: ""
+    property string esquemaSeleccionado: "scheme-tonal-spot"
+    property string modoSeleccionado: "dark"
+    property real contrasteSeleccionado: 0.0
+    property string mensajeTema: ""
+    property bool aplicandoTema: false
+    property bool cargandoTemas: false
     property string teclaAccionSeleccionada: ""
     property bool dialogoNuevo: false
     property string nuevaEtiqueta: ""
@@ -276,6 +287,103 @@ PanelWindow {
             raiz.mensajeAjustes = "Error al procesar la respuesta"
         }
         raiz.cargarAjustes()
+    }
+
+    function urlArchivo(ruta) {
+        return encodeURI("file://" + String(ruta || ""))
+    }
+
+    function abrirTemas() {
+        raiz.vista = "temas"
+        raiz.capturandoId = ""
+        raiz.dialogoNuevo = false
+        raiz.mensajeTema = ""
+        raiz.cargandoTemas = true
+        raiz.cargarTemas()
+        focoEscape.forceActiveFocus()
+    }
+
+    function cargarTemas() {
+        procTemasList.running = false
+        procTemasList.running = true
+    }
+
+    function procesarTemas(texto) {
+        try {
+            var d = JSON.parse(texto)
+            if (d && d.fondos !== undefined) {
+                raiz.temasActual = d.actual || ""
+                raiz.temasFondos = d.fondos || []
+                raiz.temasEsquemas = d.esquemas || []
+                raiz.temasModos = d.modos || []
+                raiz.temaSeleccionado = raiz.temasActual !== ""
+                        ? raiz.temasActual
+                        : (raiz.temasFondos.length > 0 ? raiz.temasFondos[0] : "")
+                var t = d.tema || ({})
+                raiz.esquemaSeleccionado = t.esquema || "scheme-tonal-spot"
+                raiz.modoSeleccionado = t.modo || "dark"
+                raiz.contrasteSeleccionado = Number(t.contraste !== undefined ? t.contraste : 0)
+            }
+        } catch (e) {
+        }
+        raiz.cargandoTemas = false
+    }
+
+    function seleccionarTemaFondo(ruta) {
+        raiz.temaSeleccionado = ruta
+        raiz.mensajeTema = ""
+    }
+
+    function seleccionarTemaEsquema(valor) {
+        raiz.esquemaSeleccionado = valor
+        raiz.mensajeTema = ""
+    }
+
+    function seleccionarTemaModo(valor) {
+        raiz.modoSeleccionado = valor
+        raiz.mensajeTema = ""
+    }
+
+    function fijarContrasteTema(valor) {
+        raiz.contrasteSeleccionado = Math.round(Number(valor) * 10) / 10
+        raiz.mensajeTema = ""
+    }
+
+    function aplicarTema() {
+        if (raiz.aplicandoTema)
+            return
+        if (raiz.temaSeleccionado === "") {
+            raiz.mensajeTema = "Error: elige un fondo de pantalla"
+            return
+        }
+        raiz.aplicandoTema = true
+        raiz.mensajeTema = "Aplicando tema con matugen… (el panel se reiniciará)"
+        // Se lanza desacoplado: matugen reinicia el panel y el tema debe terminar de generarse.
+        raiz.lanzar(["@HOME@/.local/bin/hypr-wallpaper", "--set", raiz.temaSeleccionado,
+                     "--esquema", raiz.esquemaSeleccionado,
+                     "--modo", raiz.modoSeleccionado,
+                     "--contraste", String(Math.round(raiz.contrasteSeleccionado * 100) / 100)])
+    }
+
+    function procesarRespuestaTema(texto) {
+        raiz.aplicandoTema = false
+        try {
+            var r = JSON.parse(texto)
+            if (r && r.ok) {
+                raiz.mensajeTema = r.mensaje || "Tema aplicado"
+                if (r.fondo)
+                    raiz.temasActual = r.fondo
+            } else if (r && r.error) {
+                raiz.mensajeTema = "Error: " + r.error
+            } else if (r && r.mensaje) {
+                raiz.mensajeTema = "Error: " + r.mensaje
+            } else {
+                raiz.mensajeTema = "Respuesta inesperada"
+            }
+        } catch (e) {
+            raiz.mensajeTema = "Error al procesar la respuesta"
+        }
+        raiz.cargarTemas()
     }
 
     function abrirAtajos() {
@@ -809,6 +917,22 @@ PanelWindow {
         }
     }
 
+    Process {
+        id: procTemasList
+        command: ["@HOME@/.local/bin/hypr-wallpaper", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarTemas(this.text)
+        }
+    }
+
+    Process {
+        id: procTemaOp
+        command: ["@HOME@/.local/bin/hypr-wallpaper", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRespuestaTema(this.text)
+        }
+    }
+
     Timer {
         id: focoNombreDialogo
         interval: 80
@@ -912,7 +1036,7 @@ PanelWindow {
             if (event.key === Qt.Key_Escape) {
                 if (raiz.dialogoNuevo)
                     raiz.cerrarDialogoNuevo()
-                else if (raiz.vista === "atajos" || raiz.vista === "ajustes")
+                else if (raiz.vista === "atajos" || raiz.vista === "ajustes" || raiz.vista === "temas")
                     raiz.volverPrincipal()
                 else
                     raiz.cerrar()
@@ -954,6 +1078,13 @@ PanelWindow {
         function setSetting(clave: string, valor: string): void { raiz.fijarAjuste(clave, valor) }
         function resetAllSettings(): void { raiz.restablecerAjustes() }
         function reloadSettings(): void { raiz.cargarAjustes() }
+        function openTemas(): void { raiz.abrirTemas() }
+        function closeTemas(): void { raiz.volverPrincipal() }
+        function selectThemeWallpaper(ruta: string): void { raiz.seleccionarTemaFondo(ruta) }
+        function selectThemeScheme(valor: string): void { raiz.seleccionarTemaEsquema(valor) }
+        function selectThemeMode(valor: string): void { raiz.seleccionarTemaModo(valor) }
+        function setThemeContrast(valor: string): void { raiz.fijarContrasteTema(valor) }
+        function applyTheme(): void { raiz.aplicarTema() }
         function isOpen(): bool { return raiz.abierto }
     }
 
@@ -1010,7 +1141,8 @@ PanelWindow {
                     spacing: 2
                     Text {
                         text: raiz.vista === "atajos" ? "ATAJOS DE TECLADO"
-                              : (raiz.vista === "ajustes" ? "AJUSTES DEL ESCRITORIO" : "PANEL DE CONTROL")
+                              : (raiz.vista === "ajustes" ? "AJUSTES DEL ESCRITORIO"
+                                 : (raiz.vista === "temas" ? "TEMAS Y COLORES" : "PANEL DE CONTROL"))
                         color: Paleta.primary
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 28
@@ -1022,7 +1154,9 @@ PanelWindow {
                               ? "Personaliza las combinaciones · se aplican al instante"
                               : (raiz.vista === "ajustes"
                                  ? "Apariencia, distribución y teclado · se aplican al instante"
-                                 : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—"))
+                                 : (raiz.vista === "temas"
+                                    ? "Fondo, esquema de color, modo y contraste · matugen"
+                                    : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—")))
                         color: Paleta.onSurfaceVariant
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 12
@@ -1091,6 +1225,34 @@ PanelWindow {
                                 raiz.volverPrincipal()
                             else
                                 raiz.abrirAjustes()
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 98
+                    height: 34
+                    radius: 10
+                    color: areaTemas.containsMouse ? Paleta.panelAlto : Paleta.panel
+                    border.width: 1
+                    border.color: (areaTemas.containsMouse || raiz.vista === "temas") ? Paleta.primary : Paleta.outlineVariant
+                    Text {
+                        anchors.centerIn: parent
+                        text: raiz.vista === "temas" ? "← Volver" : "󰏘  Temas"
+                        color: raiz.vista === "temas" ? Paleta.primary : Paleta.onSurface
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+                    MouseArea {
+                        id: areaTemas
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            if (raiz.vista === "temas")
+                                raiz.volverPrincipal()
+                            else
+                                raiz.abrirTemas()
                         }
                     }
                 }
@@ -1712,6 +1874,467 @@ PanelWindow {
                     }
 
                     Item { Layout.fillHeight: true }
+                }
+            }
+
+            // ---------- Vista de temas y colores ----------
+            Rectangle {
+                visible: raiz.vista === "temas"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 16
+                color: Paleta.panel
+                border.width: 1
+                border.color: Paleta.outlineVariant
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Elige un fondo de pantalla y cómo matugen genera la paleta. El tema se aplica a Waybar, wofi, mako, bordes de Hyprland y los tres paneles de Quickshell."
+                                color: Paleta.onSurfaceVariant
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 11
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                visible: raiz.mensajeTema !== ""
+                                text: raiz.mensajeTema
+                                color: raiz.mensajeTema.indexOf("Error") === 0 ? Paleta.error : Paleta.primary
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 11
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 14
+
+                        // ----- Columna izquierda: fondos disponibles -----
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 590
+                            spacing: 8
+
+                            Text {
+                                text: "FONDO DE PANTALLA"
+                                color: Paleta.primary
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.letterSpacing: 1.4
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+
+                                Flickable {
+                                    id: flickTemas
+                                    anchors.fill: parent
+                                    anchors.rightMargin: 10
+                                    contentWidth: width
+                                    contentHeight: flujoTemas.height + 4
+                                    clip: true
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    flickableDirection: Flickable.VerticalFlick
+
+                                    Flow {
+                                        id: flujoTemas
+                                        width: flickTemas.width
+                                        spacing: 8
+
+                                        Repeater {
+                                            model: raiz.temasFondos
+                                            delegate: Rectangle {
+                                                id: tarjetaFondo
+                                                property string ruta: modelData
+                                                property bool seleccionado: raiz.temaSeleccionado === ruta
+                                                property bool actual: raiz.temasActual === ruta
+                                                width: (flujoTemas.width - flujoTemas.spacing) / 2
+                                                height: 162
+                                                radius: 11
+                                                color: Paleta.surfaceContainer
+                                                border.width: 1
+                                                border.color: seleccionado
+                                                             ? Paleta.primary
+                                                             : (areaFondo.containsMouse ? Paleta.borde : Paleta.outlineVariant)
+                                                clip: true
+
+                                                Image {
+                                                    anchors.top: parent.top
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    height: parent.height - 28
+                                                    source: raiz.urlArchivo(tarjetaFondo.ruta)
+                                                    fillMode: Image.PreserveAspectCrop
+                                                    asynchronous: true
+                                                    sourceSize.width: 300
+                                                    sourceSize.height: 150
+                                                    clip: true
+                                                }
+
+                                                Rectangle {
+                                                    anchors.bottom: parent.bottom
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    height: 28
+                                                    color: seleccionado ? Paleta.acentoSuave : Paleta.panel
+
+                                                    Text {
+                                                        anchors.left: parent.left
+                                                        anchors.leftMargin: 8
+                                                        anchors.right: parent.right
+                                                        anchors.rightMargin: 8
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        text: tarjetaFondo.ruta.split("/").pop().replace(/\.[^.]+$/, "")
+                                                        color: tarjetaFondo.seleccionado ? Paleta.primary : Paleta.onSurface
+                                                        font.family: "JetBrainsMono Nerd Font"
+                                                        font.pixelSize: 10
+                                                        font.bold: true
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    visible: tarjetaFondo.actual
+                                                    anchors.top: parent.top
+                                                    anchors.right: parent.right
+                                                    anchors.margins: 7
+                                                    width: textoActualFondo.implicitWidth + 14
+                                                    height: 20
+                                                    radius: 7
+                                                    color: "#cc0a0f12"
+                                                    border.width: 1
+                                                    border.color: Paleta.primary
+
+                                                    Text {
+                                                        id: textoActualFondo
+                                                        anchors.centerIn: parent
+                                                        text: "● actual"
+                                                        color: Paleta.primary
+                                                        font.family: "JetBrainsMono Nerd Font"
+                                                        font.pixelSize: 8
+                                                        font.bold: true
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: areaFondo
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    onClicked: raiz.seleccionarTemaFondo(tarjetaFondo.ruta)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: !raiz.cargandoTemas && raiz.temasFondos.length === 0
+                                    text: "No hay fondos en ~/Imágenes/fondos"
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                }
+
+                                Rectangle {
+                                    visible: flickTemas.contentHeight > flickTemas.height + 2
+                                    anchors {
+                                        top: parent.top
+                                        bottom: parent.bottom
+                                        right: parent.right
+                                    }
+                                    width: 6
+                                    radius: 3
+                                    color: Paleta.outlineVariant
+                                    opacity: 0.35
+                                    z: 6
+
+                                    Rectangle {
+                                        width: parent.width
+                                        radius: 3
+                                        color: Paleta.primary
+                                        opacity: 0.9
+                                        height: Math.max(36, parent.height * flickTemas.visibleArea.heightRatio)
+                                        y: Math.max(0, Math.min(parent.height - height, flickTemas.visibleArea.yPosition * flickTemas.height))
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: (mouse) => {
+                                            var maxY = flickTemas.contentHeight - flickTemas.height
+                                            if (maxY > 0)
+                                                flickTemas.contentY = Math.max(0, Math.min(maxY, (mouse.y / parent.height) * maxY))
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Añade más imágenes a tu carpeta de fondos (~/Imágenes/fondos) y aparecerán aquí automáticamente."
+                                color: Paleta.onSurfaceVariant
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 9
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        // ----- Columna derecha: esquema, modo, contraste y aplicar -----
+                        Rectangle {
+                            Layout.preferredWidth: 430
+                            Layout.fillHeight: true
+                            radius: 12
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 8
+
+                                Text {
+                                    text: "ESQUEMA DE COLOR"
+                                    color: Paleta.primary
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                Flow {
+                                    id: flujoEsquemas
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: implicitHeight
+                                    spacing: 6
+
+                                    Repeater {
+                                        model: raiz.temasEsquemas
+                                        delegate: Rectangle {
+                                            id: chipEsquema
+                                            property bool sel: raiz.esquemaSeleccionado === modelData[0]
+                                            width: (flujoEsquemas.width - flujoEsquemas.spacing) / 2
+                                            height: 28
+                                            radius: 8
+                                            color: sel ? Paleta.acentoSuave : (areaEsquema.containsMouse ? Paleta.panelAlto : "transparent")
+                                            border.width: 1
+                                            border.color: sel ? Paleta.primary : (areaEsquema.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                width: parent.width - 12
+                                                horizontalAlignment: Text.AlignHCenter
+                                                elide: Text.ElideRight
+                                                text: modelData[1]
+                                                color: chipEsquema.sel ? Paleta.primary : Paleta.onSurface
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                            }
+
+                                            MouseArea {
+                                                id: areaEsquema
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                onClicked: raiz.seleccionarTemaEsquema(modelData[0])
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    Layout.topMargin: 2
+                                    text: "MODO"
+                                    color: Paleta.primary
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Repeater {
+                                        model: raiz.temasModos
+                                        delegate: Rectangle {
+                                            id: chipModo
+                                            property bool sel: raiz.modoSeleccionado === modelData[0]
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 28
+                                            radius: 8
+                                            color: sel ? Paleta.acentoSuave : (areaModo.containsMouse ? Paleta.panelAlto : "transparent")
+                                            border.width: 1
+                                            border.color: sel ? Paleta.primary : (areaModo.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: modelData[1]
+                                                color: chipModo.sel ? Paleta.primary : Paleta.onSurface
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                            }
+
+                                            MouseArea {
+                                                id: areaModo
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                onClicked: raiz.seleccionarTemaModo(modelData[0])
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    Layout.topMargin: 2
+                                    text: "CONTRASTE"
+                                    color: Paleta.primary
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Text {
+                                        text: "Mínimo"
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 8
+                                    }
+
+                                    Deslizador {
+                                        id: sliderContraste
+                                        Layout.fillWidth: true
+                                        from: -1
+                                        to: 1
+                                        stepSize: 0.1
+                                        value: raiz.contrasteSeleccionado
+                                        onValueChanged: {
+                                            var v = Math.round(value * 10) / 10
+                                            if (Math.abs(raiz.contrasteSeleccionado - v) > 0.0001)
+                                                raiz.contrasteSeleccionado = v
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "Máximo"
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 8
+                                    }
+
+                                    Text {
+                                        Layout.preferredWidth: 40
+                                        horizontalAlignment: Text.AlignRight
+                                        text: (raiz.contrasteSeleccionado > 0 ? "+" : "") + Number(raiz.contrasteSeleccionado).toFixed(1)
+                                        color: Paleta.primary
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+                                }
+
+                                Text {
+                                    Layout.topMargin: 2
+                                    text: "PALETA ACTUAL"
+                                    color: Paleta.primary
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: [Paleta.primary, Paleta.secondary, Paleta.tertiary, Paleta.surfaceContainer, Paleta.error]
+                                        delegate: Rectangle {
+                                            Layout.preferredWidth: 34
+                                            Layout.preferredHeight: 34
+                                            radius: 9
+                                            color: modelData
+                                            border.width: 1
+                                            border.color: Paleta.outlineVariant
+                                        }
+                                    }
+
+                                    Item { Layout.fillWidth: true }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "Al aplicar, hyprpaper cambia el fondo y matugen regenera Waybar, wofi, mako, bordes de Hyprland y los paneles. El panel se reiniciará para cargar la paleta nueva."
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 9
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                Item { Layout.fillHeight: true }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 38
+                                    radius: 10
+                                    color: raiz.aplicandoTema
+                                           ? Paleta.panel
+                                           : (areaAplicarTema.containsMouse ? Paleta.acentoSuave : Paleta.panelAlto)
+                                    border.width: 1
+                                    border.color: (raiz.aplicandoTema || areaAplicarTema.containsMouse || raiz.temaSeleccionado !== "")
+                                                  ? Paleta.primary
+                                                  : Paleta.outlineVariant
+                                    opacity: raiz.aplicandoTema ? 0.65 : 1.0
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: raiz.aplicandoTema ? "Aplicando tema…" : "󰏘  Aplicar tema"
+                                        color: Paleta.primary
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                    }
+
+                                    MouseArea {
+                                        id: areaAplicarTema
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: !raiz.aplicandoTema
+                                        onClicked: raiz.aplicarTema()
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -2543,7 +3166,9 @@ PanelWindow {
                           ? "Atajos guardados en ~/.config/hypr/atajos_usuario.lua y atajos_custom.lua · Esc vuelve al panel · clic en el fondo cierra"
                           : (raiz.vista === "ajustes"
                              ? "Ajustes guardados en ~/.config/hypr/ajustes_usuario.lua · Esc vuelve al panel · clic en el fondo cierra"
-                             : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel")
+                             : (raiz.vista === "temas"
+                                ? "Tema guardado en ~/.config/hypr/tema_usuario.json · Esc vuelve al panel · clic en el fondo cierra"
+                                : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel"))
                     color: Paleta.onSurfaceVariant
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 11

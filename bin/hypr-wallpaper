@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Selector de fondo de pantalla con vista previa, hyprpaper y regeneración con matugen.
+"""Selector de fondo de pantalla con hyprpaper y regeneración de tema con matugen.
+
+Guarda las preferencias de tema en ~/.config/hypr/tema_usuario.json
+(esquema de color, modo claro/oscuro/automático y contraste).
 
 Uso:
-  hypr-wallpaper            Abre el selector (wofi) y aplica el fondo elegido.
-  hypr-wallpaper --set RUTA Aplica directamente un archivo (útil para pruebas).
-  hypr-wallpaper --list     Lista los fondos disponibles y el actual.
+  hypr-wallpaper
+      Abre el selector (wofi) y aplica el fondo elegido con el tema guardado.
+  hypr-wallpaper --set RUTA [--esquema TIPO] [--modo dark|light|smart]
+                 [--contraste -1..1] [--json]
+      Aplica un fondo y guarda/actualiza el tema.
+  hypr-wallpaper --list
+      Lista fondos, tema actual y opciones de esquema/modo en JSON.
 """
 
 from __future__ import annotations
@@ -24,9 +31,67 @@ HOME = Path.home()
 HYPRPAPER_CONF = HOME / ".config" / "hypr" / "hyprpaper.conf"
 HYPRLOCK_CONF = HOME / ".config" / "hypr" / "hyprlock.conf"
 MATUGEN_CONF = HOME / ".config" / "matugen" / "config.toml"
+TEMA_CONF = HOME / ".config" / "hypr" / "tema_usuario.json"
 HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
 MATUGEN = shutil.which("matugen")
 EXTENSIONES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+ESQUEMAS = [
+    ("scheme-tonal-spot", "Tonal Spot (estándar)"),
+    ("scheme-vibrant", "Vibrante"),
+    ("scheme-expressive", "Expresivo"),
+    ("scheme-fidelity", "Fiel al fondo"),
+    ("scheme-content", "Contenido"),
+    ("scheme-neutral", "Neutro"),
+    ("scheme-monochrome", "Monocromo"),
+    ("scheme-rainbow", "Arcoíris"),
+    ("scheme-fruit-salad", "Ensalada de frutas"),
+    ("scheme-smart", "Inteligente"),
+]
+MODOS = [("dark", "Oscuro"), ("light", "Claro"), ("smart", "Automático")]
+
+
+def _tema_defecto() -> dict:
+    return {"esquema": "scheme-tonal-spot", "modo": "dark", "contraste": 0.0}
+
+
+def _validar_tema(esquema, modo, contraste) -> dict:
+    esquemas_validos = {k for k, _ in ESQUEMAS}
+    modos_validos = {k for k, _ in MODOS}
+    if str(esquema) not in esquemas_validos:
+        raise ValueError(f"Esquema no válido: {esquema}")
+    if str(modo) not in modos_validos:
+        raise ValueError(f"Modo no válido: {modo} (usa dark, light o smart)")
+    try:
+        n = round(float(contraste), 2)
+    except (TypeError, ValueError):
+        raise ValueError("El contraste debe ser un número entre -1 y 1")
+    if not (-1.0 <= n <= 1.0):
+        raise ValueError("El contraste debe estar entre -1 y 1")
+    return {"esquema": str(esquema), "modo": str(modo), "contraste": n}
+
+
+def leer_tema() -> dict:
+    defecto = _tema_defecto()
+    if not TEMA_CONF.exists():
+        return defecto
+    try:
+        datos = json.loads(TEMA_CONF.read_text(encoding="utf-8"))
+        if not isinstance(datos, dict):
+            return defecto
+        return _validar_tema(
+            datos.get("esquema", defecto["esquema"]),
+            datos.get("modo", defecto["modo"]),
+            datos.get("contraste", defecto["contraste"]),
+        )
+    except (OSError, ValueError):
+        return defecto
+
+
+def escribir_tema(tema: dict) -> None:
+    TEMA_CONF.parent.mkdir(parents=True, exist_ok=True)
+    tmp = TEMA_CONF.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(tema, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(TEMA_CONF)
 
 
 def _dir_xdg(clave: str, nombre_es: str, nombre_en: str) -> Path:
@@ -100,9 +165,19 @@ def _fijar_path(archivo: Path, ruta: str) -> None:
             pass
 
 
-def aplicar(img: Path) -> bool:
+def aplicar(img: Path, tema: dict | None = None, guardar_tema: bool = True,
+            json_salida: bool = False) -> bool:
+    tema = tema or leer_tema()
+
+    def responder(ok: bool, mensaje: str, expirar: int = 0) -> None:
+        if json_salida:
+            print(json.dumps({"ok": ok, "mensaje": mensaje, "tema": tema, "fondo": str(img)},
+                             ensure_ascii=False))
+        else:
+            hypr_ui.notificar("Tema y fondo", mensaje, app="Fondo", expirar=expirar)
+
     if not img.is_file():
-        hypr_ui.notificar("Fondo de pantalla", f"No existe {img}", app="Fondo")
+        responder(False, f"No existe {img}")
         return False
     ruta = str(img)
     monitor = _monitor()
@@ -110,30 +185,90 @@ def aplicar(img: Path) -> bool:
     r = _run([HYPRCTL, "hyprpaper", "wallpaper", f"{monitor},{ruta}"])
     if not r or r.returncode != 0 or "error" in (r.stderr or "").lower():
         detalle = ((r.stderr if r else "") or (r.stdout if r else "")).strip()
-        hypr_ui.notificar("Fondo de pantalla", f"hyprpaper falló: {detalle}", app="Fondo", expirar=4000)
+        responder(False, f"hyprpaper falló: {detalle}", expirar=4000)
         return False
     _fijar_path(HYPRPAPER_CONF, ruta)
     _fijar_path(HYPRLOCK_CONF, ruta)
+    # Guardar antes de matugen: sus hooks pueden reiniciar el panel que lanzó el proceso
+    if guardar_tema:
+        try:
+            escribir_tema(tema)
+        except OSError:
+            pass
     # Regenerar paleta y estilos (Waybar, wofi, mako, Hyprland, Quickshell)
     ok_tema = True
     if MATUGEN and MATUGEN_CONF.exists():
-        r = _run([MATUGEN, "image", ruta, "--prefer", "saturation", "--mode", "dark",
-                  "--config", str(MATUGEN_CONF), "--quiet"], timeout=40)
+        r = _run([MATUGEN, "image", ruta,
+                  "--prefer", "saturation",
+                  "--mode", tema["modo"],
+                  "--type", tema["esquema"],
+                  "--contrast", str(tema["contraste"]),
+                  "--config", str(MATUGEN_CONF), "--quiet"], timeout=60)
         ok_tema = bool(r and r.returncode == 0)
     if ok_tema:
-        hypr_ui.notificar("Fondo de pantalla", f"Aplicado: {img.name}", app="Fondo")
+        responder(True, f"Tema aplicado: {img.name}")
     else:
-        hypr_ui.notificar("Fondo de pantalla", f"Aplicado {img.name}, pero matugen falló", app="Fondo")
+        responder(False, f"Fondo aplicado ({img.name}), pero matugen falló")
     return True
+
+
+def _parsear_set(argumentos: list[str]):
+    ruta: str | None = None
+    esquema: str | None = None
+    modo: str | None = None
+    contraste: str | None = None
+    json_salida = False
+    i = 0
+    while i < len(argumentos):
+        a = argumentos[i]
+        if a == "--json":
+            json_salida = True
+            i += 1
+        elif a in ("--esquema", "--modo", "--contraste"):
+            if i + 1 >= len(argumentos):
+                raise ValueError(f"Falta el valor de {a}")
+            valor = argumentos[i + 1]
+            i += 2
+            if a == "--esquema":
+                esquema = valor
+            elif a == "--modo":
+                modo = valor
+            else:
+                contraste = valor
+        elif ruta is None:
+            ruta = a
+            i += 1
+        else:
+            raise ValueError(f"Argumento no esperado: {a}")
+    if ruta is None:
+        raise ValueError("Falta la ruta del fondo después de --set")
+    return ruta, esquema, modo, contraste, json_salida
 
 
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "--list":
-        print(json.dumps({"actual": _actual(), "fondos": [str(p) for p in _imagenes()]},
-                         ensure_ascii=False, indent=2))
+        print(json.dumps({
+            "actual": _actual(),
+            "fondos": [str(p) for p in _imagenes()],
+            "tema": leer_tema(),
+            "esquemas": [list(x) for x in ESQUEMAS],
+            "modos": [list(x) for x in MODOS],
+        }, ensure_ascii=False, indent=2))
         return 0
-    if len(sys.argv) > 2 and sys.argv[1] == "--set":
-        return 0 if aplicar(Path(sys.argv[2]).expanduser()) else 1
+    if len(sys.argv) > 1 and sys.argv[1] == "--set":
+        try:
+            ruta, esquema, modo, contraste, json_salida = _parsear_set(sys.argv[2:])
+            actual = leer_tema()
+            tema = _validar_tema(
+                esquema if esquema is not None else actual["esquema"],
+                modo if modo is not None else actual["modo"],
+                contraste if contraste is not None else actual["contraste"],
+            )
+        except ValueError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 2
+        return 0 if aplicar(Path(ruta).expanduser(), tema=tema, guardar_tema=True,
+                            json_salida=json_salida) else 1
 
     imagenes = _imagenes()
     if not imagenes:
