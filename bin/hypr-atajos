@@ -100,12 +100,96 @@ ACCIONES += [
     ("record_region", "Grabar región", "Capturas", "SUPER + ALT + SHIFT + R"),
 ]
 
+# Acciones extra procedentes de dispatchers de Hyprland (wiki oficial y dotfiles)
+# Sin combinación por defecto: se asignan desde el panel con «Asignar».
+ACCIONES += [
+    # Ventanas (gestión y organización)
+    ("window_grow", "Agrandar ventana (gestor KDE)", "Ventanas", "SUPER + plus"),
+    ("window_shrink", "Encoger ventana (gestor KDE)", "Ventanas", "SUPER + minus"),
+    ("window_grow_kp", "Agrandar ventana (teclado numérico +)", "Ventanas", "SUPER + KP_Add"),
+    ("window_shrink_kp", "Encoger ventana (teclado numérico -)", "Ventanas", "SUPER + KP_Subtract"),
+    ("window_center", "Centrar ventana flotante", "Ventanas", ""),
+    ("window_pin", "Fijar/liberar ventana flotante (pin)", "Ventanas", ""),
+    ("window_kill", "Matar ventana forzadamente", "Ventanas", ""),
+    ("window_swallow", "Mostrar/ocultar ventanas engullidas", "Ventanas", ""),
+    ("window_cycle_next", "Enfocar siguiente ventana", "Ventanas", ""),
+    ("window_cycle_prev", "Enfocar ventana anterior", "Ventanas", ""),
+    ("window_focus_last", "Volver a la última ventana enfocada", "Ventanas", ""),
+    ("window_focus_urgent", "Enfocar ventana urgente o última", "Ventanas", ""),
+    ("window_bring_top", "Traer ventana al frente", "Ventanas", ""),
+    ("window_send_bottom", "Enviar ventana al fondo", "Ventanas", ""),
+    ("window_swap_next", "Intercambiar con la siguiente ventana", "Ventanas", ""),
+    ("window_swap_prev", "Intercambiar con la ventana anterior", "Ventanas", ""),
+    ("window_swap_left", "Intercambiar ventana a la izquierda", "Ventanas", ""),
+    ("window_swap_right", "Intercambiar ventana a la derecha", "Ventanas", ""),
+    ("window_swap_up", "Intercambiar ventana arriba", "Ventanas", ""),
+    ("window_swap_down", "Intercambiar ventana abajo", "Ventanas", ""),
+    ("window_move_left", "Mover ventana en el layout a la izquierda", "Ventanas", ""),
+    ("window_move_right", "Mover ventana en el layout a la derecha", "Ventanas", ""),
+    ("window_move_up", "Mover ventana en el layout arriba", "Ventanas", ""),
+    ("window_move_down", "Mover ventana en el layout abajo", "Ventanas", ""),
+    ("window_fakefullscreen", "Pantalla completa falsa (sin modo presentación)", "Ventanas", ""),
+    ("focus_monitor_next", "Enfocar monitor siguiente", "Ventanas", ""),
+    ("focus_monitor_prev", "Enfocar monitor anterior", "Ventanas", ""),
+    ("close_workspace_windows", "Cerrar todas las ventanas del espacio actual", "Ventanas", ""),
+    # Espacios extra
+    ("workspace_next_existing", "Ir al siguiente espacio usado", "Espacios", ""),
+    ("workspace_prev_existing", "Ir al espacio usado anterior", "Espacios", ""),
+    ("workspace_previous", "Volver al último espacio visitado", "Espacios", ""),
+    ("move_window_previous_workspace", "Mover ventana al último espacio visitado", "Espacios", ""),
+    ("workspace_empty", "Ir al primer espacio vacío", "Espacios", ""),
+    # Layout extra (mensajes de dwindle / master / scrolling)
+    ("layout_toggle_split", "Dwindle: alternar split (horizontal/vertical)", "Layout", "SUPER + J"),
+    ("layout_swap_split", "Dwindle: intercambiar ventanas del split", "Layout", ""),
+    ("layout_preselect_left", "Dwindle: preseleccionar split a la izquierda", "Layout", ""),
+    ("layout_preselect_right", "Dwindle: preseleccionar split a la derecha", "Layout", ""),
+    ("layout_preselect_up", "Dwindle: preseleccionar split arriba", "Layout", ""),
+    ("layout_preselect_down", "Dwindle: preseleccionar split abajo", "Layout", ""),
+    ("layout_master_focus", "Master: enfocar ventana maestra", "Layout", ""),
+    ("layout_master_add", "Master: añadir ventana como maestra", "Layout", ""),
+    ("layout_master_remove", "Master: quitar ventana maestra", "Layout", ""),
+    ("layout_scrolling_swap_left", "Scrolling: intercambiar columna a la izquierda", "Layout", ""),
+    ("layout_scrolling_swap_right", "Scrolling: intercambiar columna a la derecha", "Layout", ""),
+    # Grupos / pestañas
+    ("group_toggle", "Crear/dissolver grupo (pestañas)", "Grupos", ""),
+    ("group_next", "Siguiente ventana del grupo", "Grupos", ""),
+    ("group_prev", "Ventana anterior del grupo", "Grupos", ""),
+    ("group_lock", "Bloquear/desbloquear grupo activo", "Grupos", ""),
+    ("group_move_forward", "Mover ventana hacia adelante en el grupo", "Grupos", ""),
+    ("group_move_backward", "Mover ventana hacia atrás en el grupo", "Grupos", ""),
+    ("group_active_1", "Enfocar pestaña 1 del grupo", "Grupos", ""),
+    ("group_active_2", "Enfocar pestaña 2 del grupo", "Grupos", ""),
+    ("group_active_3", "Enfocar pestaña 3 del grupo", "Grupos", ""),
+    ("group_active_4", "Enfocar pestaña 4 del grupo", "Grupos", ""),
+    ("group_active_5", "Enfocar pestaña 5 del grupo", "Grupos", ""),
+    ("group_into_left", "Mover ventana al grupo de la izquierda", "Grupos", ""),
+    ("group_into_right", "Mover ventana al grupo de la derecha", "Grupos", ""),
+    ("group_into_up", "Mover ventana al grupo de arriba", "Grupos", ""),
+    ("group_into_down", "Mover ventana al grupo de abajo", "Grupos", ""),
+    ("group_out", "Sacar ventana del grupo", "Grupos", ""),
+    # Escritorio / sistema extra
+    ("network_menu", "Menú de red (Wi-Fi/VPN)", "Escritorio", ""),
+    ("session_menu", "Menú de sesión (bloquear/apagar...)", "Sistema", ""),
+    ("volume_up", "Subir volumen 5%", "Sistema", ""),
+    ("volume_down", "Bajar volumen 5%", "Sistema", ""),
+    ("volume_mute", "Silenciar/activar salida de audio", "Sistema", ""),
+    ("mic_mute", "Silenciar/activar micrófono", "Sistema", ""),
+    ("brightness_up", "Subir brillo 5%", "Sistema", ""),
+    ("brightness_down", "Bajar brillo 5%", "Sistema", ""),
+    ("reload_config", "Recargar configuración de Hyprland", "Sistema", ""),
+]
+
 POR_ID = {a[0]: a for a in ACCIONES}
+GRUPOS_ORDEN = [
+    "Aplicaciones", "Ventanas", "Espacios", "Layout", "Grupos",
+    "Paneles", "Escritorio", "Sistema", "Capturas",
+]
 SIMBOLOS_GRUPO = {
     "Aplicaciones": "󰀻",
     "Ventanas": "󰖯",
     "Espacios": "󰍹",
     "Layout": "󰕮",
+    "Grupos": "󰕰",
     "Paneles": "󰖲",
     "Escritorio": "󰏘",
     "Sistema": "󰒓",
@@ -577,9 +661,12 @@ def listar() -> int:
             "id": aid, "etiqueta": etiqueta, "grupo": grupo,
             "defecto": defecto, "tecla": tecla, "personalizado": aid in ov,
             "custom": False, "comando": "", "accion": "",
+            "sin_asignar": tecla == "",
             "simbolo": SIMBOLOS_GRUPO.get(grupo, "＋"),
             "busqueda": _normalizar_busqueda(f"{etiqueta} {grupo} {tecla}"),
         })
+    orden_grupo = {g: i for i, g in enumerate(GRUPOS_ORDEN)}
+    datos.sort(key=lambda x: orden_grupo.get(x["grupo"], 99))
     for c in leer_custom():
         accion_id = c.get("accion", "")
         grupo_accion = POR_ID[accion_id][2] if accion_id in POR_ID else ""
@@ -646,7 +733,10 @@ def restablecer(aid: str, recargar_hypr: bool = True) -> int:
         guardar(nuevo, recargar_hypr)
     except RuntimeError as exc:
         return _json({"ok": False, "error": str(exc)}, 1)
-    return _json({"ok": True, "mensaje": f"Restablecido: {POR_ID[aid][3]}"})
+    defecto = POR_ID[aid][3]
+    if defecto == "":
+        return _json({"ok": True, "mensaje": f"«{POR_ID[aid][1]}» quedó sin asignar"})
+    return _json({"ok": True, "mensaje": f"Restablecido: {defecto}"})
 
 
 def restablecer_todo(recargar_hypr: bool = True) -> int:
@@ -722,6 +812,15 @@ def agregar_accion(etiqueta: str, accion_id: str, tecla: str, recargar_hypr: boo
     err = _conflicto(nueva, ov, customs, None)
     if err:
         return _json({"ok": False, "error": err}, 1)
+    # Si la acción aún no tiene combinación (sin defecto y sin override), se le asigna.
+    if POR_ID[accion_id][3] == "" and accion_id not in ov:
+        nuevo = dict(ov)
+        nuevo[accion_id] = nueva
+        try:
+            guardar(nuevo, recargar_hypr)
+        except RuntimeError as exc:
+            return _json({"ok": False, "error": str(exc)}, 1)
+        return _json({"ok": True, "id": accion_id, "mensaje": f"Atajo creado: {etiqueta} → {nueva}"})
     usados = []
     for c in customs:
         m = re.search(r"custom_(\d+)$", c["id"])

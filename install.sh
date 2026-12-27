@@ -191,6 +191,11 @@ if [[ -f "$CONFIG_DIR/hypr/atajos_custom.lua" ]]; then
 else
     copy_file "$REPO_DIR/config/hypr/atajos_custom.lua" "$CONFIG_DIR/hypr/atajos_custom.lua" 644
 fi
+if [[ -f "$CONFIG_DIR/hypr/ajustes_usuario.lua" ]]; then
+    log "Se conservan tus ajustes visuales y de teclado: ~/.config/hypr/ajustes_usuario.lua"
+else
+    copy_file "$REPO_DIR/config/hypr/ajustes_usuario.lua" "$CONFIG_DIR/hypr/ajustes_usuario.lua" 644
+fi
 render_file "$REPO_DIR/config/waybar/config.jsonc"  "$CONFIG_DIR/waybar/config.jsonc"  644
 render_file "$REPO_DIR/config/wofi/hypr-menu.conf"  "$CONFIG_DIR/wofi/hypr-menu.conf"  644
 render_file "$REPO_DIR/config/matugen/config.toml"  "$CONFIG_DIR/matugen/config.toml"  644

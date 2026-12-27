@@ -22,31 +22,37 @@ progresivo y más.
 - **Quickshell**:
   - `overview` (`SUPER+Tab`): tarjetas por espacio con ventanas clicables.
   - `panel` (`SUPER+ALT+D`): audio maestro y **por aplicación**, brillo, acciones
-    rápidas, estado del sistema y **editor gráfico de atajos de teclado** (botón
-    «Atajos»: filtra por grupo, cambia combinaciones o crea atajos nuevos con un
-    selector gráfico con pestañas —aplicaciones instaladas con buscador e iconos, o
-    acciones de ventanas, espacios, layout, etc. para añadir combinaciones extra—;
-    se guardan en `~/.config/hypr/atajos_usuario.lua` y
-    `~/.config/hypr/atajos_custom.lua` y se aplican al instante).
+    rápidas, estado del sistema, **editor gráfico de atajos de teclado** (botón
+    «Atajos»: 137 acciones, apps instaladas y combinaciones extra) y **ajustes
+    visuales y de teclado** (botón «Ajustes»: márgenes, borde, redondeo, opacidades,
+    blur, sombras, animaciones, smart gaps, layout, force split, idioma del teclado y
+    opciones XKB). Todo se aplica al instante y se guarda en
+    `~/.config/hypr/{atajos_usuario,atajos_custom,ajustes_usuario}.lua`).
   - `ayuda` (`F1` / `SUPER+F1`): atajos y guía de uso con scroll.
 - **matugen 4**: paleta Material You oscura generada desde el fondo; colorea Waybar,
   wofi, mako, bordes de Hyprland y los tres paneles de Quickshell.
 - **Scripts** en `~/.local/bin/hypr*`: brillo (`hypr-brightness`), mezclador
   (`hypr-mixer`), micrófono (`hypr-mic-status`), GPU (`hypr-gpu-info`), grabar
-  (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), capturas con
+  (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), ajustes (`hypr-ajustes`), capturas con
   swappy (`hypr-screenshot`), fondos (`hypr-wallpaper`), red (`hypr-network-menu`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), inhibidor (`hypr-idle`),
   overview/panel/ayuda, gestor de ventanas (`hypr-window-manager`) y menú de
   apps/emojis/portapapeles (`hyprlauncher-menu`).
-- **Atajos editables:** 68 acciones predefinidas (aplicaciones, ventanas, espacios,
-  layout, paneles, escritorio, sistema y capturas) más **atajos nuevos** desde un
-  selector gráfico con pestañas: aplicaciones instaladas (buscador, iconos, sin saber
-  comandos) y acciones del escritorio para añadir combinaciones extra; hay modo
-  avanzado opcional. También por CLI (`hypr-atajos --list|--apps|--set ID TECLA|--reset
-  ID|--reset-all|--add-app ETIQUETA ID_APP TECLA|--add-action ETIQUETA ID_ACCION
-  TECLA|--add-custom ETIQUETA COMANDO TECLA|--del-custom ID`). Las personalizaciones
-  viven en `~/.config/hypr/atajos_usuario.lua` y los atajos nuevos en
+- **Atajos editables:** 137 acciones predefinidas (aplicaciones, ventanas, espacios,
+  layout, grupos/pestañas, paneles, escritorio, sistema y capturas; 64 extra sin
+  combinación por defecto basadas en dispatchers de Hyprland) más **atajos nuevos**
+  desde un selector gráfico con pestañas: aplicaciones instaladas (buscador, iconos,
+  sin saber comandos) y acciones del escritorio para asignar o añadir combinaciones
+  extra; hay modo avanzado opcional. También por CLI (`hypr-atajos --list|--apps|
+  --set ID TECLA|--reset ID|--reset-all|--add-app ETIQUETA ID_APP TECLA|--add-action
+  ETIQUETA ID_ACCION TECLA|--add-custom ETIQUETA COMANDO TECLA|--del-custom ID`). Las
+  personalizaciones viven en `~/.config/hypr/atajos_usuario.lua` y los atajos nuevos en
   `~/.config/hypr/atajos_custom.lua`; ninguno se sobrescribe al reinstalar.
+- **Ajustes visuales y de teclado:** panel «Ajustes» (sliders, interruptores y chips)
+  respaldado por `hypr-ajustes` y `~/.config/hypr/ajustes_usuario.lua`; incluye gaps,
+  borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, layout,
+  force_split, 21 distribuciones de teclado y opciones XKB. Se aplica con
+  `hyprctl reload` y revierte si hay errores.
 
 La guía completa de uso está en [`docs/guia-uso.md`](docs/guia-uso.md).
 
@@ -145,7 +151,7 @@ ayuda (`F1`/`SUPER+F1`).
 
 ```
 bin/                         scripts hypr* (se instalan en ~/.local/bin)
-config/hypr/                 hyprland.lua, hypridle, hyprlock, hyprpaper, hyprlauncher, atajos_usuario.lua, atajos_custom.lua
+config/hypr/                 hyprland.lua, hypridle, hyprlock, hyprpaper, hyprlauncher, atajos_usuario.lua, atajos_custom.lua, ajustes_usuario.lua
 config/waybar/config.jsonc   módulos y acciones de Waybar
 config/wofi/hypr-menu.conf   configuración del menú wofi
 config/matugen/              config.toml + plantillas de Waybar, wofi, mako,

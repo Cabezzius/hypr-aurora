@@ -41,7 +41,14 @@ PanelWindow {
     property var listaAtajos: []
     property var atajosVisibles: []
     property string filtroAtajos: "Todos"
-    property var gruposFiltro: ["Todos", "Aplicaciones", "Ventanas", "Espacios", "Layout", "Paneles", "Escritorio", "Sistema", "Capturas", "Personalizados"]
+    property var gruposFiltro: ["Todos", "Aplicaciones", "Ventanas", "Espacios", "Layout", "Grupos", "Paneles", "Escritorio", "Sistema", "Capturas", "Personalizados"]
+    property var ajustesValores: ({})
+    property var ajustesDefectos: ({})
+    property var ajustesOpciones: ({ layout: [], force_split: [], kb_layout: [], kb_options: [] })
+    property var ajustesSobrescritos: []
+    property string mensajeAjustes: ""
+    property bool cargandoAjustes: false
+    property string teclaAccionSeleccionada: ""
     property bool dialogoNuevo: false
     property string nuevaEtiqueta: ""
     property string nuevoComando: ""
@@ -194,6 +201,83 @@ PanelWindow {
         raiz.lanzar(["@HOME@/.local/bin/hypr-ayuda", "open"])
     }
 
+    function abrirAjustes() {
+        raiz.vista = "ajustes"
+        raiz.capturandoId = ""
+        raiz.dialogoNuevo = false
+        raiz.mensajeAjustes = ""
+        raiz.cargandoAjustes = true
+        raiz.cargarAjustes()
+        focoEscape.forceActiveFocus()
+    }
+
+    function cargarAjustes() {
+        procAjustesList.running = false
+        procAjustesList.running = true
+    }
+
+    function procesarAjustes(texto) {
+        try {
+            var d = JSON.parse(texto)
+            if (d && d.ok) {
+                raiz.ajustesValores = d.valores || ({})
+                raiz.ajustesDefectos = d.defectos || ({})
+                raiz.ajustesOpciones = d.opciones || ({ layout: [], force_split: [], kb_layout: [], kb_options: [] })
+                raiz.ajustesSobrescritos = d.sobrescritos || []
+            }
+        } catch (e) {
+        }
+        raiz.cargandoAjustes = false
+    }
+
+    function formatearAjuste(def, valor) {
+        var n = Number(valor)
+        if (def.porcentaje)
+            return Math.round(n * 100) + "%"
+        if (def.sufijo)
+            return (Math.round(n * 10) / 10) + def.sufijo
+        return String(Math.round(n * 100) / 100)
+    }
+
+    function fijarAjuste(clave, valor) {
+        var v = valor
+        if (typeof valor === "number")
+            v = Math.round(valor * 100) / 100
+        var copia = {}
+        for (var k in raiz.ajustesValores)
+            copia[k] = raiz.ajustesValores[k]
+        copia[clave] = v
+        raiz.ajustesValores = copia
+        raiz.mensajeAjustes = "Aplicando…"
+        procAjustesOp.command = ["@HOME@/.local/bin/hypr-ajustes", "--set", clave, String(v)]
+        procAjustesOp.running = true
+    }
+
+    function alternarAjuste(clave) {
+        raiz.fijarAjuste(clave, !(raiz.ajustesValores[clave] === true))
+    }
+
+    function restablecerAjustes() {
+        raiz.mensajeAjustes = "Restableciendo…"
+        procAjustesOp.command = ["@HOME@/.local/bin/hypr-ajustes", "--reset-all"]
+        procAjustesOp.running = true
+    }
+
+    function procesarRespuestaAjustes(texto) {
+        try {
+            var r = JSON.parse(texto)
+            if (r && r.ok)
+                raiz.mensajeAjustes = r.mensaje || "Ajuste aplicado"
+            else if (r && r.error)
+                raiz.mensajeAjustes = "Error: " + r.error
+            else
+                raiz.mensajeAjustes = "Respuesta inesperada"
+        } catch (e) {
+            raiz.mensajeAjustes = "Error al procesar la respuesta"
+        }
+        raiz.cargarAjustes()
+    }
+
     function abrirAtajos() {
         raiz.vista = "atajos"
         raiz.capturandoId = ""
@@ -309,6 +393,7 @@ PanelWindow {
         raiz.accionSeleccionadaId = ""
         raiz.nuevoIcono = ""
         raiz.simboloSeleccionado = ""
+        raiz.teclaAccionSeleccionada = ""
         raiz.nuevoComando = ""
         raiz.nuevaEtiqueta = ""
         raiz.errorNuevo = ""
@@ -331,6 +416,7 @@ PanelWindow {
         raiz.nuevoIcono = ""
         raiz.accionSeleccionadaId = ""
         raiz.simboloSeleccionado = ""
+        raiz.teclaAccionSeleccionada = ""
         raiz.modoComandoAvanzado = false
         raiz.pestanaNuevo = "aplicaciones"
         raiz.busquedaApp = ""
@@ -358,6 +444,7 @@ PanelWindow {
         raiz.nuevaEtiqueta = app.nombre || ""
         raiz.accionSeleccionadaId = ""
         raiz.simboloSeleccionado = ""
+        raiz.teclaAccionSeleccionada = ""
         raiz.modoComandoAvanzado = false
         raiz.errorNuevo = ""
     }
@@ -375,6 +462,7 @@ PanelWindow {
         raiz.nuevoIcono = ""
         raiz.simboloSeleccionado = accion.simbolo || "＋"
         raiz.nuevaEtiqueta = accion.etiqueta || ""
+        raiz.teclaAccionSeleccionada = accion.tecla || ""
         raiz.modoComandoAvanzado = false
         raiz.errorNuevo = ""
     }
@@ -472,6 +560,7 @@ PanelWindow {
         raiz.nuevoIcono = ""
         raiz.accionSeleccionadaId = ""
         raiz.simboloSeleccionado = ""
+        raiz.teclaAccionSeleccionada = ""
         raiz.pestanaNuevo = "aplicaciones"
         raiz.modoComandoAvanzado = true
         raiz.dialogoNuevo = true
@@ -484,6 +573,7 @@ PanelWindow {
         raiz.nuevaTecla = tecla
         raiz.accionSeleccionadaId = ""
         raiz.simboloSeleccionado = ""
+        raiz.teclaAccionSeleccionada = ""
         raiz.pestanaNuevo = "aplicaciones"
         raiz.modoComandoAvanzado = false
         raiz.dialogoNuevo = true
@@ -498,6 +588,7 @@ PanelWindow {
         raiz.nuevoIcono = ""
         raiz.nuevoComando = ""
         raiz.simboloSeleccionado = "＋"
+        raiz.teclaAccionSeleccionada = ""
         raiz.pestanaNuevo = "acciones"
         raiz.modoComandoAvanzado = false
         raiz.dialogoNuevo = true
@@ -541,7 +632,8 @@ PanelWindow {
             if (r && r.ok) {
                 raiz.dialogoNuevo = false
                 raiz.mensajeAtajos = r.mensaje || "Atajo creado"
-                raiz.filtroAtajos = "Personalizados"
+                raiz.filtroAtajos = (raiz.pestanaNuevo === "acciones" && raiz.teclaAccionSeleccionada === "")
+                        ? "Todos" : "Personalizados"
                 raiz.cargarAtajos()
                 focoEscape.forceActiveFocus()
             } else if (r && r.error) {
@@ -701,6 +793,22 @@ PanelWindow {
         }
     }
 
+    Process {
+        id: procAjustesList
+        command: ["@HOME@/.local/bin/hypr-ajustes", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarAjustes(this.text)
+        }
+    }
+
+    Process {
+        id: procAjustesOp
+        command: ["@HOME@/.local/bin/hypr-ajustes", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRespuestaAjustes(this.text)
+        }
+    }
+
     Timer {
         id: focoNombreDialogo
         interval: 80
@@ -804,7 +912,7 @@ PanelWindow {
             if (event.key === Qt.Key_Escape) {
                 if (raiz.dialogoNuevo)
                     raiz.cerrarDialogoNuevo()
-                else if (raiz.vista === "atajos")
+                else if (raiz.vista === "atajos" || raiz.vista === "ajustes")
                     raiz.volverPrincipal()
                 else
                     raiz.cerrar()
@@ -841,6 +949,11 @@ PanelWindow {
         function addAppShortcut(etiqueta: string, appId: string, tecla: string): void { raiz.addAppShortcut(etiqueta, appId, tecla) }
         function addActionShortcut(etiqueta: string, accionId: string, tecla: string): void { raiz.addActionShortcut(etiqueta, accionId, tecla) }
         function deleteCustomShortcut(id: string): void { raiz.borrarAtajoCustom(id) }
+        function openAjustes(): void { raiz.abrirAjustes() }
+        function closeAjustes(): void { raiz.volverPrincipal() }
+        function setSetting(clave: string, valor: string): void { raiz.fijarAjuste(clave, valor) }
+        function resetAllSettings(): void { raiz.restablecerAjustes() }
+        function reloadSettings(): void { raiz.cargarAjustes() }
         function isOpen(): bool { return raiz.abierto }
     }
 
@@ -896,7 +1009,8 @@ PanelWindow {
                 ColumnLayout {
                     spacing: 2
                     Text {
-                        text: raiz.vista === "atajos" ? "ATAJOS DE TECLADO" : "PANEL DE CONTROL"
+                        text: raiz.vista === "atajos" ? "ATAJOS DE TECLADO"
+                              : (raiz.vista === "ajustes" ? "AJUSTES DEL ESCRITORIO" : "PANEL DE CONTROL")
                         color: Paleta.primary
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 28
@@ -906,7 +1020,9 @@ PanelWindow {
                     Text {
                         text: raiz.vista === "atajos"
                               ? "Personaliza las combinaciones · se aplican al instante"
-                              : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—")
+                              : (raiz.vista === "ajustes"
+                                 ? "Apariencia, distribución y teclado · se aplican al instante"
+                                 : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—"))
                         color: Paleta.onSurfaceVariant
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 12
@@ -947,6 +1063,34 @@ PanelWindow {
                                 raiz.volverPrincipal()
                             else
                                 raiz.abrirAtajos()
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 104
+                    height: 34
+                    radius: 10
+                    color: areaAjustes.containsMouse ? Paleta.panelAlto : Paleta.panel
+                    border.width: 1
+                    border.color: (areaAjustes.containsMouse || raiz.vista === "ajustes") ? Paleta.primary : Paleta.outlineVariant
+                    Text {
+                        anchors.centerIn: parent
+                        text: raiz.vista === "ajustes" ? "← Volver" : "󰒓  Ajustes"
+                        color: raiz.vista === "ajustes" ? Paleta.primary : Paleta.onSurface
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+                    MouseArea {
+                        id: areaAjustes
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            if (raiz.vista === "ajustes")
+                                raiz.volverPrincipal()
+                            else
+                                raiz.abrirAjustes()
                         }
                     }
                 }
@@ -1571,6 +1715,467 @@ PanelWindow {
                 }
             }
 
+            // ---------- Vista de ajustes visuales y de teclado ----------
+            Rectangle {
+                visible: raiz.vista === "ajustes"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 16
+                color: Paleta.panel
+                border.width: 1
+                border.color: Paleta.outlineVariant
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Cambia márgenes, bordes, efectos, diseño de ventanas y teclado. Cada cambio se guarda y se aplica al instante."
+                            color: Paleta.onSurfaceVariant
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Rectangle {
+                            width: 182
+                            height: 32
+                            radius: 9
+                            color: areaResetAjustes.containsMouse ? Paleta.panelAlto : "transparent"
+                            border.width: 1
+                            border.color: areaResetAjustes.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Restablecer ajustes"
+                                color: Paleta.onSurface
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 11
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaResetAjustes
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.restablecerAjustes()
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: raiz.mensajeAjustes !== ""
+                        text: raiz.mensajeAjustes
+                        color: raiz.mensajeAjustes.indexOf("Error") === 0 ? Paleta.error : Paleta.primary
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 11
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 14
+
+                        // ----- Columna izquierda: apariencia y efectos -----
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 540
+                            spacing: 8
+
+                            Text {
+                                text: "APARIENCIA Y MÁRGENES"
+                                color: Paleta.primary
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.letterSpacing: 1.4
+                            }
+
+                            Repeater {
+                                model: [
+                                    { clave: "gaps_in", etiqueta: "Margen entre ventanas", min: 0, max: 40, paso: 1, sufijo: " px" },
+                                    { clave: "gaps_out", etiqueta: "Margen exterior (pantalla)", min: 0, max: 80, paso: 1, sufijo: " px" },
+                                    { clave: "border_size", etiqueta: "Grosor del borde", min: 0, max: 12, paso: 1, sufijo: " px" },
+                                    { clave: "rounding", etiqueta: "Redondeo de esquinas", min: 0, max: 30, paso: 1, sufijo: " px" },
+                                    { clave: "active_opacity", etiqueta: "Opacidad ventana activa", min: 0.3, max: 1.0, paso: 0.05, porcentaje: true },
+                                    { clave: "inactive_opacity", etiqueta: "Opacidad ventana inactiva", min: 0.3, max: 1.0, paso: 0.05, porcentaje: true },
+                                    { clave: "blur_size", etiqueta: "Intensidad del desenfoque", min: 1, max: 16, paso: 1 }
+                                ]
+                                delegate: RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 10
+
+                                    Text {
+                                        Layout.preferredWidth: 190
+                                        text: modelData.etiqueta
+                                        color: Paleta.onSurface
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 11
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Deslizador {
+                                        id: sliderAjuste
+                                        Layout.fillWidth: true
+                                        from: modelData.min
+                                        to: modelData.max
+                                        stepSize: modelData.paso
+                                        value: {
+                                            var v = raiz.ajustesValores[modelData.clave]
+                                            return v === undefined ? modelData.min : Number(v)
+                                        }
+                                        onPressedChanged: {
+                                            if (pressed) {
+                                                raiz.arrastrando = true
+                                            } else {
+                                                raiz.arrastrando = false
+                                                var actual = raiz.ajustesValores[modelData.clave]
+                                                if (Math.abs(Number(value) - Number(actual)) > 0.0001)
+                                                    raiz.fijarAjuste(modelData.clave, Number(value))
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.preferredWidth: 54
+                                        horizontalAlignment: Text.AlignRight
+                                        text: raiz.formatearAjuste(modelData, sliderAjuste.value)
+                                        color: Paleta.primary
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: Paleta.borde
+                            }
+
+                            Text {
+                                text: "EFECTOS Y CONDUCTA"
+                                color: Paleta.primary
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.letterSpacing: 1.4
+                            }
+
+                            Flow {
+                                id: flujoAjustesToggles
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: implicitHeight
+                                spacing: 8
+
+                                Repeater {
+                                    model: [
+                                        { clave: "smart_gaps", etiqueta: "Smart gaps", detalle: "Sin márgenes ni borde con una sola ventana" },
+                                        { clave: "blur_enabled", etiqueta: "Desenfoque (blur)", detalle: "Cristal en ventanas y barras" },
+                                        { clave: "shadow_enabled", etiqueta: "Sombras", detalle: "Sombra de las ventanas" },
+                                        { clave: "animations_enabled", etiqueta: "Animaciones", detalle: "Transiciones de Hyprland" },
+                                        { clave: "resize_on_border", etiqueta: "Redimensionar desde el borde", detalle: "Arrastrar bordes y huecos con el ratón" },
+                                        { clave: "preserve_split", etiqueta: "Conservar división (dwindle)", detalle: "Mantener la orientación del split" }
+                                    ]
+                                    delegate: Rectangle {
+                                        id: tileToggle
+                                        property bool activo: raiz.ajustesValores[modelData.clave] === true
+                                        width: (flujoAjustesToggles.width - flujoAjustesToggles.spacing) / 2
+                                        height: 56
+                                        radius: 11
+                                        color: areaToggle.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer
+                                        border.width: 1
+                                        border.color: activo ? Paleta.primary : Paleta.outlineVariant
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.margins: 10
+                                            spacing: 8
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 0
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.etiqueta
+                                                    color: Paleta.onSurface
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.detalle
+                                                    color: Paleta.onSurfaceVariant
+                                                    font.family: "JetBrainsMono Nerd Font"
+                                                    font.pixelSize: 8
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 36
+                                                Layout.preferredHeight: 20
+                                                radius: 10
+                                                color: tileToggle.activo ? Paleta.primary : Paleta.panel
+                                                border.width: 1
+                                                border.color: tileToggle.activo ? Paleta.primary : Paleta.outlineVariant
+
+                                                Rectangle {
+                                                    width: 14
+                                                    height: 14
+                                                    radius: 7
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    x: tileToggle.activo ? parent.width - width - 3 : 3
+                                                    color: tileToggle.activo ? Paleta.onPrimary : Paleta.onSurfaceVariant
+                                                }
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: areaToggle
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.alternarAjuste(modelData.clave)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillHeight: true }
+                        }
+
+                        // ----- Columna derecha: distribución y teclado -----
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 450
+                            spacing: 8
+
+                            Text {
+                                text: "DISTRIBUCIÓN DE VENTANAS"
+                                color: Paleta.primary
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.letterSpacing: 1.4
+                            }
+
+                            Text {
+                                text: "Diseño de los espacios"
+                                color: Paleta.onSurfaceVariant
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: implicitHeight
+                                spacing: 6
+
+                                Repeater {
+                                    model: raiz.ajustesOpciones.layout
+                                    delegate: Rectangle {
+                                        id: chipLayout
+                                        property bool sel: String(raiz.ajustesValores.layout) === String(modelData[0])
+                                        width: textoChipLayout.implicitWidth + 20
+                                        height: 28
+                                        radius: 8
+                                        color: sel ? Paleta.acentoSuave : (areaChipLayout.containsMouse ? Paleta.panelAlto : "transparent")
+                                        border.width: 1
+                                        border.color: sel ? Paleta.primary : (areaChipLayout.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                        Text {
+                                            id: textoChipLayout
+                                            anchors.centerIn: parent
+                                            text: modelData[1]
+                                            color: chipLayout.sel ? Paleta.primary : Paleta.onSurface
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaChipLayout
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.fijarAjuste("layout", modelData[0])
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Dónde colocar ventanas nuevas (solo dwindle)"
+                                color: Paleta.onSurfaceVariant
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: implicitHeight
+                                spacing: 6
+
+                                Repeater {
+                                    model: raiz.ajustesOpciones.force_split
+                                    delegate: Rectangle {
+                                        id: chipSplit
+                                        property bool sel: Number(raiz.ajustesValores.force_split) === Number(modelData[0])
+                                        width: textoChipSplit.implicitWidth + 18
+                                        height: 26
+                                        radius: 8
+                                        color: sel ? Paleta.acentoSuave : (areaChipSplit.containsMouse ? Paleta.panelAlto : "transparent")
+                                        border.width: 1
+                                        border.color: sel ? Paleta.primary : (areaChipSplit.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                        Text {
+                                            id: textoChipSplit
+                                            anchors.centerIn: parent
+                                            text: modelData[1]
+                                            color: chipSplit.sel ? Paleta.primary : Paleta.onSurface
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaChipSplit
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.fijarAjuste("force_split", Number(modelData[0]))
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: Paleta.borde
+                            }
+
+                            Text {
+                                text: "TECLADO"
+                                color: Paleta.primary
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.letterSpacing: 1.4
+                            }
+
+                            Text {
+                                text: "Idioma de la distribución"
+                                color: Paleta.onSurfaceVariant
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: implicitHeight
+                                spacing: 6
+
+                                Repeater {
+                                    model: raiz.ajustesOpciones.kb_layout
+                                    delegate: Rectangle {
+                                        id: chipKbLayout
+                                        property bool sel: String(raiz.ajustesValores.kb_layout) === String(modelData[0])
+                                        width: textoChipKbLayout.implicitWidth + 16
+                                        height: 25
+                                        radius: 8
+                                        color: sel ? Paleta.acentoSuave : (areaChipKbLayout.containsMouse ? Paleta.panelAlto : "transparent")
+                                        border.width: 1
+                                        border.color: sel ? Paleta.primary : (areaChipKbLayout.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                        Text {
+                                            id: textoChipKbLayout
+                                            anchors.centerIn: parent
+                                            text: modelData[1]
+                                            color: chipKbLayout.sel ? Paleta.primary : Paleta.onSurface
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaChipKbLayout
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.fijarAjuste("kb_layout", modelData[0])
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                Layout.topMargin: 4
+                                text: "Teclas especiales / cambio de idioma"
+                                color: Paleta.onSurfaceVariant
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: implicitHeight
+                                spacing: 6
+
+                                Repeater {
+                                    model: raiz.ajustesOpciones.kb_options
+                                    delegate: Rectangle {
+                                        id: chipKbOption
+                                        property bool sel: String(raiz.ajustesValores.kb_options) === String(modelData[0])
+                                        width: textoChipKbOption.implicitWidth + 16
+                                        height: 25
+                                        radius: 8
+                                        color: sel ? Paleta.acentoSuave : (areaChipKbOption.containsMouse ? Paleta.panelAlto : "transparent")
+                                        border.width: 1
+                                        border.color: sel ? Paleta.primary : (areaChipKbOption.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                        Text {
+                                            id: textoChipKbOption
+                                            anchors.centerIn: parent
+                                            text: modelData[1]
+                                            color: chipKbOption.sel ? Paleta.primary : Paleta.onSurface
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaChipKbOption
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.fijarAjuste("kb_options", modelData[0])
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillHeight: true }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Monitor actual: " + (raiz.monData.name || "—") + " · " + (raiz.monData.mode || "—") + ". El modo del monitor y los colores de matugen se gestionan aparte (fondo de pantalla / hyprland.lua)."
+                                color: Paleta.onSurfaceVariant
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 9
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+                }
+            }
+
             // ---------- Vista de atajos de teclado ----------
             Rectangle {
                 visible: raiz.vista === "atajos"
@@ -1786,7 +2391,9 @@ PanelWindow {
                                                     Layout.fillWidth: true
                                                     text: filaAtajo.atajo.grupo + (filaAtajo.atajo.custom
                                                           ? (filaAtajo.atajo.accion !== "" ? " · acción extra" : " · aplicación")
-                                                          : (filaAtajo.atajo.personalizado ? " · personalizado" : ""))
+                                                          : (filaAtajo.atajo.personalizado
+                                                             ? " · personalizado"
+                                                             : (filaAtajo.atajo.sin_asignar ? " · sin asignar" : "")))
                                                     color: (filaAtajo.atajo.personalizado || filaAtajo.atajo.custom) ? Paleta.primary : Paleta.onSurfaceVariant
                                                     font.family: "JetBrainsMono Nerd Font"
                                                     font.pixelSize: 9
@@ -1807,8 +2414,12 @@ PanelWindow {
                                                     width: parent.width - 10
                                                     horizontalAlignment: Text.AlignHCenter
                                                     elide: Text.ElideRight
-                                                    text: filaAtajo.capturando ? "Pulsa teclas…" : filaAtajo.atajo.tecla
-                                                    color: filaAtajo.capturando ? Paleta.primary : Paleta.onSurface
+                                                    text: filaAtajo.capturando
+                                                          ? "Pulsa teclas…"
+                                                          : (filaAtajo.atajo.tecla !== "" ? filaAtajo.atajo.tecla : "Sin asignar")
+                                                    color: filaAtajo.capturando
+                                                           ? Paleta.primary
+                                                           : (filaAtajo.atajo.tecla !== "" ? Paleta.onSurface : Paleta.onSurfaceVariant)
                                                     font.family: "JetBrainsMono Nerd Font"
                                                     font.pixelSize: 10
                                                     font.bold: true
@@ -1825,7 +2436,7 @@ PanelWindow {
 
                                                 Text {
                                                     anchors.centerIn: parent
-                                                    text: "Cambiar"
+                                                    text: filaAtajo.atajo.tecla === "" ? "Asignar" : "Cambiar"
                                                     color: Paleta.onSurface
                                                     font.family: "JetBrainsMono Nerd Font"
                                                     font.pixelSize: 10
@@ -1930,7 +2541,9 @@ PanelWindow {
                 Text {
                     text: raiz.vista === "atajos"
                           ? "Atajos guardados en ~/.config/hypr/atajos_usuario.lua y atajos_custom.lua · Esc vuelve al panel · clic en el fondo cierra"
-                          : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel"
+                          : (raiz.vista === "ajustes"
+                             ? "Ajustes guardados en ~/.config/hypr/ajustes_usuario.lua · Esc vuelve al panel · clic en el fondo cierra"
+                             : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel")
                     color: Paleta.onSurfaceVariant
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 11
@@ -2225,7 +2838,7 @@ PanelWindow {
                                                                            : (raiz.nuevoAppId === app.id && !raiz.modoComandoAvanzado)
                                                 property string nombreItem: esAccion ? (app.etiqueta || "") : (app.nombre || "")
                                                 property string subItem: esAccion
-                                                                         ? ((app.grupo || "") + (app.personalizado ? " · personalizado" : "") + " · " + (app.tecla || ""))
+                                                                         ? ((app.grupo || "") + (app.personalizado ? " · personalizado" : "") + " · " + (app.tecla !== "" ? app.tecla : "Sin asignar"))
                                                                          : (app.comentario || "")
                                                 width: Math.max(200, (columnaApps.width - columnaApps.spacing) / 2)
                                                 height: 56
@@ -2473,7 +3086,9 @@ PanelWindow {
                                                 text: raiz.modoComandoAvanzado
                                                       ? "Modo avanzado"
                                                       : raiz.pestanaNuevo === "acciones"
-                                                        ? (raiz.accionSeleccionadaId !== "" ? "Acción seleccionada · extra" : "Elige una acción de la lista")
+                                                        ? (raiz.accionSeleccionadaId !== ""
+                                                           ? (raiz.teclaAccionSeleccionada !== "" ? "Acción seleccionada · extra" : "Acción seleccionada")
+                                                           : "Elige una acción de la lista")
                                                         : (raiz.nuevoAppId !== "" ? "Aplicación seleccionada" : "Elige una aplicación de la lista")
                                                 color: raiz.haySeleccionNueva()
                                                        ? Paleta.primary
@@ -2633,7 +3248,9 @@ PanelWindow {
                                 Text {
                                     Layout.fillWidth: true
                                     visible: raiz.pestanaNuevo === "acciones"
-                                    text: "Se añade una combinación extra; la combinación actual de la acción se conserva."
+                                    text: raiz.teclaAccionSeleccionada !== ""
+                                          ? "Se añade una combinación extra; la combinación actual de la acción se conserva."
+                                          : "Se asignará una combinación a esta acción, que aún no tiene atajo."
                                     color: Paleta.primary
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 9

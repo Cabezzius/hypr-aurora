@@ -87,8 +87,9 @@ PanelWindow {
     ]
 
     property var usoRapido: [
-        "Atajos personalizables: en el panel de control pulsa «Atajos», filtra por grupo, pulsa «Cambiar» y pulsa la nueva combinación. Se guardan en ~/.config/hypr/atajos_usuario.lua y se aplican al momento.",
-        "Atajos nuevos: pulsa «+ Nuevo atajo» y elige la pestaña «Aplicaciones» (busca y elige una app con su icono) o «Acciones» (ventanas, espacios, layout, paneles, escritorio, sistema y capturas). Selecciona, pulsa «Capturar tecla» y «Crear atajo»; las acciones añaden una combinación extra sin borrar la actual. Se guardan en ~/.config/hypr/atajos_custom.lua y se borran con «Borrar».",
+        "Atajos personalizables: en el panel de control pulsa «Atajos», filtra por grupo, pulsa «Cambiar» (o «Asignar» en las acciones sin atajo) y pulsa la nueva combinación. Se guardan en ~/.config/hypr/atajos_usuario.lua y se aplican al momento.",
+        "Atajos nuevos: pulsa «+ Nuevo atajo» y elige la pestaña «Aplicaciones» (busca y elige una app con su icono) o «Acciones» (137 acciones: ventanas, espacios, layout, grupos/pestañas, paneles, escritorio, sistema y capturas). Selecciona, pulsa «Capturar tecla» y «Crear atajo»; si la acción aún no tenía atajo se le asigna y si ya lo tenía se añade una combinación extra. Se guardan en ~/.config/hypr/atajos_custom.lua y se borran con «Borrar».",
+        "Ajustes del escritorio: botón «Ajustes» en el panel → márgenes entre ventanas y exterior, borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, redimensionar desde el borde, layout (dwindle/master/scrolling), force split, idioma del teclado y opciones XKB. Se aplican y guardan solos en ~/.config/hypr/ajustes_usuario.lua; botón «Restablecer ajustes».",
         "Aplicaciones: SUPER+ALT+R abre el menú por categorías, SUPER+R el lanzador rápido y el icono Arch de Waybar el menú visual.",
         "Espacios y layouts: 1–5 son persistentes; 11 es master y 12 scrolling (SUPER+ALT+1/2). Con una sola ventana no hay huecos ni borde (smart gaps) y las nuevas van a la derecha/abajo.",
         "Panel de control (SUPER+ALT+D): volumen maestro, mezcla por aplicación, brillo, botones de acciones rápidas y estado de CPU, RAM, GPU, red y monitor.",

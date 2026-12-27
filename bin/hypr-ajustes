@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Gestor de ajustes visuales y de teclado de Hyprland para el panel de control.
+
+Los valores personalizados se guardan en ~/.config/hypr/ajustes_usuario.lua
+y hyprland.lua los carga con valores por defecto. Cada cambio se aplica con
+`hyprctl reload` y se revierte si Hyprland informa de errores de configuración.
+
+Uso:
+  hypr-ajustes --list
+  hypr-ajustes --set CLAVE VALOR [--no-reload]
+  hypr-ajustes --reset CLAVE [--no-reload]
+  hypr-ajustes --reset-all [--no-reload]
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = HOME / ".config" / "hypr" / "ajustes_usuario.lua"
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+
+LAYOUTS = [
+    ("dwindle", "Dwindle (árbol)"),
+    ("master", "Master (maestro)"),
+    ("scrolling", "Scrolling (cinta)"),
+]
+FORCE_SPLIT = [
+    (0, "Centro"),
+    (1, "Izquierda / arriba"),
+    (2, "Derecha / abajo"),
+]
+KB_LAYOUTS = [
+    ("es", "Español"),
+    ("latam", "Español Latinoamérica"),
+    ("us", "Inglés EE. UU."),
+    ("gb", "Inglés Reino Unido"),
+    ("fr", "Francés"),
+    ("de", "Alemán"),
+    ("it", "Italiano"),
+    ("pt", "Portugués"),
+    ("br", "Portugués Brasil"),
+    ("nl", "Neerlandés"),
+    ("ru", "Ruso"),
+    ("ua", "Ucraniano"),
+    ("pl", "Polaco"),
+    ("sv", "Sueco"),
+    ("no", "Noruego"),
+    ("dk", "Danés"),
+    ("fi", "Finés"),
+    ("cz", "Checo"),
+    ("gr", "Griego"),
+    ("tr", "Turco"),
+    ("ar", "Árabe"),
+]
+KB_OPTIONS = [
+    ("", "Ninguna"),
+    ("grp:alt_shift_toggle", "Alt+Shift cambia de idioma"),
+    ("grp:win_space_toggle", "SUPER+Espacio cambia de idioma"),
+    ("caps:escape", "Bloq Mayús = Esc"),
+    ("caps:swapescape", "Intercambiar Esc y Bloq Mayús"),
+    ("ctrl:nocaps", "Bloq Mayús = Ctrl"),
+    ("compose:ralt", "Alt derecha = tecla Compose"),
+]
+
+# tipo, defecto, min/max o lista de valores, grupo para el panel
+ESQUEMA: dict[str, dict] = {
+    "gaps_in": {"tipo": "int", "defecto": 5, "min": 0, "max": 40, "paso": 1},
+    "gaps_out": {"tipo": "int", "defecto": 20, "min": 0, "max": 80, "paso": 1},
+    "border_size": {"tipo": "int", "defecto": 2, "min": 0, "max": 12, "paso": 1},
+    "rounding": {"tipo": "int", "defecto": 10, "min": 0, "max": 30, "paso": 1},
+    "active_opacity": {"tipo": "float", "defecto": 1.0, "min": 0.3, "max": 1.0, "paso": 0.05},
+    "inactive_opacity": {"tipo": "float", "defecto": 1.0, "min": 0.3, "max": 1.0, "paso": 0.05},
+    "blur_size": {"tipo": "int", "defecto": 3, "min": 1, "max": 16, "paso": 1},
+    "blur_enabled": {"tipo": "bool", "defecto": True},
+    "shadow_enabled": {"tipo": "bool", "defecto": True},
+    "animations_enabled": {"tipo": "bool", "defecto": True},
+    "smart_gaps": {"tipo": "bool", "defecto": True},
+    "resize_on_border": {"tipo": "bool", "defecto": False},
+    "preserve_split": {"tipo": "bool", "defecto": True},
+    "layout": {"tipo": "enum", "defecto": "dwindle", "opciones": [x[0] for x in LAYOUTS]},
+    "force_split": {"tipo": "int_enum", "defecto": 2, "opciones": [x[0] for x in FORCE_SPLIT]},
+    "kb_layout": {"tipo": "enum", "defecto": "es", "opciones": [x[0] for x in KB_LAYOUTS]},
+    "kb_options": {"tipo": "enum", "defecto": "", "opciones": [x[0] for x in KB_OPTIONS]},
+}
+
+VALORES_POR_DEFECTO = {k: v["defecto"] for k, v in ESQUEMA.items()}
+
+
+def _run(args: list[str], timeout: float = 8.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _json(datos: dict, code: int = 0) -> int:
+    print(json.dumps(datos, ensure_ascii=False))
+    return code
+
+
+def _escape(s: str) -> str:
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _unescape(s: str) -> str:
+    salida: list[str] = []
+    i = 0
+    while i < len(s):
+        if s[i] == "\\" and i + 1 < len(s):
+            c = s[i + 1]
+            salida.append('"' if c == '"' else "\\" if c == "\\" else c)
+            i += 2
+        else:
+            salida.append(s[i])
+            i += 1
+    return "".join(salida)
+
+
+def _validar(clave: str, valor, estricto: bool = True):
+    if clave not in ESQUEMA:
+        raise ValueError(f"Ajuste desconocido: {clave}")
+    regla = ESQUEMA[clave]
+    tipo = regla["tipo"]
+    if tipo == "bool":
+        if isinstance(valor, bool):
+            return valor
+        if isinstance(valor, str):
+            v = valor.strip().lower()
+            if v in ("true", "1", "on", "si", "sí", "yes"):
+                return True
+            if v in ("false", "0", "off", "no"):
+                return False
+        raise ValueError(f"«{clave}» debe ser verdadero o falso")
+    if tipo in ("int", "int_enum"):
+        try:
+            if isinstance(valor, bool):
+                raise ValueError
+            n = int(float(valor))
+            if float(valor) != n:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError(f"«{clave}» debe ser un número entero")
+        if tipo == "int_enum":
+            if n not in regla["opciones"]:
+                raise ValueError(f"Valores válidos para «{clave}»: {regla['opciones']}")
+        elif not (regla["min"] <= n <= regla["max"]):
+            raise ValueError(f"«{clave}» debe estar entre {regla['min']} y {regla['max']}")
+        return n
+    if tipo == "float":
+        try:
+            if isinstance(valor, bool):
+                raise ValueError
+            n = round(float(valor), 2)
+        except (TypeError, ValueError):
+            raise ValueError(f"«{clave}» debe ser un número decimal")
+        if not (regla["min"] <= n <= regla["max"]):
+            raise ValueError(f"«{clave}» debe estar entre {regla['min']} y {regla['max']}")
+        return n
+    if tipo == "enum":
+        texto = str(valor)
+        if texto not in regla["opciones"]:
+            raise ValueError(f"Valor no válido para «{clave}»: {texto}")
+        return texto
+    raise ValueError(f"Tipo desconocido para «{clave}»")
+
+
+def leer_overrides() -> dict:
+    if not CONFIG.exists():
+        return {}
+    try:
+        texto = CONFIG.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    salida: dict = {}
+    patron = re.compile(
+        r'\[\s*"([^"]+)"\s*\]\s*=\s*(true|false|-?\d+(?:\.\d+)?|"((?:[^"\\]|\\.)*)")'
+    )
+    for m in patron.finditer(texto):
+        clave = m.group(1)
+        if clave not in ESQUEMA:
+            continue
+        crudo = m.group(2)
+        try:
+            if crudo == "true":
+                valor = True
+            elif crudo == "false":
+                valor = False
+            elif crudo.startswith('"'):
+                valor = _unescape(m.group(3) or "")
+            elif "." in crudo:
+                valor = float(crudo)
+            else:
+                valor = int(crudo)
+            salida[clave] = _validar(clave, valor, estricto=False)
+        except ValueError:
+            continue
+    return salida
+
+
+def _valor_lua(valor) -> str:
+    if isinstance(valor, bool):
+        return "true" if valor else "false"
+    if isinstance(valor, str):
+        return '"' + _escape(valor) + '"'
+    if isinstance(valor, float):
+        return repr(round(valor, 2))
+    return str(valor)
+
+
+def escribir_overrides(overrides: dict) -> None:
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    lineas = [
+        "-- Ajustes visuales y de teclado de Hyprland (generado por hypr-ajustes / panel)",
+        "-- Se aplican al ejecutar: hyprctl reload",
+        "return {",
+    ]
+    for clave in ESQUEMA:
+        if clave in overrides and overrides[clave] != VALORES_POR_DEFECTO[clave]:
+            lineas.append(f'    ["{clave}"] = {_valor_lua(overrides[clave])},')
+    lineas.append("}")
+    lineas.append("")
+    tmp = CONFIG.with_suffix(".lua.tmp")
+    tmp.write_text("\n".join(lineas), encoding="utf-8")
+    tmp.replace(CONFIG)
+
+
+def recargar() -> None:
+    r = _run([HYPRCTL, "reload"], timeout=8)
+    if not r or r.returncode != 0:
+        detalle = ((r.stderr if r else "") or "hyprctl reload falló").strip()
+        raise RuntimeError(detalle.splitlines()[-1] if detalle else "hyprctl reload falló")
+    time.sleep(0.25)
+    r = _run([HYPRCTL, "configerrors"], timeout=5)
+    errores = (r.stdout.strip() if r and r.returncode == 0 else "")
+    if errores:
+        raise RuntimeError("Errores de configuración: " + errores.splitlines()[0])
+
+
+def guardar(overrides: dict, recargar_hypr: bool) -> None:
+    anterior = leer_overrides()
+    escribir_overrides(overrides)
+    if not recargar_hypr:
+        return
+    try:
+        recargar()
+    except Exception:
+        escribir_overrides(anterior)
+        try:
+            recargar()
+        except Exception:
+            pass
+        raise
+
+
+def listar() -> int:
+    overrides = leer_overrides()
+    valores = dict(VALORES_POR_DEFECTO)
+    valores.update(overrides)
+    print(json.dumps({
+        "ok": True,
+        "valores": valores,
+        "defectos": VALORES_POR_DEFECTO,
+        "sobrescritos": sorted(k for k in overrides if overrides[k] != VALORES_POR_DEFECTO[k]),
+        "opciones": {
+            "layout": [[k, t] for k, t in LAYOUTS],
+            "force_split": [[k, t] for k, t in FORCE_SPLIT],
+            "kb_layout": [[k, t] for k, t in KB_LAYOUTS],
+            "kb_options": [[k, t] for k, t in KB_OPTIONS],
+        },
+    }, ensure_ascii=False))
+    return 0
+
+
+def fijar(clave: str, valor_crudo: str, recargar_hypr: bool = True) -> int:
+    try:
+        valor = _validar(clave, valor_crudo)
+    except ValueError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    overrides = leer_overrides()
+    actual = overrides.get(clave, VALORES_POR_DEFECTO[clave])
+    if valor == actual:
+        return _json({"ok": True, "mensaje": f"Sin cambios: {clave} = {valor}"})
+    nuevo = dict(overrides)
+    if valor == VALORES_POR_DEFECTO[clave]:
+        nuevo.pop(clave, None)
+    else:
+        nuevo[clave] = valor
+    try:
+        guardar(nuevo, recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    return _json({"ok": True, "mensaje": f"Ajuste aplicado: {clave} = {valor}", "valores": {
+        **VALORES_POR_DEFECTO, **nuevo
+    }})
+
+
+def restablecer(clave: str, recargar_hypr: bool = True) -> int:
+    if clave not in ESQUEMA:
+        return _json({"ok": False, "error": f"Ajuste desconocido: {clave}"}, 1)
+    overrides = leer_overrides()
+    if clave not in overrides:
+        return _json({"ok": True, "mensaje": f"«{clave}» ya usa su valor por defecto"})
+    nuevo = dict(overrides)
+    nuevo.pop(clave, None)
+    try:
+        guardar(nuevo, recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    return _json({"ok": True, "mensaje": f"Restablecido: {clave} = {VALORES_POR_DEFECTO[clave]}"})
+
+
+def restablecer_todo(recargar_hypr: bool = True) -> int:
+    if not leer_overrides():
+        return _json({"ok": True, "mensaje": "No hay ajustes personalizados"})
+    try:
+        guardar({}, recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    return _json({"ok": True, "mensaje": "Ajustes restablecidos a los valores por defecto"})
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    no_reload = "--no-reload" in args
+    if no_reload:
+        args = [a for a in args if a != "--no-reload"]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    cmd = args[0]
+    if cmd == "--list":
+        return listar()
+    if cmd == "--set":
+        if len(args) < 3:
+            return _json({"ok": False, "error": "Uso: hypr-ajustes --set CLAVE VALOR"}, 2)
+        return fijar(args[1], " ".join(args[2:]), not no_reload)
+    if cmd == "--reset":
+        if len(args) < 2:
+            return _json({"ok": False, "error": "Uso: hypr-ajustes --reset CLAVE"}, 2)
+        return restablecer(args[1], not no_reload)
+    if cmd == "--reset-all":
+        return restablecer_todo(not no_reload)
+    return _json({"ok": False, "error": f"Opción desconocida: {cmd}"}, 2)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

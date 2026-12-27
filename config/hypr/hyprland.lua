@@ -18,6 +18,19 @@
 -- Colores generados por matugen a partir del fondo de pantalla (colores.lua)
 local colores = require("colores")
 
+-- Ajustes visuales y de teclado personalizables desde el panel (hypr-ajustes)
+local ok_ajustes, ajustes = pcall(require, "ajustes_usuario")
+if not ok_ajustes or type(ajustes) ~= "table" then
+    ajustes = {}
+end
+local function ajuste(clave, por_defecto)
+    local valor = ajustes[clave]
+    if type(valor) == type(por_defecto) then
+        return valor
+    end
+    return por_defecto
+end
+
 -- Atajos personalizables desde el panel de control (hypr-atajos)
 local ok_atajos, atajos = pcall(require, "atajos_usuario")
 if not ok_atajos or type(atajos) ~= "table" then
@@ -35,7 +48,15 @@ end
 local accionesRegistradas = {}
 local function vincular(id, clave, despachador)
     accionesRegistradas[id] = despachador
-    return hl.bind(clave, despachador)
+    if type(clave) == "string" and clave ~= "" then
+        return hl.bind(clave, despachador)
+    end
+    return nil
+end
+
+-- Acción disponible sin combinación por defecto (se asigna desde el panel)
+local function accionDisponible(id, despachador)
+    return vincular(id, atajo(id, ""), despachador)
 end
 
 
@@ -124,10 +145,10 @@ hl.env("XCURSOR_THEME", "breeze_cursors")
 -- Refer to https://wiki.hypr.land/configuring/core/config-options/
 hl.config({
     general = {
-        gaps_in  = 5,
-        gaps_out = 20,
+        gaps_in  = ajuste("gaps_in", 5),
+        gaps_out = ajuste("gaps_out", 20),
 
-        border_size = 2,
+        border_size = ajuste("border_size", 2),
 
         col = {
             active_border   = colores.active_border,
@@ -135,39 +156,39 @@ hl.config({
         },
 
         -- Set to true to enable resizing windows by clicking and dragging on borders and gaps
-        resize_on_border = false,
+        resize_on_border = ajuste("resize_on_border", false),
 
         -- Please see https://wiki.hypr.land/configuring/extra/tearing/ before you turn this on
         allow_tearing = false,
 
-        layout = "dwindle",
+        layout = ajuste("layout", "dwindle"),
     },
 
     decoration = {
-        rounding       = 10,
+        rounding       = ajuste("rounding", 10),
         rounding_power = 2,
 
         -- Change transparency of focused and unfocused windows
-        active_opacity   = 1.0,
-        inactive_opacity = 1.0,
+        active_opacity   = ajuste("active_opacity", 1.0),
+        inactive_opacity = ajuste("inactive_opacity", 1.0),
 
         shadow = {
-            enabled      = true,
+            enabled      = ajuste("shadow_enabled", true),
             range        = 4,
             render_power = 3,
             color        = 0xee1a1a1a,
         },
 
         blur = {
-            enabled   = true,
-            size      = 3,
+            enabled   = ajuste("blur_enabled", true),
+            size      = ajuste("blur_size", 3),
             passes    = 1,
             vibrancy  = 0.1696,
         },
     },
 
     animations = {
-        enabled = true,
+        enabled = ajuste("animations_enabled", true),
     },
 })
 
@@ -200,28 +221,29 @@ hl.animation({ leaf = "workspacesOut", enabled = true,  speed = 4,    bezier = "
 hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 7,    bezier = "quick" })
 
 -- Ref https://wiki.hypr.land/configuring/core/rules/workspace-rules/
--- "Smart gaps" / "No gaps when only"
--- Sin huecos ni borde cuando hay una sola ventana en el espacio.
-hl.workspace_rule({ workspace = "w[tv1]", gaps_out = 0, gaps_in = 0 })
-hl.workspace_rule({ workspace = "f[1]",   gaps_out = 0, gaps_in = 0 })
-hl.window_rule({
-    name  = "no-gaps-wtv1",
-    match = { float = false, workspace = "w[tv1]" },
-    border_size = 0,
-    rounding    = 0,
-})
-hl.window_rule({
-    name  = "no-gaps-f1",
-    match = { float = false, workspace = "f[1]" },
-    border_size = 0,
-    rounding    = 0,
-})
+-- "Smart gaps" / "No gaps when only" (se puede activar/desactivar en el panel)
+if ajuste("smart_gaps", true) then
+    hl.workspace_rule({ workspace = "w[tv1]", gaps_out = 0, gaps_in = 0 })
+    hl.workspace_rule({ workspace = "f[1]",   gaps_out = 0, gaps_in = 0 })
+    hl.window_rule({
+        name  = "no-gaps-wtv1",
+        match = { float = false, workspace = "w[tv1]" },
+        border_size = 0,
+        rounding    = 0,
+    })
+    hl.window_rule({
+        name  = "no-gaps-f1",
+        match = { float = false, workspace = "f[1]" },
+        border_size = 0,
+        rounding    = 0,
+    })
+end
 
 -- See https://wiki.hypr.land/configuring/layouts/dwindle-layout/ for more
 hl.config({
     dwindle = {
-        preserve_split = true, -- You probably want this
-        force_split     = 2,   -- ventanas nuevas a la derecha/abajo
+        preserve_split = ajuste("preserve_split", true), -- You probably want this
+        force_split     = ajuste("force_split", 2),   -- ventanas nuevas a la derecha/abajo
     },
 })
 
@@ -272,10 +294,10 @@ hl.config({
 
 hl.config({
     input = {
-        kb_layout  = "es",
+        kb_layout  = ajuste("kb_layout", "es"),
         kb_variant = "",
         kb_model   = "",
-        kb_options = "",
+        kb_options = ajuste("kb_options", ""),
         kb_rules   = "",
 
         follow_mouse = 1,
@@ -317,7 +339,7 @@ vincular("file_manager", atajo("file_manager", mainMod .. " + E"), hl.dsp.exec_c
 vincular("float", atajo("float", mainMod .. " + V"), hl.dsp.window.float({ action = "toggle" }))
 vincular("launcher", atajo("launcher", mainMod .. " + R"), hl.dsp.exec_cmd(menu))
 vincular("pseudo", atajo("pseudo", mainMod .. " + P"), hl.dsp.window.pseudo())
-hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
+vincular("layout_toggle_split", atajo("layout_toggle_split", mainMod .. " + J"), hl.dsp.layout("togglesplit"))    -- dwindle only
 
 -- Move focus with mainMod + arrow keys
 vincular("focus_left", atajo("focus_left",  mainMod .. " + left"),  hl.dsp.focus({ direction = "left" }))
@@ -375,10 +397,10 @@ vincular("half_right", atajo("half_right", mainMod .. " + SHIFT + right"), hl.ds
 vincular("half_up", atajo("half_up",    mainMod .. " + SHIFT + up"),    hl.dsp.exec_cmd(gestorVentanas .. " arriba"))
 vincular("half_down", atajo("half_down",  mainMod .. " + SHIFT + down"),  hl.dsp.exec_cmd(gestorVentanas .. " abajo"))
 vincular("new_workspace_fullscreen", atajo("new_workspace_fullscreen", mainMod .. " + SHIFT + F"),     hl.dsp.exec_cmd(gestorVentanas .. " pantalla-nueva"))
-hl.bind(mainMod .. " + plus",          hl.dsp.exec_cmd(gestorVentanas .. " crecer"))
-hl.bind(mainMod .. " + minus",         hl.dsp.exec_cmd(gestorVentanas .. " encoger"))
-hl.bind(mainMod .. " + KP_Add",        hl.dsp.exec_cmd(gestorVentanas .. " crecer"))
-hl.bind(mainMod .. " + KP_Subtract",   hl.dsp.exec_cmd(gestorVentanas .. " encoger"))
+vincular("window_grow", atajo("window_grow", mainMod .. " + plus"), hl.dsp.exec_cmd(gestorVentanas .. " crecer"))
+vincular("window_shrink", atajo("window_shrink", mainMod .. " + minus"), hl.dsp.exec_cmd(gestorVentanas .. " encoger"))
+vincular("window_grow_kp", atajo("window_grow_kp", mainMod .. " + KP_Add"), hl.dsp.exec_cmd(gestorVentanas .. " crecer"))
+vincular("window_shrink_kp", atajo("window_shrink_kp", mainMod .. " + KP_Subtract"), hl.dsp.exec_cmd(gestorVentanas .. " encoger"))
 
 -- Acceso directo a los espacios de prueba 11 (master) y 12 (scrolling)
 vincular("space_11", atajo("space_11", mainMod .. " + ALT + 1"),         hl.dsp.focus({ workspace = 11 }))
@@ -583,6 +605,88 @@ hl.window_rule({
     float = true,
 })
 
+
+
+-- Acciones disponibles extra (Hyprland: ventanas, espacios, layout, grupos, sistema)
+-- Sin combinación por defecto; se asignan desde el panel (atorjos_usuario.lua) o como extra.
+
+-- Ventanas
+accionDisponible("window_center", hl.dsp.window.center())
+accionDisponible("window_pin", hl.dsp.window.pin({ action = "toggle" }))
+accionDisponible("window_kill", hl.dsp.window.kill())
+accionDisponible("window_swallow", hl.dsp.window.toggle_swallow())
+accionDisponible("window_cycle_next", hl.dsp.window.cycle_next())
+accionDisponible("window_cycle_prev", hl.dsp.window.cycle_next({ next = false }))
+accionDisponible("window_focus_last", hl.dsp.focus({ last = true }))
+accionDisponible("window_focus_urgent", hl.dsp.focus({ urgent_or_last = true }))
+accionDisponible("window_bring_top", hl.dsp.window.alter_zorder({ mode = "top" }))
+accionDisponible("window_send_bottom", hl.dsp.window.alter_zorder({ mode = "bottom" }))
+accionDisponible("window_swap_next", hl.dsp.window.swap({ next = true }))
+accionDisponible("window_swap_prev", hl.dsp.window.swap({ prev = true }))
+accionDisponible("window_swap_left", hl.dsp.window.swap({ direction = "l" }))
+accionDisponible("window_swap_right", hl.dsp.window.swap({ direction = "r" }))
+accionDisponible("window_swap_up", hl.dsp.window.swap({ direction = "u" }))
+accionDisponible("window_swap_down", hl.dsp.window.swap({ direction = "d" }))
+accionDisponible("window_move_left", hl.dsp.window.move({ direction = "l" }))
+accionDisponible("window_move_right", hl.dsp.window.move({ direction = "r" }))
+accionDisponible("window_move_up", hl.dsp.window.move({ direction = "u" }))
+accionDisponible("window_move_down", hl.dsp.window.move({ direction = "d" }))
+accionDisponible("window_fakefullscreen", hl.dsp.window.fullscreen_state({ internal = 2, client = 0, action = "toggle" }))
+accionDisponible("focus_monitor_next", hl.dsp.focus({ monitor = "+1" }))
+accionDisponible("focus_monitor_prev", hl.dsp.focus({ monitor = "-1" }))
+accionDisponible("close_workspace_windows", function()
+    local cws = hl.get_active_special_workspace() or hl.get_active_workspace()
+    if not cws then return end
+    for _, w in ipairs(hl.get_windows({ workspace = cws })) do
+        hl.dispatch(hl.dsp.window.close({ window = w }))
+    end
+end)
+
+-- Espacios
+accionDisponible("workspace_next_existing", hl.dsp.focus({ workspace = "e+1" }))
+accionDisponible("workspace_prev_existing", hl.dsp.focus({ workspace = "e-1" }))
+accionDisponible("workspace_previous", hl.dsp.focus({ workspace = "previous" }))
+accionDisponible("move_window_previous_workspace", hl.dsp.window.move({ workspace = "previous" }))
+accionDisponible("workspace_empty", hl.dsp.focus({ workspace = "empty" }))
+
+-- Layout (mensajes de dwindle, master y scrolling)
+accionDisponible("layout_swap_split", hl.dsp.layout("swapsplit"))
+accionDisponible("layout_preselect_left", hl.dsp.layout("preselect l"))
+accionDisponible("layout_preselect_right", hl.dsp.layout("preselect r"))
+accionDisponible("layout_preselect_up", hl.dsp.layout("preselect u"))
+accionDisponible("layout_preselect_down", hl.dsp.layout("preselect d"))
+accionDisponible("layout_master_focus", hl.dsp.layout("focusmaster master"))
+accionDisponible("layout_master_add", hl.dsp.layout("addmaster"))
+accionDisponible("layout_master_remove", hl.dsp.layout("removemaster"))
+accionDisponible("layout_scrolling_swap_left", hl.dsp.layout("swapcol l"))
+accionDisponible("layout_scrolling_swap_right", hl.dsp.layout("swapcol r"))
+
+-- Grupos (pestañas)
+accionDisponible("group_toggle", hl.dsp.group.toggle())
+accionDisponible("group_next", hl.dsp.group.next())
+accionDisponible("group_prev", hl.dsp.group.prev())
+accionDisponible("group_lock", hl.dsp.group.lock_active())
+accionDisponible("group_move_forward", hl.dsp.group.move_window({ forward = true }))
+accionDisponible("group_move_backward", hl.dsp.group.move_window({ forward = false }))
+for i = 1, 5 do
+    accionDisponible("group_active_" .. i, hl.dsp.group.active({ index = i }))
+end
+accionDisponible("group_into_left", hl.dsp.window.move({ into_group = "l" }))
+accionDisponible("group_into_right", hl.dsp.window.move({ into_group = "r" }))
+accionDisponible("group_into_up", hl.dsp.window.move({ into_group = "u" }))
+accionDisponible("group_into_down", hl.dsp.window.move({ into_group = "d" }))
+accionDisponible("group_out", hl.dsp.window.move({ out_of_group = true }))
+
+-- Escritorio y sistema
+accionDisponible("network_menu", hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-network-menu"))
+accionDisponible("session_menu", hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-session-menu"))
+accionDisponible("volume_up", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"))
+accionDisponible("volume_down", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"))
+accionDisponible("volume_mute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"))
+accionDisponible("mic_mute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"))
+accionDisponible("brightness_up", hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-brightness +5"))
+accionDisponible("brightness_down", hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-brightness -5"))
+accionDisponible("reload_config", hl.dsp.reload_config())
 
 -- Atajos personalizados: aplicaciones, comandos y combinaciones extra de acciones
 local ok_custom, atajos_custom = pcall(require, "atajos_custom")
