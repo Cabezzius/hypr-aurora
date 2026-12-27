@@ -43,6 +43,7 @@ CACHE_ICONOS = Path(os.environ.get("XDG_CACHE_HOME", str(HOME / ".cache"))) / "h
 ICONO_GENERICO = ICONOS_DIR / "cat-generica.png"
 CAT_ICONO = {
     "Recientes": "recientes",
+    "Configuración": "configuracion",
     "Desarrollo": "desarrollo",
     "Juegos": "juegos",
     "Gráficos": "graficos",
@@ -59,9 +60,10 @@ _CONVERSIONES: dict[Path, Path | None] = {}
 
 # Iconos de categoría: PNG 64×64 dibujados con la paleta actual de matugen.
 COLORES_JS = HOME / ".config" / "quickshell" / "panel" / "Colores.js"
-ICONOS_VERSION = 2
+ICONOS_VERSION = 3
 GLIFOS_CATEGORIA = {
     "recientes": "\uf1da",
+    "configuracion": "\uf085",
     "desarrollo": "\uf121",
     "juegos": "\uf11b",
     "graficos": "\uf1fc",
@@ -91,7 +93,9 @@ PALETA_DEFECTO = {
 }
 
 # Orden de prioridad de categorías (la primera que coincida gana)
+# «Configuración» no clasifica .desktop: la llenan los accesos directos al panel.
 CATEGORIAS: list[tuple[str, set[str]]] = [
+    ("Configuración", set()),
     ("Desarrollo", {
         "development", "ide", "texteditor", "revisioncontrol", "building",
         "debugger", "webdevelopment", "guid...", "profiling", "translation",
@@ -206,6 +210,44 @@ def leer_desktop(path: Path) -> dict | None:
     }
 
 
+def apps_configuracion() -> list[dict]:
+    """Accesos directos al panel de control de Hyprland como apps de «Configuración»."""
+    panel = HOME / ".local" / "bin" / "hypr-panel"
+    if not panel.exists():
+        encontrado = shutil.which("hypr-panel")
+        if encontrado:
+            panel = Path(encontrado)
+    if not panel.exists():
+        return []
+    base = str(panel)
+    entradas = [
+        ("hypr-panel", "Panel de control de Hyprland", "Configuración del escritorio", "open", "preferences-system"),
+        ("hypr-panel-atajos", "Atajos de teclado", "Editor gráfico de atajos", "atajos", "preferences-desktop-keyboard"),
+        ("hypr-panel-ajustes", "Ajustes del escritorio", "Apariencia, layout y teclado", "ajustes", "preferences-system"),
+        ("hypr-panel-temas", "Temas y fondos", "Fondos, colores y rotación", "temas", "preferences-desktop-theme"),
+        ("hypr-panel-red", "Red y Bluetooth", "Wi-Fi, conexiones y Bluetooth", "red", "preferences-system-network"),
+        ("hypr-panel-notificaciones", "Notificaciones", "Historial de notificaciones", "notificaciones", "dialog-information"),
+    ]
+    salida: list[dict] = []
+    for stem, nombre, generico, accion, icono in entradas:
+        salida.append({
+            "stem": stem,
+            "desktop_path": str(HOME / ".local" / "share" / "applications" / f"{stem}.desktop"),
+            "raw_name": nombre,
+            "name": nombre,
+            "generic": generico,
+            "exec": shlex.join([base, accion]),
+            "icon": icono,
+            "path": "",
+            "wm_class": "",
+            "terminal": False,
+            "categories": set(),
+            "category": "Configuración",
+            "freq": 0,
+        })
+    return salida
+
+
 def cargar_aplicaciones() -> list[dict]:
     """Carga los lanzadores .desktop evitando duplicados (gana el del usuario)."""
     apps: list[dict] = []
@@ -224,6 +266,7 @@ def cargar_aplicaciones() -> list[dict]:
             entry = leer_desktop(p)
             if entry is not None:
                 apps.append(entry)
+    apps.extend(apps_configuracion())
 
     # Frecuencia de uso según la caché de hyprlauncher (una línea por lanzamiento)
     conteo: Counter[str] = Counter()

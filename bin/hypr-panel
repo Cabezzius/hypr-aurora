@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Abre/cierra el panel de control (Quickshell) o arranca su instancia.
 
-Uso: hypr-panel [toggle|open|close|status|red|notificaciones|--start|--restart]
+Uso: hypr-panel [toggle|open|close|status|atajos|ajustes|temas|red|notificaciones|--start|--restart]
 """
 
 from __future__ import annotations
@@ -49,6 +49,12 @@ def main() -> int:
         print("false")
         return 0
     vistas = {
+        "atajos": "openAtajos",
+        "atajo": "openAtajos",
+        "ajustes": "openAjustes",
+        "ajuste": "openAjustes",
+        "temas": "openTemas",
+        "tema": "openTemas",
         "red": "openRed",
         "redes": "openRed",
         "red-bt": "openRed",
