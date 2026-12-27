@@ -63,6 +63,10 @@ PanelWindow {
     property bool cargandoTemas: false
     property bool importandoTema: false
     property string seleccionImportada: ""
+    property bool rotacionActiva: false
+    property int rotacionMinutos: 30
+    property string rotacionTexto: "30"
+    property bool rotacionOcupada: false
     property var redWifi: ({ disponible: false, habilitado: false, dispositivo: "", conectado: "", redes: [], guardadas: [] })
     property var redBluetooth: ({ disponible: false, encendido: false, nombre: "", dispositivos: [] })
     property var redConexiones: []
@@ -417,10 +421,66 @@ PanelWindow {
                 raiz.modoSeleccionado = t.modo || "dark"
                 raiz.contrasteSeleccionado = Number(t.contraste !== undefined ? t.contraste : 0)
                 raiz.paletaSeleccionada = t.paleta || "auto"
+                var rot = d.rotacion || ({})
+                raiz.rotacionActiva = rot.activo === true
+                var mins = parseInt(rot.minutos, 10)
+                raiz.rotacionMinutos = (mins >= 1 && mins <= 43200) ? mins : 30
+                raiz.rotacionTexto = String(raiz.rotacionMinutos)
             }
         } catch (e) {
         }
         raiz.cargandoTemas = false
+    }
+
+    function ejecutarRotacion(argumentos) {
+        if (raiz.rotacionOcupada)
+            return
+        raiz.rotacionOcupada = true
+        raiz.mensajeTema = "Actualizando rotación…"
+        var cmd = ["@HOME@/.local/bin/hypr-wallpaper", "--rotacion"]
+        for (var i = 0; i < argumentos.length; i++)
+            cmd.push(String(argumentos[i]))
+        procTemaRotacion.command = cmd
+        procTemaRotacion.running = false
+        procTemaRotacion.running = true
+    }
+
+    function alternarRotacion() {
+        raiz.ejecutarRotacion(raiz.rotacionActiva ? ["off"] : ["on"])
+    }
+
+    function fijarMinutosRotacion(valor) {
+        var n = parseInt(String(valor), 10)
+        if (isNaN(n))
+            n = raiz.rotacionMinutos
+        n = Math.max(1, Math.min(43200, n))
+        raiz.rotacionTexto = String(n)
+        if (n === raiz.rotacionMinutos) {
+            raiz.rotacionMinutos = n
+            return
+        }
+        raiz.rotacionMinutos = n
+        raiz.ejecutarRotacion(["minutos", String(n)])
+    }
+
+    function procesarRespuestaRotacion(texto) {
+        raiz.rotacionOcupada = false
+        try {
+            var r = JSON.parse(texto)
+            if (r && r.ok) {
+                raiz.mensajeTema = r.mensaje || "Rotación actualizada"
+                var rot = r.rotacion || ({})
+                raiz.rotacionActiva = rot.activo === true
+                var mins = parseInt(rot.minutos, 10)
+                raiz.rotacionMinutos = (mins >= 1 && mins <= 43200) ? mins : 30
+                raiz.rotacionTexto = String(raiz.rotacionMinutos)
+            } else {
+                raiz.mensajeTema = "Error: " + ((r && r.error) ? r.error : "no se pudo actualizar la rotación")
+            }
+        } catch (e) {
+            raiz.mensajeTema = "Error al procesar la rotación"
+        }
+        raiz.cargarTemas()
     }
 
     function seleccionarTemaFondo(ruta) {
@@ -1343,6 +1403,14 @@ PanelWindow {
         command: ["@HOME@/.local/bin/hypr-wallpaper", "--import", "--json"]
         stdout: StdioCollector {
             onStreamFinished: raiz.procesarImportacionTema(this.text)
+        }
+    }
+
+    Process {
+        id: procTemaRotacion
+        command: ["@HOME@/.local/bin/hypr-wallpaper", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRespuestaRotacion(this.text)
         }
     }
 
@@ -4006,6 +4074,176 @@ PanelWindow {
                                 font.family: raiz.fuenteUI
                                 font.pixelSize: raiz.fs(9)
                                 wrapMode: Text.WordWrap
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredHeight: 118
+                                radius: 12
+                                color: Paleta.surfaceContainer
+                                border.width: 1
+                                border.color: raiz.rotacionActiva ? Paleta.primary : Paleta.outlineVariant
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 10
+                                    spacing: 6
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 8
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: "ROTACIÓN AUTOMÁTICA"
+                                            color: Paleta.primary
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(11)
+                                            font.bold: true
+                                            font.letterSpacing: 1.2
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 136
+                                            Layout.preferredHeight: 28
+                                            radius: 9
+                                            color: raiz.rotacionActiva ? Paleta.acentoSuave : (areaRotacionToggle.containsMouse ? Paleta.panelAlto : "transparent")
+                                            border.width: 1
+                                            border.color: (raiz.rotacionActiva || areaRotacionToggle.containsMouse) ? Paleta.primary : Paleta.outlineVariant
+                                            opacity: raiz.rotacionOcupada ? 0.6 : 1.0
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: raiz.rotacionActiva ? "󰑎  Activada" : "󰑎  Desactivada"
+                                                color: raiz.rotacionActiva ? Paleta.primary : Paleta.onSurface
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(9)
+                                                font.bold: true
+                                            }
+
+                                            MouseArea {
+                                                id: areaRotacionToggle
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                enabled: !raiz.rotacionOcupada
+                                                onClicked: raiz.alternarRotacion()
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 6
+
+                                        Text {
+                                            text: "Cada"
+                                            color: Paleta.onSurfaceVariant
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
+                                        }
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 54
+                                            Layout.preferredHeight: 26
+                                            radius: 8
+                                            color: Paleta.panel
+                                            border.width: 1
+                                            border.color: inputMinutosRotacion.activeFocus ? Paleta.primary : Paleta.outlineVariant
+
+                                            TextInput {
+                                                id: inputMinutosRotacion
+                                                anchors.fill: parent
+                                                anchors.margins: 4
+                                                horizontalAlignment: TextInput.AlignHCenter
+                                                verticalAlignment: TextInput.AlignVCenter
+                                                text: raiz.rotacionTexto
+                                                color: Paleta.onSurface
+                                                selectionColor: Paleta.primary
+                                                selectedTextColor: Paleta.surface
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(10)
+                                                font.bold: true
+                                                inputMethodHints: Qt.ImhDigitsOnly
+                                                validator: IntValidator { bottom: 1; top: 43200 }
+                                                onTextChanged: if (raiz.rotacionTexto !== text) raiz.rotacionTexto = text
+                                                onEditingFinished: raiz.fijarMinutosRotacion(text)
+                                                Keys.onReturnPressed: {
+                                                    raiz.fijarMinutosRotacion(text)
+                                                    focus = false
+                                                }
+                                                Keys.onEscapePressed: {
+                                                    raiz.rotacionTexto = String(raiz.rotacionMinutos)
+                                                    focus = false
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "min"
+                                            color: Paleta.onSurfaceVariant
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
+                                        }
+
+                                        Item { Layout.fillWidth: true }
+
+                                        Repeater {
+                                            model: [
+                                                { m: 5, t: "5m" },
+                                                { m: 15, t: "15m" },
+                                                { m: 30, t: "30m" },
+                                                { m: 60, t: "1h" },
+                                                { m: 120, t: "2h" },
+                                                { m: 360, t: "6h" },
+                                                { m: 1440, t: "24h" }
+                                            ]
+                                            delegate: Rectangle {
+                                                property bool sel: raiz.rotacionMinutos === modelData.m
+                                                Layout.preferredWidth: 36
+                                                Layout.preferredHeight: 26
+                                                radius: 8
+                                                color: sel ? Paleta.acentoSuave : (areaPresetRotacion.containsMouse ? Paleta.panelAlto : "transparent")
+                                                border.width: 1
+                                                border.color: sel ? Paleta.primary : (areaPresetRotacion.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                                opacity: raiz.rotacionOcupada ? 0.6 : 1.0
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: modelData.t
+                                                    color: parent.sel ? Paleta.primary : Paleta.onSurface
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(8)
+                                                    font.bold: true
+                                                }
+
+                                                MouseArea {
+                                                    id: areaPresetRotacion
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    enabled: !raiz.rotacionOcupada
+                                                    onClicked: raiz.fijarMinutosRotacion(modelData.m)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: raiz.rotacionActiva
+                                              ? "Cambiará al siguiente fondo cada " + raiz.rotacionMinutos + " min (con paleta Automática se regeneran los colores)."
+                                              : "Activa la rotación para cambiar de fondo periódicamente. Con paleta Automática también cambian los colores."
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(8)
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
                             }
                         }
 

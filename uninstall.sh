@@ -31,6 +31,13 @@ BACKUP="$BACKUP_REAL"
 
 echo "Restaurando desde: $BACKUP"
 
+# Detener y retirar el servicio de rotación de fondos creado por hypr-wallpaper
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user disable --now hypr-wallpaper-rotate.service >/dev/null 2>&1 || true
+fi
+rm -f "$CONFIG_DIR/systemd/user/hypr-wallpaper-rotate.service" \
+      "$CONFIG_DIR/systemd/user/hyprland-session.target.wants/hypr-wallpaper-rotate.service"
+
 if [[ -d "$BACKUP/config" && ! -L "$BACKUP/config" ]]; then
     for d in "$BACKUP"/config/*; do
         [[ -d "$d" && ! -L "$d" ]] || continue

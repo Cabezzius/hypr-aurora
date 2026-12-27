@@ -33,10 +33,12 @@ progresivo y más.
     visuales y de teclado** (botón «Ajustes»: márgenes, borde, redondeo, opacidades,
     blur, sombras, animaciones, smart gaps, layout, force split, idioma del teclado y
     opciones XKB), **temas** (botón «Temas»: miniaturas de los fondos, botón
-    «Importar fondos» para copiar imágenes propias, paleta
+    «Importar fondos» para copiar imágenes propias, **rotación automática** con
+    intervalo configurable en minutos o presets, paleta
     automática con 10 esquemas de matugen o 12 temas famosos, modo
     oscuro/claro/automático y contraste; se guarda en
-    `~/.config/hypr/tema_usuario.json`) y **red/Bluetooth** (botón «Red/BT»: buscar
+    `~/.config/hypr/tema_usuario.json` y la rotación en
+    `~/.config/hypr/rotacion_fondo.json`) y **red/Bluetooth** (botón «Red/BT»: buscar
     y conectar Wi-Fi con diálogo de contraseña, activar/desactivar conexiones y
     Bluetooth, emparejar/conectar dispositivos y abrir Conexiones de red o el
     asistente Bluetooth), **notificaciones** (botón «Ver historial de
@@ -48,7 +50,7 @@ progresivo y más.
 - **Scripts** en `~/.local/bin/hypr*`: brillo (`hypr-brightness`), mezclador
   (`hypr-mixer`, con `--set-sink`), micrófono (`hypr-mic-status`), GPU (`hypr-gpu-info`), grabar
   (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), ajustes
-  (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`, con `--import`), capturas con swappy
+  (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`, con `--import`, `--rotacion` y `--siguiente`), capturas con swappy
   (`hypr-screenshot`), red y Bluetooth (`hypr-network-menu`, `hypr-red-bt`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
   (`hypr-notificaciones`), inhibidor (`hypr-idle`), overview/panel/ayuda, gestor de
@@ -202,7 +204,7 @@ Los archivos **generados** (`waybar/style.css`, `wofi/hypr-menu.css`,
 
 ## Personalización
 
-- **Fondo/tema**: panel «Temas» (con «Importar fondos»), `SUPER+ALT+W` (`hypr-wallpaper`), `hypr-wallpaper --import [imagen...]` o `hypr-wallpaper --set <imagen> --paleta auto|catppuccin-mocha|... --esquema scheme-tonal-spot --modo dark --contraste 0`.
+- **Fondo/tema**: panel «Temas» (con «Importar fondos» y «Rotación automática»), `SUPER+ALT+W` (`hypr-wallpaper`), `hypr-wallpaper --import [imagen...]`, `hypr-wallpaper --rotacion on 30` o `hypr-wallpaper --set <imagen> --paleta auto|catppuccin-mocha|... --esquema scheme-tonal-spot --modo dark --contraste 0`.
 - **Plantillas visuales**: edita `~/.config/matugen/templates/*` y vuelve a ejecutar matugen (no edites los archivos generados).
 - **Monitor/Hz**: `install.sh` detecta el monitor y el modo activo (o usa `--monitor`/`--mode`); también se puede editar `hl.monitor({...})` en `~/.config/hypr/hyprland.lua`.
 - **Rutas**: si quieres tu propio fork, los `@HOME@`/`@PICTURES@`/`@MONITOR@` solo se

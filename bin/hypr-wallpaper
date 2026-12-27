@@ -12,8 +12,13 @@ Uso:
       Aplica un fondo y guarda/actualiza el tema (matugen automático o un tema famoso).
   hypr-wallpaper --import [ARCHIVO...] [--json]
       Copia imágenes a la carpeta de fondos; sin ARCHIVO abre el selector de zenity.
+  hypr-wallpaper --rotacion on|off [MINUTOS] | --rotacion minutos N
+      Activa, desactiva o cambia el intervalo (1..43200 min) de la rotación
+      automática de fondos mediante el servicio de usuario de systemd.
+  hypr-wallpaper --siguiente
+      Aplica el siguiente fondo de la lista (respeta el tema guardado).
   hypr-wallpaper --list
-      Lista fondos, tema actual, opciones de matugen y temas famosos en JSON.
+      Lista fondos, tema actual, opciones de matugen, temas famosos y rotación en JSON.
 """
 
 from __future__ import annotations
@@ -25,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -35,9 +41,13 @@ HYPRPAPER_CONF = HOME / ".config" / "hypr" / "hyprpaper.conf"
 HYPRLOCK_CONF = HOME / ".config" / "hypr" / "hyprlock.conf"
 MATUGEN_CONF = HOME / ".config" / "matugen" / "config.toml"
 TEMA_CONF = HOME / ".config" / "hypr" / "tema_usuario.json"
+ROTACION_CONF = HOME / ".config" / "hypr" / "rotacion_fondo.json"
+UNIDAD_ROTACION = HOME / ".config" / "systemd" / "user" / "hypr-wallpaper-rotate.service"
 HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
 MATUGEN = shutil.which("matugen")
 EXTENSIONES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+ROTACION_MIN = 1
+ROTACION_MAX = 43200
 ESQUEMAS = [
     ("scheme-tonal-spot", "Tonal Spot (estándar)"),
     ("scheme-vibrant", "Vibrante"),
@@ -337,6 +347,201 @@ def _importar_fondos(rutas: list[Path] | None) -> tuple[dict, int]:
     }, 0
 
 
+def _rotacion_defecto() -> dict:
+    return {"activo": False, "minutos": 30}
+
+
+def _validar_minutos(valor) -> int:
+    try:
+        n = int(str(valor).strip())
+    except (TypeError, ValueError):
+        raise ValueError("El intervalo debe ser un número entero de minutos")
+    if not (ROTACION_MIN <= n <= ROTACION_MAX):
+        raise ValueError(f"El intervalo debe estar entre {ROTACION_MIN} y {ROTACION_MAX} minutos")
+    return n
+
+
+def leer_rotacion() -> dict:
+    defecto = _rotacion_defecto()
+    if not ROTACION_CONF.exists():
+        return defecto
+    try:
+        datos = json.loads(ROTACION_CONF.read_text(encoding="utf-8"))
+        if not isinstance(datos, dict):
+            return defecto
+        activo = datos.get("activo", defecto["activo"])
+        if not isinstance(activo, bool):
+            activo = defecto["activo"]
+        try:
+            minutos = _validar_minutos(datos.get("minutos", defecto["minutos"]))
+        except ValueError:
+            minutos = defecto["minutos"]
+        return {"activo": activo, "minutos": minutos}
+    except (OSError, ValueError):
+        return defecto
+
+
+def escribir_rotacion(cfg: dict) -> None:
+    ROTACION_CONF.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ROTACION_CONF.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(ROTACION_CONF)
+
+
+def _siguiente_fondo() -> Path | None:
+    """Devuelve el siguiente fondo en orden alfabético, ciclando; None si no hay >=2."""
+    imagenes = _imagenes()
+    if len(imagenes) < 2:
+        return None
+    actual = _actual()
+    try:
+        actual_res = Path(actual).expanduser().resolve() if actual else None
+    except OSError:
+        actual_res = None
+    for i, img in enumerate(imagenes):
+        try:
+            if actual_res is not None and img.resolve() == actual_res:
+                return imagenes[(i + 1) % len(imagenes)]
+        except OSError:
+            continue
+    return imagenes[0]
+
+
+def _unidad_rotacion_texto() -> str:
+    script = HOME / ".local" / "bin" / "hypr-wallpaper"
+    if not script.exists():
+        script = Path(__file__).resolve()
+    ruta = str(script)
+    if any(c.isspace() for c in ruta):
+        ruta = f'"{ruta}"'
+    return (
+        "[Unit]\n"
+        "Description=Rotación automática de fondos de Hyprland\n"
+        "\n"
+        "[Service]\n"
+        "Type=simple\n"
+        f"ExecStart={ruta} --bucle-rotacion\n"
+        "Restart=on-failure\n"
+        "RestartSec=5\n"
+        "\n"
+        "[Install]\n"
+        "WantedBy=hyprland-session.target\n"
+    )
+
+
+def _preparar_unidad_rotacion() -> None:
+    try:
+        UNIDAD_ROTACION.parent.mkdir(parents=True, exist_ok=True)
+        contenido = _unidad_rotacion_texto()
+        if not UNIDAD_ROTACION.exists() or UNIDAD_ROTACION.read_text(encoding="utf-8") != contenido:
+            tmp = UNIDAD_ROTACION.with_suffix(".service.tmp")
+            tmp.write_text(contenido, encoding="utf-8")
+            tmp.replace(UNIDAD_ROTACION)
+    except OSError as exc:
+        raise RuntimeError(f"No se pudo escribir la unidad systemd: {exc}") from exc
+    _run(["systemctl", "--user", "daemon-reload"], timeout=15)
+
+
+def _iniciar_servicio_rotacion() -> tuple[bool, str]:
+    if not shutil.which("systemctl"):
+        return False, "systemctl no está disponible"
+    try:
+        _preparar_unidad_rotacion()
+    except RuntimeError as exc:
+        return False, str(exc)
+    r = _run(["systemctl", "--user", "enable", "hypr-wallpaper-rotate.service"], timeout=15)
+    if not r or r.returncode != 0:
+        detalle = ((r.stderr if r else "") or (r.stdout if r else "")).strip()
+        return False, detalle or "systemctl enable falló"
+    r = _run(["systemctl", "--user", "restart", "hypr-wallpaper-rotate.service"], timeout=15)
+    if not r or r.returncode != 0:
+        detalle = ((r.stderr if r else "") or (r.stdout if r else "")).strip()
+        return False, detalle or "systemctl restart falló"
+    return True, ""
+
+
+def _detener_servicio_rotacion() -> None:
+    if shutil.which("systemctl"):
+        _run(["systemctl", "--user", "disable", "--now", "hypr-wallpaper-rotate.service"], timeout=15)
+
+
+def _cmd_rotacion(argumentos: list[str]) -> tuple[dict, int]:
+    cfg = leer_rotacion()
+    if not argumentos or argumentos[0] in ("estado", "status"):
+        return {"ok": True, "rotacion": cfg}, 0
+    accion = argumentos[0].lower()
+    try:
+        if accion == "on":
+            if len(argumentos) > 2:
+                raise ValueError("Uso: hypr-wallpaper --rotacion on [MINUTOS]")
+            minutos = _validar_minutos(argumentos[1]) if len(argumentos) > 1 else cfg["minutos"]
+            nuevo = {"activo": True, "minutos": minutos}
+            escribir_rotacion(nuevo)
+            ok, detalle = _iniciar_servicio_rotacion()
+            if not ok:
+                escribir_rotacion(cfg)
+                return {"ok": False, "error": detalle, "rotacion": cfg}, 1
+            return {"ok": True, "rotacion": nuevo,
+                    "mensaje": f"Rotación activada cada {minutos} min"}, 0
+        if accion == "off":
+            nuevo = {"activo": False, "minutos": cfg["minutos"]}
+            escribir_rotacion(nuevo)
+            _detener_servicio_rotacion()
+            return {"ok": True, "rotacion": nuevo, "mensaje": "Rotación desactivada"}, 0
+        if accion == "minutos":
+            if len(argumentos) != 2:
+                raise ValueError("Uso: hypr-wallpaper --rotacion minutos N")
+            minutos = _validar_minutos(argumentos[1])
+            nuevo = {"activo": cfg["activo"], "minutos": minutos}
+            escribir_rotacion(nuevo)
+            if nuevo["activo"]:
+                ok, detalle = _iniciar_servicio_rotacion()
+                if not ok:
+                    escribir_rotacion(cfg)
+                    return {"ok": False, "error": detalle, "rotacion": cfg}, 1
+            return {"ok": True, "rotacion": nuevo,
+                    "mensaje": f"Intervalo de rotación: {minutos} min"}, 0
+        raise ValueError("Uso: hypr-wallpaper --rotacion on|off [MINUTOS] | --rotacion minutos N")
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), "rotacion": cfg}, 2
+
+
+def _cmd_siguiente() -> tuple[dict, int]:
+    siguiente = _siguiente_fondo()
+    if siguiente is None:
+        return {"ok": False, "error": "Se necesitan al menos dos fondos para rotar"}, 1
+    tema = leer_tema()
+    ok = aplicar(siguiente, tema=tema, guardar_tema=False, notificar=False,
+                 regenerar=(tema["paleta"] == "auto"))
+    if not ok:
+        return {"ok": False, "error": f"No se pudo aplicar {siguiente.name}"}, 1
+    return {"ok": True, "fondo": str(siguiente), "mensaje": f"Fondo aplicado: {siguiente.name}"}, 0
+
+
+def bucle_rotacion() -> int:
+    """Servicio de systemd: aplica el siguiente fondo cada N minutos mientras esté activo."""
+    print("Rotación de fondos iniciada", flush=True)
+    while True:
+        cfg = leer_rotacion()
+        if not cfg["activo"]:
+            return 0
+        time.sleep(cfg["minutos"] * 60)
+        cfg = leer_rotacion()
+        if not cfg["activo"]:
+            return 0
+        siguiente = _siguiente_fondo()
+        if siguiente is None:
+            print("Rotación: se necesitan al menos dos fondos; se omite este ciclo", flush=True)
+            continue
+        tema = leer_tema()
+        ok = aplicar(siguiente, tema=tema, guardar_tema=False, notificar=False,
+                     regenerar=(tema["paleta"] == "auto"))
+        if ok:
+            print(f"Fondo rotado: {siguiente.name}", flush=True)
+        else:
+            print(f"No se pudo aplicar {siguiente.name}", file=sys.stderr, flush=True)
+
+
 def _actual() -> str:
     try:
         txt = HYPRPAPER_CONF.read_text(encoding="utf-8")
@@ -381,14 +586,15 @@ def _fijar_path(archivo: Path, ruta: str) -> None:
 
 
 def aplicar(img: Path, tema: dict | None = None, guardar_tema: bool = True,
-            json_salida: bool = False) -> bool:
+            json_salida: bool = False, notificar: bool = True,
+            regenerar: bool = True) -> bool:
     tema = tema or leer_tema()
 
     def responder(ok: bool, mensaje: str, expirar: int = 0) -> None:
         if json_salida:
             print(json.dumps({"ok": ok, "mensaje": mensaje, "tema": tema, "fondo": str(img)},
                              ensure_ascii=False))
-        else:
+        elif notificar:
             hypr_ui.notificar("Tema y fondo", mensaje, app="Fondo", expirar=expirar)
 
     if not img.is_file():
@@ -412,7 +618,7 @@ def aplicar(img: Path, tema: dict | None = None, guardar_tema: bool = True,
             pass
     # Regenerar paleta y estilos (Waybar, wofi, mako, Hyprland, Quickshell)
     ok_tema = True
-    if MATUGEN and MATUGEN_CONF.exists():
+    if regenerar and MATUGEN and MATUGEN_CONF.exists():
         if tema["paleta"] == "auto":
             r = _run([MATUGEN, "image", ruta,
                       "--prefer", "saturation",
@@ -439,8 +645,11 @@ def aplicar(img: Path, tema: dict | None = None, guardar_tema: bool = True,
                         pass
         ok_tema = bool(r and r.returncode == 0)
     if ok_tema:
-        nombre = "automático" if tema["paleta"] == "auto" else PALETAS[tema["paleta"]]["nombre"]
-        responder(True, f"Tema aplicado: {img.name} ({nombre})")
+        if regenerar:
+            nombre = "automático" if tema["paleta"] == "auto" else PALETAS[tema["paleta"]]["nombre"]
+            responder(True, f"Tema aplicado: {img.name} ({nombre})")
+        else:
+            responder(True, f"Fondo aplicado: {img.name} (paleta fija, sin regenerar colores)")
     else:
         responder(False, f"Fondo aplicado ({img.name}), pero matugen falló")
     return True
@@ -495,11 +704,22 @@ def main() -> int:
         elif not resultado.get("ok"):
             print(resultado.get("error", "Error al importar"), file=sys.stderr)
         return codigo
+    if len(sys.argv) > 1 and sys.argv[1] == "--rotacion":
+        resultado, codigo = _cmd_rotacion(sys.argv[2:])
+        print(json.dumps(resultado, ensure_ascii=False))
+        return codigo
+    if len(sys.argv) > 1 and sys.argv[1] == "--siguiente":
+        resultado, codigo = _cmd_siguiente()
+        print(json.dumps(resultado, ensure_ascii=False))
+        return codigo
+    if len(sys.argv) > 1 and sys.argv[1] == "--bucle-rotacion":
+        return bucle_rotacion()
     if len(sys.argv) > 1 and sys.argv[1] == "--list":
         print(json.dumps({
             "actual": _actual(),
             "fondos": [str(p) for p in _imagenes()],
             "tema": leer_tema(),
+            "rotacion": leer_rotacion(),
             "esquemas": [list(x) for x in ESQUEMAS],
             "modos": [list(x) for x in MODOS],
             "paletas": [
