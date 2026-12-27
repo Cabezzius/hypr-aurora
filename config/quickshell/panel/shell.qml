@@ -189,6 +189,7 @@ PanelWindow {
         raiz.capturandoId = ""
         raiz.dialogoNuevo = false
         raiz.dialogoWifi = false
+        raiz.wifiPassword = ""
         raiz.abierto = false
         raiz.visible = false
     }
@@ -572,10 +573,10 @@ PanelWindow {
         }
         raiz.wifiConectando = true
         raiz.wifiError = ""
-        procRedOp.running = false
-        procRedOp.command = ["@HOME@/.local/bin/hypr-red-bt", "--wifi-conectar",
-                             raiz.wifiSsid, "--password", raiz.wifiPassword]
-        procRedOp.running = true
+        procWifiConnect.running = false
+        procWifiConnect.command = ["@HOME@/.local/bin/hypr-red-bt", "--wifi-conectar",
+                                   raiz.wifiSsid, "--password-stdin"]
+        procWifiConnect.running = true
     }
 
     function procesarRespuestaRed(texto) {
@@ -742,6 +743,7 @@ PanelWindow {
         raiz.capturandoId = ""
         raiz.dialogoNuevo = false
         raiz.dialogoWifi = false
+        raiz.wifiPassword = ""
         raiz.vista = "principal"
         raiz.mensajeAtajos = ""
         raiz.mensajeNotif = ""
@@ -1290,6 +1292,18 @@ PanelWindow {
         command: ["@HOME@/.local/bin/hypr-red-bt", "--list"]
         stdout: StdioCollector {
             onStreamFinished: raiz.procesarRespuestaRed(this.text)
+        }
+    }
+
+    Process {
+        id: procWifiConnect
+        command: ["@HOME@/.local/bin/hypr-red-bt", "--wifi-conectar", "", "--password-stdin"]
+        stdinEnabled: true
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRespuestaRed(this.text)
+        }
+        onStarted: {
+            procWifiConnect.write(raiz.wifiPassword + "\n")
         }
     }
 

@@ -5,6 +5,7 @@ set -euo pipefail
 HOME="${HOME:?No se encontró HOME}"
 CONFIG_DIR="$HOME/.config"
 BIN_DIR="$HOME/.local/bin"
+DATA_DIR="$HOME/.local/share"
 BACKUP="${1:-}"
 
 if [[ -z "$BACKUP" ]]; then
@@ -18,31 +19,37 @@ if [[ -z "$BACKUP" || ! -d "$BACKUP" ]]; then
 fi
 
 # Seguridad: la copia debe pertenecer a este usuario/HOME (evita restaurar backups de otro HOME)
-EXPECTED_PREFIX="$HOME/.local/share/hyprland-dots-backup-"
-if [[ "$BACKUP" != "$EXPECTED_PREFIX"* ]]; then
+EXPECTED_PREFIX="$DATA_DIR/hyprland-dots-backup-"
+EXPECTED_PREFIX_REAL="$(realpath -m -- "$EXPECTED_PREFIX")"
+BACKUP_REAL="$(realpath -m -- "$BACKUP")"
+if [[ "$BACKUP_REAL" != "$EXPECTED_PREFIX_REAL"* || ! -d "$BACKUP_REAL" ]]; then
     echo "La copia indicada no está bajo $EXPECTED_PREFIX" >&2
     echo "Backup recibido: $BACKUP" >&2
     exit 1
 fi
+BACKUP="$BACKUP_REAL"
 
 echo "Restaurando desde: $BACKUP"
 
-if [[ -d "$BACKUP/config" ]]; then
+if [[ -d "$BACKUP/config" && ! -L "$BACKUP/config" ]]; then
     for d in "$BACKUP"/config/*; do
-        [[ -d "$d" ]] || continue
-        name="$(basename "$d")"
-        rm -rf "$CONFIG_DIR/$name"
-        cp -a "$d" "$CONFIG_DIR/$name"
+        [[ -d "$d" && ! -L "$d" ]] || continue
+        name="$(basename -- "$d")"
+        case "$name" in ""|"."|".."|*/*) continue ;; esac
+        rm -rf -- "$CONFIG_DIR/$name"
+        cp -a -- "$d" "$CONFIG_DIR/$name"
         echo "  restaurado ~/.config/$name"
     done
 fi
 
-if [[ -d "$BACKUP/bin" ]]; then
+if [[ -d "$BACKUP/bin" && ! -L "$BACKUP/bin" ]]; then
     mkdir -p "$BIN_DIR"
     for f in "$BACKUP"/bin/*; do
-        [[ -f "$f" ]] || continue
-        cp -a "$f" "$BIN_DIR/$(basename "$f")"
-        echo "  restaurado ~/.local/bin/$(basename "$f")"
+        [[ -f "$f" && ! -L "$f" ]] || continue
+        name="$(basename -- "$f")"
+        case "$name" in ""|"."|".."|*/*) continue ;; esac
+        cp -a -- "$f" "$BIN_DIR/$name"
+        echo "  restaurado ~/.local/bin/$name"
     done
 fi
 

@@ -412,6 +412,7 @@ def restablecer(clave: str, recargar_hypr: bool = True) -> int:
 
 def restablecer_todo(recargar_hypr: bool = True) -> int:
     if not leer_overrides():
+        aplicar_tipografia()
         return _json({"ok": True, "mensaje": "No hay ajustes personalizados"})
     try:
         guardar({}, recargar_hypr)

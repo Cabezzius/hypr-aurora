@@ -125,6 +125,10 @@ except Exception:
     fi
     MONITOR="${MONITOR:-HDMI-A-1}"
 fi
+if [[ ! "$MONITOR" =~ ^[A-Za-z0-9._:-]+$ ]]; then
+    err "Nombre de monitor no válido: $MONITOR"
+    exit 2
+fi
 log "Monitor para hyprpaper/hyprlock: $MONITOR"
 MODE="${MODE_ARG:-${MODE:-}}"
 if [[ -z "$MODE" ]]; then
@@ -141,6 +145,10 @@ except Exception:
     fi
     MODE="${MODE:-preferred}"
 fi
+if [[ ! "$MODE" =~ ^[A-Za-z0-9._@x-]+$ ]]; then
+    err "Modo de monitor no válido: $MODE"
+    exit 2
+fi
 log "Modo de monitor para hyprland.lua: $MODE"
 log "Carpeta de imágenes: $PICS_DIR"
 if [[ -z "$MONITOR_ARG" && -z "${MONITOR:-}" && "$MONITOR" == "HDMI-A-1" ]] && [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
@@ -154,6 +162,7 @@ if [[ $DRY_RUN -eq 1 ]]; then
     log "(dry-run) Se haría copia de seguridad en $BACKUP"
 else
     mkdir -p "$BACKUP/config" "$BACKUP/bin"
+    chmod 700 "$BACKUP"
     for d in hypr waybar wofi mako matugen quickshell; do
         if [[ -e "$CONFIG_DIR/$d" ]]; then
             cp -a "$CONFIG_DIR/$d" "$BACKUP/config/$d"
@@ -255,8 +264,12 @@ if [[ -f "$WOFI_SCROLL_SRC" ]]; then
     if [[ $DRY_RUN -eq 1 ]]; then
         echo "    (dry-run) src/wofi-scroll.c -> $BIN_DIR/hypr-wofi-scroll.so"
     elif command -v gcc >/dev/null 2>&1 && command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk+-3.0; then
-        if gcc -O2 -shared -fPIC -o "$BIN_DIR/hypr-wofi-scroll.so" "$WOFI_SCROLL_SRC" \
-                $(pkg-config --cflags --libs gtk+-3.0) -ldl; then
+        read -r -a GTK_CFLAGS <<< "$(pkg-config --cflags gtk+-3.0)"
+        read -r -a GTK_LIBS <<< "$(pkg-config --libs gtk+-3.0)"
+        if gcc -O2 -fstack-protector-strong -D_FORTIFY_SOURCE=2 -shared -fPIC \
+                -Wl,-z,relro -Wl,-z,now \
+                -o "$BIN_DIR/hypr-wofi-scroll.so" "$WOFI_SCROLL_SRC" \
+                "${GTK_CFLAGS[@]}" "${GTK_LIBS[@]}" -ldl; then
             chmod 755 "$BIN_DIR/hypr-wofi-scroll.so"
         else
             warn "No se pudo compilar hypr-wofi-scroll.so; wofi conservará su comportamiento normal."
@@ -269,6 +282,7 @@ fi
 # ---------- Fondos libres de ejemplo ----------
 log "Instalando fondos libres de ejemplo en $PICS_DIR/fondos..."
 WP_DIR="$PICS_DIR/fondos"
+WP_DST=""
 WALLS_INSTALADOS=0
 shopt -s nullglob
 for WP_SRC in "$REPO_DIR"/assets/wallpapers/fondo-*; do
@@ -312,7 +326,11 @@ fi
 
 # ---------- Tema con matugen ----------
 if [[ $DRY_RUN -eq 1 ]]; then
-    log "(dry-run) Se generaría el tema con matugen a partir de $WP_DST"
+    if [[ -n "$WP_DST" ]]; then
+        log "(dry-run) Se generaría el tema con matugen a partir de $WP_DST"
+    else
+        warn "(dry-run) No hay fondos que instalar para ejecutar matugen"
+    fi
 else
     if command -v matugen >/dev/null 2>&1 && [[ -f "$WP_DST" ]]; then
         log "Generando estilos con matugen desde $WP_DST..."

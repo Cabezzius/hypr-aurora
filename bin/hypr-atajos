@@ -226,7 +226,8 @@ def _json(datos: dict, code: int = 0) -> int:
 
 
 def _escape(s: str) -> str:
-    return s.replace("\\", "\\\\").replace('"', '\\"')
+    return (s.replace("\\", "\\\\").replace('"', '\\"')
+            .replace("\n", "\\n").replace("\r", "\\r"))
 
 
 def _unescape(s: str) -> str:
@@ -235,7 +236,16 @@ def _unescape(s: str) -> str:
     while i < len(s):
         if s[i] == "\\" and i + 1 < len(s):
             c = s[i + 1]
-            salida.append('"' if c == '"' else "\\" if c == "\\" else c)
+            if c == '"':
+                salida.append('"')
+            elif c == "\\":
+                salida.append("\\")
+            elif c == "n":
+                salida.append("\n")
+            elif c == "r":
+                salida.append("\r")
+            else:
+                salida.append(c)
             i += 2
         else:
             salida.append(s[i])

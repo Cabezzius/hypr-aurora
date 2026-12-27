@@ -597,9 +597,10 @@ def _set_follow_mouse(valor: int) -> None:
 def _instalar_bind_click() -> None:
     """Añade un bind temporal de clic izquierdo (no consumible) para detectar clics fuera."""
     script = Path(__file__).resolve()
+    orden = f"{shlex.quote(sys.executable)} {shlex.quote(str(script))} --click-outside"
     expr = (
         'hl.bind("mouse:272", '
-        f'hl.dsp.exec_cmd("/usr/bin/python3 {script} --click-outside"), '
+        f'hl.dsp.exec_cmd({json.dumps(orden, ensure_ascii=False)}), '
         "{non_consuming = true})"
     )
     try:
@@ -644,7 +645,11 @@ def _click_fuera() -> int:
         pid = wofi.get("pid")
         if isinstance(pid, int) and pid > 1:
             try:
-                os.kill(pid, 15)
+                # Evita matar un PID reutilizado que ya no sea wofi
+                with open(f"/proc/{pid}/comm", encoding="utf-8") as f:
+                    comm = f.read().strip()
+                if comm == "wofi":
+                    os.kill(pid, 15)
             except OSError:
                 pass
     return 0
