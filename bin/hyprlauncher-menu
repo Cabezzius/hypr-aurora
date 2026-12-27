@@ -35,6 +35,7 @@ MAX_RECIENTES = 15
 # Interfaz: wofi con iconos (estética Hyprland vía CSS) y hyprlauncher como reserva
 WOFI = shutil.which("wofi")
 WOFI_CONF = HOME / ".config" / "wofi" / "hypr-menu.conf"
+WOFI_SCROLL_LIB = HOME / ".local" / "bin" / "hypr-wofi-scroll.so"
 HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
 RSVG = shutil.which("rsvg-convert")
 ICONOS_DIR = DATA_HOME / "hyprlauncher-menu" / "icons"
@@ -649,13 +650,23 @@ def _click_fuera() -> int:
     return 0
 
 
+def _entorno_wofi() -> dict[str, str]:
+    """Precarga la extensión que mueve la selección con la rueda y activa el clic."""
+    entorno = os.environ.copy()
+    if WOFI_SCROLL_LIB.exists():
+        actual = entorno.get("LD_PRELOAD", "").strip()
+        if str(WOFI_SCROLL_LIB) not in actual.split():
+            entorno["LD_PRELOAD"] = (str(WOFI_SCROLL_LIB) + (" " + actual if actual else "")).strip()
+    return entorno
+
+
 def _ejecutar_wofi(lineas: list[str], prompt: str) -> str | None:
     """Lanza wofi como ventana normal, la enfoca e instala la detección de clic fuera."""
     try:
         proceso = subprocess.Popen(
             [WOFI, "--conf", str(WOFI_CONF), "--prompt", prompt],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            text=True,
+            text=True, env=_entorno_wofi(),
         )
     except OSError as exc:
         notificar(f"No se pudo abrir wofi: {exc}")

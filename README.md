@@ -50,7 +50,10 @@ progresivo y más.
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
   (`hypr-notificaciones`), inhibidor (`hypr-idle`), overview/panel/ayuda, gestor de
   ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
-  (`hyprlauncher-menu`; selección con clic único y desplazamiento con rueda).
+  (`hyprlauncher-menu`). La extensión `src/wofi-scroll.c` se compila al instalar en
+  `~/.local/bin/hypr-wofi-scroll.so` y hace que la rueda del ratón mueva la selección
+  en wofi y que un clic dentro del menú active la selección actual aunque no caiga
+  sobre el elemento; las listas del panel y la ayuda también se desplazan con la rueda.
 - **Atajos editables:** 137 acciones predefinidas (aplicaciones, ventanas, espacios,
   layout, grupos/pestañas, paneles, escritorio, sistema y capturas; 64 extra sin
   combinación por defecto basadas en dispatchers de Hyprland) más **atajos nuevos**
@@ -92,7 +95,7 @@ sudo pacman -S --needed \
   grim slurp swappy wf-recorder wl-clipboard cliphist playerctl libpulse \
   ddcutil brightnessctl bluez-utils bluedevil python python-gobject \
   xdg-user-dirs xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
-  ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji breeze
+  ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji breeze gcc pkgconf
 ```
 
 > Los scripts necesitan `python` y `python-gobject` (PyGObject/Gio). Los paquetes `ddcutil`,
@@ -177,6 +180,7 @@ ayuda (`F1`/`SUPER+F1`).
 
 ```
 bin/                         scripts hypr* (se instalan en ~/.local/bin)
+src/wofi-scroll.c            extensión LD_PRELOAD para rueda/clic en wofi (se compila al instalar)
 config/hypr/                 hyprland.lua, hypridle, hyprlock, hyprpaper, hyprlauncher, atajos_usuario.lua, atajos_custom.lua, ajustes_usuario.lua, tema_usuario.json
 config/waybar/config.jsonc   módulos y acciones de Waybar
 config/wofi/hypr-menu.conf   configuración del menú wofi

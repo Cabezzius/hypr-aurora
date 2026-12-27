@@ -2630,6 +2630,13 @@ PanelWindow {
                                     clip: true
                                     boundsBehavior: Flickable.StopAtBounds
                                     flickableDirection: Flickable.VerticalFlick
+                                    WheelHandler {
+                                        onWheel: (event) => {
+                                            var maxY = flickWifi.contentHeight - flickWifi.height
+                                            if (maxY > 0)
+                                                flickWifi.contentY = Math.max(0, Math.min(maxY, flickWifi.contentY - event.angleDelta.y * 0.5))
+                                        }
+                                    }
 
                                     ColumnLayout {
                                         id: columnaWifi
@@ -2956,6 +2963,13 @@ PanelWindow {
                                     clip: true
                                     boundsBehavior: Flickable.StopAtBounds
                                     flickableDirection: Flickable.VerticalFlick
+                                    WheelHandler {
+                                        onWheel: (event) => {
+                                            var maxY = flickBt.contentHeight - flickBt.height
+                                            if (maxY > 0)
+                                                flickBt.contentY = Math.max(0, Math.min(maxY, flickBt.contentY - event.angleDelta.y * 0.5))
+                                        }
+                                    }
 
                                     ColumnLayout {
                                         id: columnaBt
@@ -3152,6 +3166,13 @@ PanelWindow {
                                     clip: true
                                     boundsBehavior: Flickable.StopAtBounds
                                     flickableDirection: Flickable.VerticalFlick
+                                    WheelHandler {
+                                        onWheel: (event) => {
+                                            var maxY = flickConexiones.contentHeight - flickConexiones.height
+                                            if (maxY > 0)
+                                                flickConexiones.contentY = Math.max(0, Math.min(maxY, flickConexiones.contentY - event.angleDelta.y * 0.5))
+                                        }
+                                    }
 
                                     ColumnLayout {
                                         id: columnaConexiones
@@ -3353,6 +3374,13 @@ PanelWindow {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             flickableDirection: Flickable.VerticalFlick
+                            WheelHandler {
+                                onWheel: (event) => {
+                                    var maxY = flickNotif.contentHeight - flickNotif.height
+                                    if (maxY > 0)
+                                        flickNotif.contentY = Math.max(0, Math.min(maxY, flickNotif.contentY - event.angleDelta.y * 0.5))
+                                }
+                            }
 
                             ColumnLayout {
                                 id: columnaNotif
@@ -3616,6 +3644,13 @@ PanelWindow {
                                     clip: true
                                     boundsBehavior: Flickable.StopAtBounds
                                     flickableDirection: Flickable.VerticalFlick
+                                    WheelHandler {
+                                        onWheel: (event) => {
+                                            var maxY = flickTemas.contentHeight - flickTemas.height
+                                            if (maxY > 0)
+                                                flickTemas.contentY = Math.max(0, Math.min(maxY, flickTemas.contentY - event.angleDelta.y * 0.5))
+                                        }
+                                    }
 
                                     Flow {
                                         id: flujoTemas
@@ -4860,6 +4895,13 @@ PanelWindow {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             flickableDirection: Flickable.VerticalFlick
+                            WheelHandler {
+                                onWheel: (event) => {
+                                    var maxY = flickAtajos.contentHeight - flickAtajos.height
+                                    if (maxY > 0)
+                                        flickAtajos.contentY = Math.max(0, Math.min(maxY, flickAtajos.contentY - event.angleDelta.y * 0.5))
+                                }
+                            }
 
                             GridLayout {
                                 id: gridAtajos
@@ -5584,6 +5626,13 @@ PanelWindow {
                                     clip: true
                                     boundsBehavior: Flickable.StopAtBounds
                                     flickableDirection: Flickable.VerticalFlick
+                                    WheelHandler {
+                                        onWheel: (event) => {
+                                            var maxY = flickApps.contentHeight - flickApps.height
+                                            if (maxY > 0)
+                                                flickApps.contentY = Math.max(0, Math.min(maxY, flickApps.contentY - event.angleDelta.y * 0.5))
+                                        }
+                                    }
 
                                     Flow {
                                         id: columnaApps

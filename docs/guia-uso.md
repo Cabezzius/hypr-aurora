@@ -24,7 +24,8 @@ Esta guía documenta todo lo que se ha configurado en el escritorio, dónde est�
 ### Scripts propios (`~/.local/bin/`)
 | Script | Función |
 |---|---|
-| `hyprlauncher-menu` | Menú de aplicaciones por categorías (`SUPER+ALT+R` y logo de Waybar); modos `--windows` (`ALT+Tab`), `--emoji` (`SUPER+SHIFT+E`), `--clipboard` (`SUPER+SHIFT+V`); modo interno `--click-outside` y `--dump`. |
+| `hyprlauncher-menu` | Menú de aplicaciones por categorías (`SUPER+ALT+R` y logo de Waybar); modos `--windows` (`ALT+Tab`), `--emoji` (`SUPER+SHIFT+E`), `--clipboard` (`SUPER+SHIFT+V`); modo interno `--click-outside` y `--dump`. Precarga `hypr-wofi-scroll.so` en wofi. |
+| `hypr-wofi-scroll.so` | Extensión (`LD_PRELOAD`, fuente en `src/wofi-scroll.c`) que hace que la rueda del ratón mueva la selección en las listas de wofi y que un clic dentro del menú active el elemento seleccionado aunque no se pulse encima del elemento. |
 | `hypr-window-manager` | Mover ventana a mitades, pantalla nueva, maximizar/redimensionar según layout (`izquierda`, `derecha`, `arriba`, `abajo`, `pantalla-nueva`, `crecer`, `encoger`). |
 | `hypr-screenshot` | Capturas con swappy: `region`, `ventana`, `pantalla`. |
 | `hypr-dnd` | Modo No molestar de mako e integración con Waybar (`--toggle`, `--status`). |
@@ -74,7 +75,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
    systemctl --user enable --now waybar.service hyprpaper.service hypridle.service hyprpolkitagent.service mako.service
    ```
    y se movieron sus enlaces de `graphical-session.target.wants` a `hyprland-session.target.wants`.
-5. **Menú de apps:** se comprobó que `hyprlauncher -m` (modo dmenu) no muestra iconos, así que se pasó el menú a **wofi en modo dmenu** con CSS propio. Wofi va en modo ventana normal (`normal_window=true`) para que un clic fuera le quite el foco; un bind temporal de ratón no consumible detecta el clic fuera y cierra el menú. Se selecciona con un **clic único** (`single_click=true`) y se desplaza con la **rueda del ratón** o el teclado. Los SVG de iconos se convierten a PNG con `rsvg-convert` porque el gdk-pixbuf del sistema no trae cargador SVG.
+5. **Menú de apps:** se comprobó que `hyprlauncher -m` (modo dmenu) no muestra iconos, así que se pasó el menú a **wofi en modo dmenu** con CSS propio. Wofi va en modo ventana normal (`normal_window=true`) para que un clic fuera le quite el foco; un bind temporal de ratón no consumible detecta el clic fuera y cierra el menú. La **rueda del ratón mueve la selección** (y la desplaza para mantenerla visible) y un **clic dentro del menú activa la selección** aunque no se pulse encima del elemento (si se pulsa sobre un elemento, se selecciona y activa ese); el buscador conserva su foco y botón de limpiar. Esto lo aporta `hypr-wofi-scroll.so` (LD_PRELOAD, fuente `src/wofi-scroll.c`, se compila al instalar); sin la librería wofi usa su comportamiento normal. Los SVG de iconos se convierten a PNG con `rsvg-convert` porque el gdk-pixbuf del sistema no trae cargador SVG.
 6. **Scripts:** están en Python 3 con docstrings; se probaron con `--dump` (menú), espacios de trabajo temporales con ventanas `kitty --class wm-test` (gestor de ventanas), y capturas reales con `grim` (swappy).
 7. **Iconos de categoría:** `hyprlauncher-menu` los dibuja automáticamente con cairo + PangoCairo a 64×64 usando la paleta actual de matugen (`~/.config/quickshell/panel/Colores.js`): fondo redondeado `surfaceContainer`, borde y glifo `primary`, y glifo Nerd Font centrado por su caja de tinta real. Un sello `.tema-iconos` detecta cambios de tema y los regenera al abrir el menú.
 
@@ -380,6 +381,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 - Aviso: Quickshell 0.3.2 avisa de que está compilado contra Qt 6.12.0 y el sistema tiene 6.12.1; funciona, pero si diera problemas hay que reconstruir/actualizar el paquete.
 
 ### Panel de control gráfico (`SUPER+ALT+D`)
+- Todas las listas desplazables del panel (Atajos, Notificaciones, Temas, Red/BT y el selector de aplicaciones del diálogo de atajos) y la ayuda se desplazan con la rueda del ratón.
 - QML en `~/.config/quickshell/panel/shell.qml` + `Deslizador.qml` + `Colores.js` (generado por matugen). Se lanza al iniciar Hyprland con `~/.local/bin/hypr-panel --start` y también bajo demanda.
 - `~/.local/bin/hypr-panel [toggle|open|close|status|--start|--restart]` controla la instancia Quickshell `panel` (IPC `qs ipc -c panel call panel ...`). Atajo `SUPER+ALT+D`; `Esc`, clic en el fondo o `SUPER+ALT+D` cierran.
 - **Cabecera:** título, `Hyprland · GPU · modo del monitor`, muestras de la paleta matugen, botón **󰌌 Atajos** (abre el editor de atajos), botón **󰒓 Ajustes** (abre la vista de apariencia, distribución y teclado), botón **󰏘 Temas** (abre la vista de fondos, esquemas y contraste), botón **󰤨 Red/BT** (abre la vista de Wi-Fi, conexiones y Bluetooth), botón **󰋖 Ayuda** (cierra el panel y abre la ayuda), reloj y fecha.

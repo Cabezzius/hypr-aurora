@@ -64,7 +64,7 @@ declare -A REQ_CMDS=(
     [grim]=grim [slurp]=slurp [swappy]=swappy [wf-recorder]=wf-recorder
     [wl-copy]=wl-clipboard [cliphist]=cliphist [playerctl]=playerctl [pactl]=libpulse
     [nmcli]=networkmanager [nm-applet]=network-manager-applet [python3]=python
-    [xdg-user-dir]=xdg-user-dirs
+    [xdg-user-dir]=xdg-user-dirs [gcc]=gcc [pkg-config]=pkgconf
 )
 declare -A OPT_CMDS=(
     [ddcutil]=ddcutil [brightnessctl]=brightnessctl [bluetoothctl]=bluez-utils
@@ -247,6 +247,24 @@ for src in "$REPO_DIR"/bin/*; do
     copy_file "$src" "$BIN_DIR/$(basename "$src")" 755
 done
 shopt -u nullglob
+
+# ---------- Extensión de wofi: rueda mueve la selección y clic activa ----------
+WOFI_SCROLL_SRC="$REPO_DIR/src/wofi-scroll.c"
+if [[ -f "$WOFI_SCROLL_SRC" ]]; then
+    log "Compilando extensión de rueda/clic para wofi..."
+    if [[ $DRY_RUN -eq 1 ]]; then
+        echo "    (dry-run) src/wofi-scroll.c -> $BIN_DIR/hypr-wofi-scroll.so"
+    elif command -v gcc >/dev/null 2>&1 && command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk+-3.0; then
+        if gcc -O2 -shared -fPIC -o "$BIN_DIR/hypr-wofi-scroll.so" "$WOFI_SCROLL_SRC" \
+                $(pkg-config --cflags --libs gtk+-3.0) -ldl; then
+            chmod 755 "$BIN_DIR/hypr-wofi-scroll.so"
+        else
+            warn "No se pudo compilar hypr-wofi-scroll.so; wofi conservará su comportamiento normal."
+        fi
+    else
+        warn "Falta gcc, pkg-config o las cabeceras de GTK3; instala gcc pkgconf gtk3 para la extensión de wofi."
+    fi
+fi
 
 # ---------- Fondos libres de ejemplo ----------
 log "Instalando fondos libres de ejemplo en $PICS_DIR/fondos..."

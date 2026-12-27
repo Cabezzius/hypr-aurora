@@ -92,7 +92,7 @@ PanelWindow {
         "Ajustes del escritorio: botón «Ajustes» en el panel → márgenes entre ventanas y exterior, borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, redimensionar desde el borde, layout (dwindle/master/scrolling), ancho de columna en scrolling, escala de fuente, fuente de la interfaz (panel, Waybar, wofi, mako y bloqueo), force split, idioma del teclado y opciones XKB. Se aplican y guardan solos en ~/.config/hypr/ajustes_usuario.lua; botón «Restablecer ajustes».",
         "Temas: botón «Temas» en el panel → miniaturas de los 8 fondos libres incluidos (y los que añadas), paleta Automática (10 esquemas de matugen: Tonal Spot, Vibrante, Expresivo, Fiel, Contenido, Neutro, Monocromo, Arcoíris, Ensalada de frutas, Inteligente; modo Oscuro/Claro/Automático y contraste) o Temas famosos (Catppuccin Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest, Kanagawa Wave, One Dark, Solarized Dark, Monokai). Pulsa «Aplicar tema» y se guarda en ~/.config/hypr/tema_usuario.json; Waybar, wofi, mako, bordes y paneles se regeneran.",
         "Red y Bluetooth: botón «Red/BT» en el panel → escanea y conecta Wi-Fi (con diálogo de contraseña), activa/desactiva Wi-Fi, Ethernet/VPN y Bluetooth, empareja/conecta dispositivos y abre «Conexiones de red» o el asistente Bluetooth. En Waybar: clic en red abre el panel Red/BT; clic derecho menú de red; clic central Conexiones de red. En Bluetooth: clic enciende/apaga, clic derecho añadir dispositivo, clic central panel Red/BT.",
-        "Aplicaciones: SUPER+ALT+R abre el menú por categorías (rueda del ratón para desplazar y clic único para elegir), SUPER+R el lanzador rápido y el icono Arch de Waybar el menú visual.",
+        "Aplicaciones: SUPER+ALT+R abre el menú por categorías: la rueda del ratón mueve la selección y un clic dentro del menú activa la selección actual aunque no se pulse encima del elemento (si se pulsa un elemento, activa ese). SUPER+R el lanzador rápido y el icono Arch de Waybar el menú visual.",
         "Espacios y layouts: 1–5 son persistentes; 11 es master y 12 scrolling (SUPER+ALT+1/2). Con una sola ventana no hay huecos ni borde (smart gaps) y las nuevas van a la derecha/abajo.",
         "Notificaciones: caducan solas a los 5 s (también las que piden no caducar) y quedan en el historial (hasta 100). El icono 󰋚 de Waybar junto a la campana muestra el total: clic abre la vista Notificaciones del panel y clic derecho descarta las visibles. También se abre desde «Ver historial de notificaciones» en el panel principal.",
         "Panel de control (SUPER+ALT+D): volumen maestro, mezcla por aplicación, brillo, botones de acciones rápidas, estado de CPU, RAM, GPU, red y monitor, e historial de notificaciones.",
@@ -267,6 +267,13 @@ PanelWindow {
                     interactive: true
                     flickableDirection: Flickable.VerticalFlick
                     boundsBehavior: Flickable.StopAtBounds
+                    WheelHandler {
+                        onWheel: (event) => {
+                            var maxY = flick.contentHeight - flick.height
+                            if (maxY > 0)
+                                flick.contentY = Math.max(0, Math.min(maxY, flick.contentY - event.angleDelta.y * 0.5))
+                        }
+                    }
 
                     RowLayout {
                         id: contenido
