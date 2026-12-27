@@ -4,7 +4,7 @@ reload_apps = false
 [templates.waybar]
 input_path = "@HOME@/.config/matugen/templates/waybar.css"
 output_path = "@HOME@/.config/waybar/style.css"
-post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true; pkill -SIGUSR2 -x waybar || true"
+post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true; (command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && pkill -SIGUSR2 -x waybar) >/dev/null 2>&1 || true"
 
 [templates.wofi]
 input_path = "@HOME@/.config/matugen/templates/wofi.css"
@@ -14,12 +14,12 @@ post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/d
 [templates.mako]
 input_path = "@HOME@/.config/matugen/templates/mako.conf"
 output_path = "@HOME@/.config/mako/config"
-post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true; makoctl reload || true"
+post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true; (command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && makoctl reload) >/dev/null 2>&1 || true"
 
 [templates.hyprland]
 input_path = "@HOME@/.config/matugen/templates/hypr-colores.lua"
 output_path = "@HOME@/.config/hypr/colores.lua"
-post_hook = "hyprctl reload || true"
+post_hook = "(command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && hyprctl reload) >/dev/null 2>&1 || true"
 
 [templates.hyprlock]
 input_path = "@HOME@/.config/matugen/templates/hyprlock-colores.conf"
@@ -28,14 +28,14 @@ output_path = "@HOME@/.config/hypr/hyprlock-colores.conf"
 [templates.quickshell]
 input_path = "@HOME@/.config/matugen/templates/quickshell-colores.js"
 output_path = "@HOME@/.config/quickshell/overview/Colores.js"
-post_hook = "@HOME@/.local/bin/hypr-overview --restart || true"
+post_hook = "(command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && @HOME@/.local/bin/hypr-overview --restart) >/dev/null 2>&1 || true"
 
 [templates.quickshell_panel]
 input_path = "@HOME@/.config/matugen/templates/quickshell-colores.js"
 output_path = "@HOME@/.config/quickshell/panel/Colores.js"
-post_hook = "@HOME@/.local/bin/hypr-panel --restart || true"
+post_hook = "(command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && @HOME@/.local/bin/hypr-panel --restart) >/dev/null 2>&1 || true"
 
 [templates.quickshell_ayuda]
 input_path = "@HOME@/.config/matugen/templates/quickshell-colores.js"
 output_path = "@HOME@/.config/quickshell/ayuda/Colores.js"
-post_hook = "@HOME@/.local/bin/hypr-ayuda --restart || true"
+post_hook = "(command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && @HOME@/.local/bin/hypr-ayuda --restart) >/dev/null 2>&1 || true"

@@ -64,15 +64,19 @@ if ! timeout 5 hyprctl version >/dev/null 2>&1; then
     exit 1
 fi
 
+panel()   { timeout 8 hypr-panel "$@" >/dev/null 2>&1 || true; }
+overview() { timeout 8 hypr-overview "$@" >/dev/null 2>&1 || true; }
+ayuda()   { timeout 8 hypr-ayuda "$@" >/dev/null 2>&1 || true; }
+
 cerrar_vistas() {
-    if [[ "$(hypr-panel status 2>/dev/null || echo false)" == "true" ]]; then
-        hypr-panel close >/dev/null 2>&1 || true
+    if [[ "$(timeout 3 hypr-panel status 2>/dev/null || echo false)" == "true" ]]; then
+        panel close
     fi
-    if [[ "$(hypr-overview status 2>/dev/null || echo false)" == "true" ]]; then
-        hypr-overview close >/dev/null 2>&1 || true
+    if [[ "$(timeout 3 hypr-overview status 2>/dev/null || echo false)" == "true" ]]; then
+        overview close
     fi
-    if [[ "$(hypr-ayuda status 2>/dev/null || echo false)" == "true" ]]; then
-        hypr-ayuda close >/dev/null 2>&1 || true
+    if [[ "$(timeout 3 hypr-ayuda status 2>/dev/null || echo false)" == "true" ]]; then
+        ayuda close
     fi
 }
 trap 'cerrar_vistas; echo; echo "Demo finalizada. Vistas cerradas."' EXIT
@@ -121,7 +125,7 @@ esperar
 paso "Panel de control" \
     "Audio (salida maestra, micrófono y apps), brillo, acciones rápidas y estado del sistema." \
     "También puedes abrirlo con SUPER+ALT+D; se cierra con Esc o clic fuera."
-hypr-panel open >/dev/null 2>&1 || true
+panel open
 sleep 0.4
 esperar
 
@@ -129,7 +133,7 @@ esperar
 paso "Atajos de teclado" \
     "138 acciones editables; las que ya tienen combinación asignada se ven resaltadas en color." \
     "Puedes cambiar una tecla o crear atajos nuevos para aplicaciones y acciones."
-hypr-panel atajos >/dev/null 2>&1 || true
+panel atajos
 sleep 0.3
 esperar
 
@@ -137,7 +141,7 @@ esperar
 paso "Ajustes del escritorio" \
     "Márgenes, bordes, blur, sombras, opacidades, animaciones, layout, teclado, fuente y escala." \
     "Cada cambio se aplica al instante y se guarda en ajustes_usuario.lua."
-hypr-panel ajustes >/dev/null 2>&1 || true
+panel ajustes
 sleep 0.3
 esperar
 
@@ -146,7 +150,7 @@ paso "Temas y fondos" \
     "Miniaturas, importar fondos propios, rotación automática y paleta automática o temas famosos." \
     "Con paleta Automática, al cambiar el fondo también cambian los colores de todo el escritorio."
 mostrar_info
-hypr-panel temas >/dev/null 2>&1 || true
+panel temas
 sleep 0.3
 esperar
 
@@ -154,7 +158,7 @@ esperar
 paso "Red y Bluetooth" \
     "Wi-Fi con contraseña, conexiones Ethernet/VPN, Bluetooth y emparejamiento de dispositivos." \
     "Si no hay adaptador, la vista lo indica y deja disponibles las conexiones por cable."
-hypr-panel red >/dev/null 2>&1 || true
+panel red
 sleep 0.3
 esperar
 
@@ -165,31 +169,31 @@ fi
 paso "Notificaciones" \
     "Las notificaciones aparecen con mako y se guardan en el historial (hasta 100)." \
     "En Waybar, el icono 󰋚 abre esta vista; clic derecho descarta las visibles."
-hypr-panel notificaciones >/dev/null 2>&1 || true
+panel notificaciones
 sleep 0.4
 esperar
 
-hypr-panel close >/dev/null 2>&1 || true
+panel close
 sleep 0.3
 
 # 7. Overview
 paso "Overview de espacios" \
     "Tarjetas con los espacios y sus ventanas; pulsa una para ir a ella." \
     "Se abre con SUPER+Tab."
-hypr-overview open >/dev/null 2>&1 || true
+overview open
 sleep 0.4
 esperar
-hypr-overview close >/dev/null 2>&1 || true
+overview close
 sleep 0.3
 
 # 8. Ayuda
 paso "Ayuda integrada" \
     "Chuleta de atajos, ratón, capturas, grabación, temas y consejos de uso." \
     "Se abre con F1 o SUPER+F1 y se desplaza con la rueda."
-hypr-ayuda open >/dev/null 2>&1 || true
+ayuda open
 sleep 0.4
 esperar
-hypr-ayuda close >/dev/null 2>&1 || true
+ayuda close
 
 printf '\n\033[1;32m¡Recorrido terminado!\033[0m\n'
 cat <<'EOF'
