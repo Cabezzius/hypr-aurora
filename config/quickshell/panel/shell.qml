@@ -3749,7 +3749,8 @@ PanelWindow {
                                     { clave: "rounding", etiqueta: "Redondeo de esquinas", min: 0, max: 30, paso: 1, sufijo: " px" },
                                     { clave: "active_opacity", etiqueta: "Opacidad ventana activa", min: 0.3, max: 1.0, paso: 0.05, porcentaje: true },
                                     { clave: "inactive_opacity", etiqueta: "Opacidad ventana inactiva", min: 0.3, max: 1.0, paso: 0.05, porcentaje: true },
-                                    { clave: "blur_size", etiqueta: "Intensidad del desenfoque", min: 1, max: 16, paso: 1 }
+                                    { clave: "blur_size", etiqueta: "Intensidad del desenfoque", min: 1, max: 16, paso: 1 },
+                                    { clave: "scrolling_column_width", etiqueta: "Ancho columna en scrolling", min: 0.1, max: 1.0, paso: 0.05, porcentaje: true }
                                 ]
                                 delegate: RowLayout {
                                     Layout.fillWidth: true

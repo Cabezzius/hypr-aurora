@@ -60,8 +60,9 @@ progresivo y más.
 - **Ajustes visuales y de teclado:** panel «Ajustes» (sliders, interruptores y chips)
   respaldado por `hypr-ajustes` y `~/.config/hypr/ajustes_usuario.lua`; incluye gaps,
   borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, layout,
-  force_split, 21 distribuciones de teclado y opciones XKB. Se aplica con
-  `hyprctl reload` y revierte si hay errores.
+  ancho de columna en scrolling (1.0 por defecto: ancho completo, también en el
+  espacio mágico), force_split, 21 distribuciones de teclado y opciones XKB. Se
+  aplica con `hyprctl reload` y revierte si hay errores.
 - **Temas:** panel «Temas» con miniaturas de fondos, paleta **Automática**
   (10 esquemas de matugen: Tonal Spot, Vibrante, Expresivo, Fiel, Contenido,
   Neutro, Monocromo, Arcoíris, Ensalada de frutas, Inteligente; modo

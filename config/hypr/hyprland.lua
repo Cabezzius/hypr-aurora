@@ -257,11 +257,14 @@ hl.config({
 -- Espacios de prueba de layouts: 11 = master, 12 = scrolling (SUPER + ALT + 1 / 2)
 hl.workspace_rule({ workspace = "11", layout = "master" })
 hl.workspace_rule({ workspace = "12", layout = "scrolling" })
+-- El espacio mágico (scratchpad) usa scrolling para que cada ventana ocupe el ancho completo
+hl.workspace_rule({ workspace = "special:magic", layout = "scrolling" })
 
 -- See https://wiki.hypr.land/configuring/layouts/scrolling-layout/ for more
 hl.config({
     scrolling = {
         fullscreen_on_one_column = true,
+        column_width = ajuste("scrolling_column_width", 1.0),
     },
 })
 
