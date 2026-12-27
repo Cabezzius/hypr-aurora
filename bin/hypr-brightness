@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Brillo de pantalla por DDC/CI (ddcutil) con reserva a brightnessctl.
+
+Uso:
+  hypr-brightness +5 | -5 | 50 | set 50   Sube/baja/fija el brillo y avisa con OSD.
+  hypr-brightness --status                JSON para el módulo custom/brightness de Waybar.
+  hypr-brightness --dim 50                Atenúa al 50 % del brillo base (para hypridle).
+  hypr-brightness --restore-dim           Restaura el brillo base guardado.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hypr_ui
+
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+LOCKFILE = RUNTIME / "hypr-brightness.lock"
+DIMFILE = RUNTIME / "hypr-brightness-dim"
+DISPLAYFILE = RUNTIME / "hypr-brightness.display"
+DDCUTIL = shutil.which("ddcutil")
+BRIGHT = shutil.which("brightnessctl")
+MIN_PCT, MAX_PCT = 5, 100
+
+
+def _run(cmd: list[str], timeout: float = 8.0):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _ddc_display() -> str:
+    """Número de display DDC/CI: env HYPR_BRIGHTNESS_DISPLAY, caché o autodetección."""
+    env_disp = os.environ.get("HYPR_BRIGHTNESS_DISPLAY", "").strip()
+    if env_disp:
+        return env_disp
+    try:
+        cached = DISPLAYFILE.read_text().strip()
+        if cached.isdigit():
+            return cached
+    except OSError:
+        pass
+    disp = ""
+    r = _run([DDCUTIL, "detect", "--brief"], timeout=8)
+    if r and r.returncode == 0:
+        m = re.search(r"Display\s+(\d+)", r.stdout)
+        if m:
+            disp = m.group(1)
+    disp = disp or "1"
+    try:
+        DISPLAYFILE.write_text(disp)
+    except OSError:
+        pass
+    return disp
+
+
+def _ddc(*args: str) -> list[str]:
+    # sleep-multiplier reduce el handshake DDC/CI a ~0,4 s
+    return [DDCUTIL, "-d", _ddc_display(), "--sleep-multiplier", "0.5", *args]
+
+
+def leer() -> int | None:
+    """Devuelve el brillo actual en porcentaje (0-100) o None si no hay control."""
+    if DDCUTIL:
+        r = _run(_ddc("getvcp", "10", "--brief"))
+        if r and r.returncode == 0:
+            m = re.search(r"VCP\s+10\s+\w+\s+(\d+)\s+(\d+)", r.stdout)
+            if m:
+                actual, maximo = int(m.group(1)), max(1, int(m.group(2)))
+                return round(100.0 * actual / maximo)
+    if BRIGHT:
+        r = _run([BRIGHT, "-m"])
+        if r and r.returncode == 0:
+            m = re.search(r"(\d+)%", r.stdout)
+            if m:
+                return int(m.group(1))
+    return None
+
+
+def fijar(pct: int) -> int | None:
+    """Fija el brillo (5-100 %) y devuelve el valor aplicado o None si falla."""
+    pct = max(MIN_PCT, min(MAX_PCT, int(round(pct))))
+    if DDCUTIL:
+        r = _run(_ddc("setvcp", "10", str(pct)))
+        if r and r.returncode == 0:
+            return pct
+    if BRIGHT:
+        r = _run([BRIGHT, "-n2", "set", f"{pct}%"])
+        if r and r.returncode == 0:
+            return pct
+    return None
+
+
+def _tomar_lock():
+    try:
+        f = LOCKFILE.open("w")
+        fcntl.flock(f, fcntl.LOCK_EX)
+        return f
+    except OSError:
+        return None
+
+
+def _senal_waybar() -> None:
+    pkill = shutil.which("pkill")
+    if pkill:
+        try:
+            subprocess.run([pkill, "-RTMIN+11", "-x", "waybar"], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=2)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def _osd(pct: int) -> None:
+    hypr_ui.notificar("Brillo", f"{pct}%  {hypr_ui.barra(pct)}", app="Brillo",
+                      reemplazar="hypr-brightness", expirar=1400)
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if not args or args[0] == "--status":
+        n = leer()
+        if n is None:
+            datos = {"text": "", "tooltip": "Brillo de pantalla no disponible", "class": "unavailable"}
+        else:
+            datos = {
+                "text": f"󰃟 {n}%",
+                "tooltip": f"Brillo de pantalla: {n}%\nRueda: ajustar · Clic: +5% · Clic derecho: 100%",
+                "class": "normal",
+            }
+        print(json.dumps(datos, ensure_ascii=False))
+        return 0
+
+    if args[0] == "--restore-dim":
+        lk = _tomar_lock()
+        try:
+            if DIMFILE.exists():
+                try:
+                    base = int(DIMFILE.read_text().strip())
+                except ValueError:
+                    base = 100
+                fijar(base)
+                try:
+                    DIMFILE.unlink()
+                except OSError:
+                    pass
+                _senal_waybar()
+        finally:
+            if lk:
+                lk.close()
+        return 0
+
+    if args[0] == "--dim":
+        pct = int(args[1]) if len(args) > 1 else 40
+        lk = _tomar_lock()
+        try:
+            if not DIMFILE.exists():
+                actual = leer()
+                if actual is not None:
+                    DIMFILE.write_text(str(actual))
+            try:
+                base = int(DIMFILE.read_text().strip())
+            except (OSError, ValueError):
+                base = 100
+            fijar(max(MIN_PCT, round(base * pct / 100)))
+        finally:
+            if lk:
+                lk.close()
+        return 0
+
+    lk = _tomar_lock()
+    try:
+        actual = leer()
+        if actual is None:
+            hypr_ui.notificar("Brillo", "No se pudo leer el brillo (DDC/CI)", app="Brillo")
+            return 1
+        op = args[0].lower()
+        if op == "set" and len(args) > 1:
+            nuevo = int(args[1])
+        elif op[0] in "+-" and op[1:].lstrip("%").isdigit():
+            delta = int(op[1:].lstrip("%"))
+            nuevo = actual + (delta if op[0] == "+" else -delta)
+        elif op in ("+", "-") and len(args) > 1:
+            delta = int(args[1].rstrip("%"))
+            nuevo = actual + (delta if op == "+" else -delta)
+        elif op.isdigit():
+            nuevo = int(op)
+        else:
+            print("Uso: hypr-brightness [--status|--dim PCT|--restore-dim|set N|+N|-N]", file=sys.stderr)
+            return 2
+        res = fijar(max(MIN_PCT, min(MAX_PCT, nuevo)))
+        if res is None:
+            hypr_ui.notificar("Brillo", "No se pudo cambiar el brillo (DDC/CI)", app="Brillo")
+            return 1
+        _osd(res)
+        _senal_waybar()
+        return 0
+    finally:
+        if lk:
+            lk.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

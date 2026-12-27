@@ -1,0 +1,251 @@
+// Configuración de Waybar para Hyprland
+{
+    "layer": "top",
+    "position": "top",
+    "height": 44,
+    "spacing": 6,
+
+    "modules-left": [
+        "custom/launcher",
+        "hyprland/workspaces",
+        "hyprland/window",
+        "hyprland/language"
+    ],
+    "modules-center": [
+        "mpris"
+    ],
+    "modules-right": [
+        "tray",
+        "bluetooth",
+        "cpu",
+        "memory",
+        "temperature",
+        "custom/brightness",
+        "custom/gpu",
+        "network",
+        "wireplumber",
+        "custom/mic",
+        "custom/idle",
+        "custom/rec",
+        "custom/dnd",
+        "clock",
+        "custom/power"
+    ],
+
+    "custom/launcher": {
+        "format": "󰣇",
+        "tooltip": true,
+        "tooltip-format": "Menú de aplicaciones\nClic: menú por categorías\nClic derecho: lanzador rápido",
+        "on-click": "@HOME@/.local/bin/hyprlauncher-menu",
+        "on-click-right": "hyprlauncher"
+    },
+
+    "hyprland/workspaces": {
+        "disable-scroll": true,
+        "all-outputs": true,
+        "warp-on-scroll": false,
+        "format": "{name} {windows}",
+        "format-window-separator": " ",
+        "window-rewrite-default": "󰖯",
+        "window-rewrite": {
+            "[Kk]itty": "󰆍",
+            "[Gg]odot": "󰊗",
+            "[Bb]rave|[Cc]hromium|[Cc]hrome": "󰈹",
+            "[Dd]olphin": "󰉋",
+            "[Ss]team|[Cc]lustertruck": "󰓓",
+            "[Dd]iscover": "󰏖",
+            "[Oo]pencode": "󰚩"
+        },
+        "on-click": "activate",
+        "sort-by": "number",
+        "tooltip": true,
+        "tooltips": {
+            "default": "Espacio {name} · {windows}",
+            "empty": "Espacio {name} (vacío)"
+        },
+        "persistent-workspaces": {
+            "*": 5
+        }
+    },
+
+    "hyprland/window": {
+        "format": "{title}",
+        "max-length": 55,
+        "separate-outputs": true
+    },
+
+    "hyprland/language": {
+        "format": "󰌌 {short}",
+        "format-es": "󰌌 ES",
+        "format-en": "󰌌 US",
+        "tooltip": true,
+        "tooltip-format": "Teclado: {long}"
+    },
+
+    "mpris": {
+        "format": "󰎆 {title} — {artist}",
+        "format-paused": "󰏤 {title} — {artist}",
+        "format-stopped": "",
+        "max-length": 55,
+        "on-click": "playerctl play-pause",
+        "on-scroll-up": "playerctl next",
+        "on-scroll-down": "playerctl previous"
+    },
+
+    "tray": {
+        "icon-size": 16,
+        "spacing": 8,
+        "show-passive-items": true
+    },
+
+    "bluetooth": {
+        "format": "󰂯 {status}",
+        "format-disabled": "󰂲",
+        "format-off": "󰂲",
+        "format-on": "󰂯",
+        "format-connected": "󰂱 {device_alias}",
+        "format-connected-battery": "󰂱 {device_alias} {device_battery_percentage}%",
+        "format-no-controller": "󰂲",
+        "tooltip": true,
+        "tooltip-format": "{controller_alias} ({controller_address})",
+        "tooltip-format-disabled": "Bluetooth desactivado",
+        "tooltip-format-off": "Bluetooth apagado",
+        "tooltip-format-on": "Bluetooth encendido\nSin dispositivos conectados",
+        "tooltip-format-connected": "{controller_alias} ({controller_address})\n{num_connections} conectado(s)\n\n{device_enumerate}",
+        "tooltip-format-enumerate-connected": "  • {device_alias} ({device_address})",
+        "tooltip-format-enumerate-connected-battery": "  • {device_alias} ({device_address}) · {device_battery_percentage}%",
+        "tooltip-format-no-controller": "Sin adaptador Bluetooth",
+        "on-click": "bluetoothctl power toggle",
+        "on-click-right": "bluedevil-wizard"
+    },
+
+    "cpu": {
+        "interval": 2,
+        "format": "󰻠 {usage}%",
+        "tooltip": true,
+        "tooltip-format": "CPU: {usage}%\nCarga: {load}  (1m {load1} · 5m {load5} · 15m {load15})\nFrecuencia: {avg_frequency} GHz (máx {max_frequency} GHz)\nClic: abrir htop",
+        "on-click": "kitty -e htop"
+    },
+
+    "memory": {
+        "interval": 5,
+        "format": "󰍛 {percentage}%",
+        "tooltip": true,
+        "tooltip-format": "RAM: {used:0.1f} / {total:0.1f} GiB ({percentage}%)\nDisponible: {avail:0.1f} GiB\nSwap: {swapUsed:0.1f} / {swapTotal:0.1f} GiB ({swapPercentage}%)"
+    },
+
+    "temperature": {
+        "thermal-zone": 0,
+        "interval": 5,
+        "critical-threshold": 80,
+        "format": "󰔏 {temperatureC}°C",
+        "format-critical": "󰔏 {temperatureC}°C",
+        "tooltip": true,
+        "tooltip-format": "Temperatura de la CPU: {temperatureC}°C"
+    },
+
+    "custom/brightness": {
+        "format": "{}",
+        "return-type": "json",
+        "exec": "@HOME@/.local/bin/hypr-brightness --status",
+        "interval": 10,
+        "signal": 11,
+        "tooltip": true,
+        "on-click": "@HOME@/.local/bin/hypr-brightness +5",
+        "on-click-right": "@HOME@/.local/bin/hypr-brightness set 100",
+        "on-scroll-up": "@HOME@/.local/bin/hypr-brightness +5",
+        "on-scroll-down": "@HOME@/.local/bin/hypr-brightness -5"
+    },
+
+    "custom/gpu": {
+        "format": "{}",
+        "return-type": "json",
+        "exec": "@HOME@/.local/bin/hypr-gpu-info",
+        "interval": 2,
+        "tooltip": true
+    },
+
+    "network": {
+        "interval": 3,
+        "format-wifi": "󰤨 {essid}",
+        "format-ethernet": "󰈀 {ifname}",
+        "format-linked": "󰈀 {ifname}",
+        "format-disconnected": "󰤮 Sin red",
+        "tooltip": true,
+        "tooltip-format-wifi": "Wi-Fi: {essid}\nInterfaz: {ifname} · {ipaddr}/{cidr}\nSeñal: {signalStrength}% · {frequency} GHz\nPuerta de enlace: {gwaddr}\nVelocidad: {linkSpeed}\nTráfico: ↓{bandwidthDownBits} ↑{bandwidthUpBits}\n\nClic derecho: menú de red",
+        "tooltip-format-ethernet": "Ethernet: {ifname}\nIP: {ipaddr}/{cidr}\nPuerta de enlace: {gwaddr}\nEnlace: {linkSpeed}\nTráfico: ↓{bandwidthDownBits} ↑{bandwidthUpBits}\n\nClic derecho: menú de red",
+        "tooltip-format-disconnected": "Sin conexión\n\nClic derecho: menú de red",
+        "on-click": "nm-connection-editor",
+        "on-click-right": "@HOME@/.local/bin/hypr-network-menu"
+    },
+
+    "wireplumber": {
+        "format": "󰕾 {volume}%",
+        "format-muted": "󰝟 Silencio",
+        "scroll-step": 5,
+        "tooltip": true,
+        "tooltip-format": "Salida: {node_name}\nVolumen: {volume}% ({volume_db:.1f} dB)\n\nClic: silenciar salida\nClic derecho: mezclador por aplicaciones\nRueda: subir/bajar volumen",
+        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "on-click-right": "@HOME@/.local/bin/hypr-mixer",
+        "on-scroll-up": "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+",
+        "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+    },
+
+    "custom/mic": {
+        "format": "{}",
+        "return-type": "json",
+        "exec": "@HOME@/.local/bin/hypr-mic-status",
+        "interval": 3,
+        "signal": 12,
+        "tooltip": true,
+        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle",
+        "on-click-right": "@HOME@/.local/bin/hypr-mixer"
+    },
+
+    "custom/idle": {
+        "format": "{}",
+        "return-type": "json",
+        "exec": "@HOME@/.local/bin/hypr-idle status",
+        "interval": 5,
+        "signal": 10,
+        "tooltip": true,
+        "on-click": "@HOME@/.local/bin/hypr-idle toggle"
+    },
+
+    "custom/rec": {
+        "format": "{}",
+        "return-type": "json",
+        "exec": "@HOME@/.local/bin/hypr-record --status",
+        "interval": 3,
+        "signal": 9,
+        "on-click": "@HOME@/.local/bin/hypr-record --stop",
+        "tooltip": true
+    },
+
+    "custom/dnd": {
+        "format": "{}",
+        "return-type": "json",
+        "exec": "@HOME@/.local/bin/hypr-dnd --status",
+        "interval": 5,
+        "signal": 8,
+        "on-click": "@HOME@/.local/bin/hypr-dnd --toggle",
+        "tooltip": true
+    },
+
+    "clock": {
+        "interval": 1,
+        "format": "󰥔 {:%H:%M}",
+        "format-alt": "󰥔 {:%a %d %b}",
+        "tooltip": true,
+        "tooltip-format": "<big>{:%B %Y}</big>\n<tt>{calendar}</tt>",
+        "on-click": "notify-send -a Reloj \"$(date '+%A, %d de %B de %Y')\""
+    },
+
+    "custom/power": {
+        "format": "󰐥",
+        "tooltip": true,
+        "tooltip-format": "Apagar / cerrar sesión\nClic: hyprshutdown\nClic derecho: menú de sesión",
+        "on-click": "hyprshutdown",
+        "on-click-right": "@HOME@/.local/bin/hypr-session-menu"
+    }
+}

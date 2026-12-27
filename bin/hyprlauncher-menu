@@ -1,0 +1,1098 @@
+#!/usr/bin/env python3
+"""Menú de aplicaciones por categorías con iconos y estética Hyprland.
+
+Flujo: categorías -> aplicaciones (con «Volver» para regresar) -> lanzar.
+Se dibuja con wofi en modo dmenu (CSS a juego con Waybar/Hyprland) mostrando
+el icono de cada app; si wofi no está disponible usa hyprlauncher -m como
+reserva (sin iconos). Uso: hyprlauncher-menu [--dump]
+"""
+
+from __future__ import annotations
+
+import configparser
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import unicodedata
+from collections import Counter
+from pathlib import Path
+
+HOME = Path.home()
+HYPRLAUNCHER = shutil.which("hyprlauncher") or "/usr/bin/hyprlauncher"
+DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", str(HOME / ".local" / "share")))
+CACHE_FILE = DATA_HOME / "hyprlauncher" / "desktop.cache"
+VOLVER = "Volver"
+TODAS = "Todas las aplicaciones"
+MAX_RECIENTES = 15
+
+# Interfaz: wofi con iconos (estética Hyprland vía CSS) y hyprlauncher como reserva
+WOFI = shutil.which("wofi")
+WOFI_CONF = HOME / ".config" / "wofi" / "hypr-menu.conf"
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+RSVG = shutil.which("rsvg-convert")
+ICONOS_DIR = DATA_HOME / "hyprlauncher-menu" / "icons"
+CACHE_ICONOS = Path(os.environ.get("XDG_CACHE_HOME", str(HOME / ".cache"))) / "hyprlauncher-menu" / "icons"
+ICONO_GENERICO = ICONOS_DIR / "cat-generica.png"
+CAT_ICONO = {
+    "Recientes": "recientes",
+    "Desarrollo": "desarrollo",
+    "Juegos": "juegos",
+    "Gráficos": "graficos",
+    "Multimedia": "multimedia",
+    "Oficina": "oficina",
+    "Internet": "internet",
+    "Sistema": "sistema",
+    "Utilidades": "utilidades",
+    "Otros": "otros",
+    TODAS: "todas",
+    VOLVER: "volver",
+}
+_CONVERSIONES: dict[Path, Path | None] = {}
+
+# Orden de prioridad de categorías (la primera que coincida gana)
+CATEGORIAS: list[tuple[str, set[str]]] = [
+    ("Desarrollo", {
+        "development", "ide", "texteditor", "revisioncontrol", "building",
+        "debugger", "webdevelopment", "guid...", "profiling", "translation",
+    }),
+    ("Juegos", {
+        "game", "actiongame", "adventuregame", "arcadegame", "boardgame",
+        "blocksgame", "cardgame", "kidsgame", "logicgame", "roleplaying",
+        "shooter", "simulation", "sportsgame", "strategygame",
+    }),
+    ("Gráficos", {
+        "graphics", "2dgraphics", "3dgraphics", "vectorgraphics",
+        "rastergraphics", "photography", "scanning", "ocr", "publishing",
+    }),
+    ("Multimedia", {
+        "audiovideo", "audio", "video", "player", "recorder", "discburning",
+        "midi", "mixer", "sequencer", "tv", "tuner",
+    }),
+    ("Oficina", {
+        "office", "spreadsheet", "wordprocessor", "presentation", "calendar",
+        "contactmanagement", "finance", "projectmanagement", "database",
+        "dictionary", "chart", "flowchart", "pim",
+    }),
+    ("Internet", {
+        "network", "webbrowser", "email", "chat", "instantmessaging",
+        "ircclient", "feed", "filetransfer", "p2p", "remoteaccess", "voip",
+        "telephony", "videoconference", "news",
+    }),
+    ("Sistema", {
+        "system", "settings", "monitor", "security", "hardwaresettings",
+        "packagemanager", "filetools", "filemanager", "terminalemulator",
+        "emulator",
+    }),
+    ("Utilidades", {
+        "utility", "archiving", "compression", "calculator", "clock",
+        "texttools", "accessibility", "engineering", "science", "math",
+        "education", "electronics", "amateurradio", "printing",
+    }),
+]
+OTROS = "Otros"
+
+
+def clave_orden(texto: str) -> str:
+    """Normaliza para ordenar alfabéticamente ignorando acentos y mayúsculas."""
+    sin_acentos = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
+    return sin_acentos.casefold()
+
+
+def dirs_aplicaciones() -> list[Path]:
+    """Directorios XDG de aplicaciones, en orden de prioridad (usuario primero)."""
+    dirs: list[Path] = [DATA_HOME / "applications"]
+    for extra in (
+        HOME / ".local" / "share" / "flatpak" / "exports" / "share" / "applications",
+        Path("/var/lib/flatpak/exports/share/applications"),
+    ):
+        if extra not in dirs:
+            dirs.append(extra)
+    xdg_dirs = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
+    for d in xdg_dirs.split(":"):
+        if d.strip():
+            p = Path(d) / "applications"
+            if p not in dirs:
+                dirs.append(p)
+    for fallback in (Path("/usr/local/share/applications"), Path("/usr/share/applications")):
+        if fallback not in dirs:
+            dirs.append(fallback)
+    return dirs
+
+
+def leer_desktop(path: Path) -> dict | None:
+    """Lee un .desktop y devuelve sus datos relevantes, o None si no debe mostrarse."""
+    cp = configparser.RawConfigParser(interpolation=None, strict=False)
+    cp.optionxform = str  # type: ignore[assignment]
+    try:
+        with path.open(encoding="utf-8", errors="ignore") as f:
+            cp.read_string(f.read())
+    except (configparser.Error, OSError):
+        return None
+    if not cp.has_section("Desktop Entry"):
+        return None
+    s = cp["Desktop Entry"]
+    if s.get("Type", "Application").strip() != "Application":
+        return None
+    for ocultar in ("NoDisplay", "Hidden"):
+        if s.get(ocultar, "false").strip().lower() == "true":
+            return None
+    raw_name = (s.get("Name") or "").strip()
+    nombre = (s.get("Name[es_ES]") or s.get("Name[es]") or raw_name).strip()
+    exec_line = (s.get("Exec") or "").strip()
+    if not nombre or not exec_line:
+        return None
+    generico = (s.get("GenericName[es_ES]") or s.get("GenericName[es]") or s.get("GenericName") or "").strip()
+    cats = {c.strip().lower() for c in (s.get("Categories") or "").split(";") if c.strip()}
+    categoria = OTROS
+    for etiqueta, miembros in CATEGORIAS:
+        if cats & miembros:
+            categoria = etiqueta
+            break
+    return {
+        "stem": path.stem,
+        "desktop_path": str(path),
+        "raw_name": raw_name,
+        "name": nombre,
+        "generic": generico,
+        "exec": exec_line,
+        "icon": (s.get("Icon") or "").strip(),
+        "path": (s.get("Path") or "").strip(),
+        "wm_class": (s.get("StartupWMClass") or "").strip(),
+        "terminal": s.get("Terminal", "false").strip().lower() == "true",
+        "categories": cats,
+        "category": categoria,
+        "freq": 0,
+    }
+
+
+def cargar_aplicaciones() -> list[dict]:
+    """Carga los lanzadores .desktop evitando duplicados (gana el del usuario)."""
+    apps: list[dict] = []
+    vistos: set[str] = set()
+    for d in dirs_aplicaciones():
+        try:
+            if not d.is_dir():
+                continue
+            archivos = sorted(d.glob("*.desktop"))
+        except OSError:
+            continue
+        for p in archivos:
+            if p.stem in vistos:
+                continue
+            vistos.add(p.stem)
+            entry = leer_desktop(p)
+            if entry is not None:
+                apps.append(entry)
+
+    # Frecuencia de uso según la caché de hyprlauncher (una línea por lanzamiento)
+    conteo: Counter[str] = Counter()
+    try:
+        with CACHE_FILE.open(encoding="utf-8", errors="ignore") as f:
+            for linea in f:
+                if linea.strip():
+                    conteo[linea.rstrip("\n")] += 1
+    except OSError:
+        pass
+    for e in apps:
+        claves = {e["raw_name"], e["name"], e["generic"]} - {""}
+        e["freq"] = sum(conteo.get(k, 0) for k in claves)
+    return apps
+
+
+THEME_RANK = {"hicolor": 0, "breeze": 1, "breeze-dark": 2, "Adwaita": 3, "oxygen": 4, "Oxygen": 5}
+SIZE_RANK = {64: 0, 48: 1, 128: 2, 256: 3, 96: 4, 512: 5, 32: 6, 24: 7, 22: 8, 16: 9}
+DIRS_PODA = {"cursors", "emotes", "animations", "status", "mimetypes", "places", "devices", "emblems", "notifications"}
+
+
+def roots_iconos() -> list[Path]:
+    """Directorios base de temas de iconos, por prioridad."""
+    roots: list[Path] = [
+        HOME / ".local" / "share" / "icons",
+        HOME / ".local" / "share" / "flatpak" / "exports" / "share" / "icons",
+        Path("/var/lib/flatpak/exports/share/icons"),
+    ]
+    xdg = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
+    for d in xdg.split(":"):
+        if d.strip():
+            p = Path(d) / "icons"
+            if p not in roots:
+                roots.append(p)
+    for fb in (Path("/usr/local/share/icons"), Path("/usr/share/icons")):
+        if fb not in roots:
+            roots.append(fb)
+    return [r for r in roots if r.is_dir()]
+
+
+def puntuacion_tamano(partes: tuple[str, ...]) -> int:
+    """Prioriza iconos vectoriales y tamaños cercanos a 48-64 px."""
+    escalable = False
+    tam: int | None = None
+    for p in partes[1:]:
+        pl = p.lower()
+        if pl == "scalable":
+            escalable = True
+            continue
+        if pl == "symbolic":
+            return 18
+        m = re.match(r"(\d+)", pl)
+        if m:
+            tam = int(m.group(1))
+    if escalable:
+        return 0
+    return SIZE_RANK.get(tam, 15) if tam is not None else 20
+
+
+def buscar_iconos(nombres: set[str]) -> dict[str, Path]:
+    """Índice nombre de icono -> mejor archivo (png/svg) disponible."""
+    nombres = {n for n in nombres if n and "/" not in n}
+    if not nombres:
+        return {}
+    mejor: dict[str, tuple[tuple[int, int, int, int], Path]] = {}
+    for root_rank, root in enumerate(roots_iconos()):
+        for dirpath, dirnames, filenames in os.walk(root):
+            rel = Path(dirpath).relative_to(root).parts
+            if "apps" in rel:
+                # Layout hicolor: <tema>/<tamaño>/apps/archivo
+                # Layout Breeze:  <tema>/apps/<tamaño>/archivo
+                tema = rel[0] if rel else ""
+                trank = THEME_RANK.get(tema, 6)
+                if trank <= 5 and filenames:
+                    srank = puntuacion_tamano(rel)
+                    for fn in filenames:
+                        stem, ext = os.path.splitext(fn)
+                        ext = ext.lower()
+                        if stem not in nombres:
+                            continue
+                        if ext == ".png":
+                            erank = 0
+                        elif ext in (".svg", ".svgz") and RSVG:
+                            erank = 1 if ext == ".svg" else 2
+                        else:
+                            continue
+                        cand = ((root_rank, trank, srank, erank), Path(dirpath) / fn)
+                        if stem not in mejor or cand[0] < mejor[stem][0]:
+                            mejor[stem] = cand
+            else:
+                dirnames[:] = [d for d in dirnames if d not in DIRS_PODA]
+    return {k: v[1] for k, v in mejor.items()}
+
+
+def convertir_svg_a_png(src: Path) -> Path | None:
+    """Rasteriza un SVG a la caché PNG (wofi no carga SVG sin cargador gdk-pixbuf)."""
+    if src in _CONVERSIONES:
+        return _CONVERSIONES[src]
+    if not RSVG:
+        _CONVERSIONES[src] = None
+        return None
+    try:
+        CACHE_ICONOS.mkdir(parents=True, exist_ok=True)
+        clave = re.sub(r"[^A-Za-z0-9._-]", "_", src.stem)[:40] + "-" + hashlib.md5(str(src).encode()).hexdigest()[:8]
+        dst = CACHE_ICONOS / f"{clave}.png"
+        if not (dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime):
+            with src.open("rb") as f:
+                datos = f.read()
+            r = subprocess.run([RSVG, "-h", "64", "-o", str(dst)], input=datos, capture_output=True)
+            if r.returncode != 0 or not dst.exists():
+                _CONVERSIONES[src] = None
+                return None
+        _CONVERSIONES[src] = dst
+        return dst
+    except OSError:
+        _CONVERSIONES[src] = None
+        return None
+
+
+def preparar_icono(ruta: Path | None) -> Path | None:
+    """Devuelve una ruta PNG utilizable por wofi (convierte SVG si hace falta)."""
+    if ruta is None:
+        return None
+    if ruta.suffix.lower() == ".png":
+        return ruta if ruta.exists() else None
+    if ruta.suffix.lower() in (".svg", ".svgz"):
+        return convertir_svg_a_png(ruta)
+    return None
+
+
+def icono_categoria(etiqueta: str) -> Path | None:
+    slug = CAT_ICONO.get(etiqueta)
+    if slug:
+        p = ICONOS_DIR / f"cat-{slug}.png"
+        if p.exists():
+            return p
+    return ICONO_GENERICO if ICONO_GENERICO.exists() else None
+
+
+def icono_app(e: dict, indice: dict[str, Path]) -> Path | None:
+    icono = (e.get("icon") or "").strip()
+    ruta: Path | None = None
+    if icono:
+        p = Path(icono).expanduser()
+        if p.is_absolute() and p.exists():
+            ruta = p
+        else:
+            ruta = indice.get(icono)
+    png = preparar_icono(ruta)
+    if png:
+        return png
+    return ICONO_GENERICO if ICONO_GENERICO.exists() else None
+
+
+def ruta_socket() -> Path | None:
+    """Ruta del socket IPC de hyprlauncher (mismo hash FNV-1a que usa él)."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime:
+        return None
+    display = os.environ.get("WAYLAND_DISPLAY", "")
+    h = 14695981039346656037
+    for b in display.encode():
+        h ^= b
+        h = (h * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+    return Path(runtime) / f".hyprlauncher-{h:016x}.sock"
+
+
+def demonio_corriendo() -> bool:
+    pgrep = shutil.which("pgrep")
+    if not pgrep:
+        return True  # sin pgrep, confiamos en que ya está
+    return subprocess.run([pgrep, "-x", "hyprlauncher"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def asegurar_demonio() -> None:
+    """Arranca el demonio de hyprlauncher si no está corriendo y espera su socket."""
+    if demonio_corriendo():
+        return
+    sock = ruta_socket()
+    inicio = time.time()
+    try:
+        subprocess.Popen(
+            [HYPRLAUNCHER, "-d"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True, close_fds=True,
+        )
+    except OSError:
+        return
+    limite = inicio + 4.0
+    while time.time() < limite:
+        time.sleep(0.1)
+        if not demonio_corriendo():
+            continue
+        if sock is None:
+            time.sleep(0.3)
+            return
+        try:
+            st = sock.stat()
+        except OSError:
+            continue
+        # El socket debe haber sido (re)creado por este demonio, no ser uno viejo
+        if st.st_mtime >= inicio - 1.0 and time.time() - st.st_mtime < 4.0:
+            time.sleep(0.15)
+            return
+    time.sleep(0.2)
+
+
+def notificar(mensaje: str) -> None:
+    notify = shutil.which("notify-send")
+    if notify:
+        try:
+            subprocess.run([notify, "-a", "Menú de aplicaciones", "Aplicaciones", mensaje],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def _hyprctl_json(*args: str):
+    """Ejecuta `hyprctl -j ...` y devuelve el JSON parseado (o None si falla)."""
+    try:
+        r = subprocess.run([HYPRCTL, "-j", *args], capture_output=True, text=True, timeout=2)
+        if r.returncode != 0 or not r.stdout.strip():
+            return None
+        return json.loads(r.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _wofi_mapeado(pid: int) -> bool:
+    """True si la ventana normal de wofi (con ese pid) ya existe en Hyprland."""
+    clientes = _hyprctl_json("clients")
+    if not isinstance(clientes, list):
+        return False
+    return any(isinstance(c, dict) and c.get("pid") == pid and c.get("mapped", True) for c in clientes)
+
+
+def _enfocar_wofi() -> None:
+    """Da el foco de teclado a la ventana normal de wofi."""
+    try:
+        subprocess.run(
+            [HYPRCTL, "eval", 'hl.dispatch(hl.dsp.focus({window = "class:wofi"}))'],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _pid_activo():
+    """pid de la ventana activa, None si no hay ninguna, o '?' si no se pudo consultar."""
+    datos = _hyprctl_json("activewindow")
+    if not isinstance(datos, dict):
+        return "?"
+    if not datos.get("address") or not datos.get("pid"):
+        return None
+    return datos.get("pid")
+
+
+def _leer_follow_mouse() -> int | None:
+    """Valor actual de input:follow_mouse, o None si no se puede consultar."""
+    try:
+        r = subprocess.run([HYPRCTL, "getoption", "input:follow_mouse"], capture_output=True, text=True, timeout=2)
+        m = re.search(r"int:\s*(\d+)", r.stdout)
+        if m:
+            return int(m.group(1))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def _set_follow_mouse(valor: int) -> None:
+    """Cambia input:follow_mouse en caliente (se restaura al cerrar el menú)."""
+    try:
+        subprocess.run(
+            [HYPRCTL, "eval", f"hl.config({{input = {{follow_mouse = {valor}}}}})"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _instalar_bind_click() -> None:
+    """Añade un bind temporal de clic izquierdo (no consumible) para detectar clics fuera."""
+    script = Path(__file__).resolve()
+    expr = (
+        'hl.bind("mouse:272", '
+        f'hl.dsp.exec_cmd("/usr/bin/python3 {script} --click-outside"), '
+        "{non_consuming = true})"
+    )
+    try:
+        subprocess.run([HYPRCTL, "eval", expr], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _quitar_bind_click() -> None:
+    """Elimina el bind temporal de clic izquierdo."""
+    try:
+        subprocess.run([HYPRCTL, "eval", 'hl.unbind("mouse:272")'],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _click_fuera() -> int:
+    """Invocado por el bind temporal en cada clic izquierdo mientras el menú está abierto."""
+    clientes = _hyprctl_json("clients")
+    wofi = None
+    if isinstance(clientes, list):
+        for c in clientes:
+            if isinstance(c, dict) and c.get("class") == "wofi" and c.get("mapped", True):
+                wofi = c
+                break
+    if wofi is None:
+        _quitar_bind_click()  # autolimpieza si el menú ya no está
+        return 0
+    cursor = _hyprctl_json("cursorpos")
+    if not isinstance(cursor, dict):
+        return 0
+    try:
+        cx, cy = float(cursor.get("x", 0)), float(cursor.get("y", 0))
+        ax, ay = wofi.get("at", [0, 0])
+        w, h = wofi.get("size", [0, 0])
+        ax, ay, w, h = float(ax), float(ay), float(w), float(h)
+    except (TypeError, ValueError):
+        return 0
+    dentro = ax <= cx < ax + w and ay <= cy < ay + h
+    if not dentro:
+        pid = wofi.get("pid")
+        if isinstance(pid, int) and pid > 1:
+            try:
+                os.kill(pid, 15)
+            except OSError:
+                pass
+    return 0
+
+
+def _ejecutar_wofi(lineas: list[str], prompt: str) -> str | None:
+    """Lanza wofi como ventana normal, la enfoca e instala la detección de clic fuera."""
+    try:
+        proceso = subprocess.Popen(
+            [WOFI, "--conf", str(WOFI_CONF), "--prompt", prompt],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except OSError as exc:
+        notificar(f"No se pudo abrir wofi: {exc}")
+        return None
+
+    try:
+        if proceso.stdin is not None:
+            proceso.stdin.write("\n".join(lineas) + "\n")
+            proceso.stdin.close()
+    except (BrokenPipeError, OSError):
+        pass
+
+    preparado = False
+    inicio = time.time()
+    while proceso.poll() is None:
+        if not preparado:
+            if _wofi_mapeado(proceso.pid):
+                _enfocar_wofi()
+                if _pid_activo() == proceso.pid:
+                    _instalar_bind_click()
+                    preparado = True
+            if not preparado and time.time() - inicio > 5.0:
+                _instalar_bind_click()
+                preparado = True
+        time.sleep(0.05)
+
+    salida = proceso.stdout.read() if proceso.stdout is not None else ""
+    lineas_salida = salida.splitlines()
+    if not lineas_salida:
+        return None  # cancelado con Esc o clic fuera
+    linea = lineas_salida[0]
+    # Por si wofi no aplicara dmenu-parse_action, quitar el prefijo de imagen
+    m = re.match(r"^img:[^:]+:text:(.*)$", linea)
+    if m:
+        linea = m.group(1)
+    if not linea or linea == "Exited without selection":
+        return None
+    return linea
+
+
+def _elegir_wofi(opciones: list[tuple[str, Path | None]], prompt: str) -> str | None:
+    """Muestra las opciones con iconos en wofi y devuelve la elegida o None.
+
+    Wofi va como ventana normal y enfocada; mientras el menú está abierto se pone
+    follow_mouse=0 (para que el simple movimiento del ratón no le quite el foco)
+    y un bind temporal no consumible de clic izquierdo comprueba si el clic cae
+    fuera de la ventana: solo entonces se cierra el menú. Al salir se restaura
+    follow_mouse y se elimina el bind.
+    """
+    lineas: list[str] = []
+    for etiqueta, icono in opciones:
+        if icono is not None:
+            lineas.append(f"img:{icono}:text:{etiqueta}")
+        else:
+            lineas.append(etiqueta)
+    if not WOFI:
+        return None
+    follow_original = _leer_follow_mouse()
+    if follow_original is not None:
+        _set_follow_mouse(0)
+    try:
+        return _ejecutar_wofi(lineas, prompt)
+    finally:
+        _quitar_bind_click()
+        if follow_original is not None:
+            _set_follow_mouse(follow_original)
+
+
+def _elegir_hyprlauncher(opciones: list[tuple[str, Path | None]], prompt: str) -> str | None:
+    """Reserva sin iconos: modo dmenu de hyprlauncher."""
+    asegurar_demonio()
+    try:
+        r = subprocess.run(
+            [HYPRLAUNCHER, "-m"],
+            input="\n".join(etiqueta for etiqueta, _ in opciones) + "\n",
+            text=True, capture_output=True,
+        )
+    except OSError as exc:
+        notificar(f"No se pudo abrir hyprlauncher: {exc}")
+        return None
+    lineas = r.stdout.splitlines()
+    if not lineas or lineas[0] == "Exited without selection":
+        return None
+    return lineas[0]
+
+
+def elegir(opciones: list[tuple[str, Path | None]], prompt: str = "Menú") -> str | None:
+    """Muestra las opciones (con iconos si wofi está disponible) y devuelve la etiqueta elegida."""
+    if not opciones:
+        return None
+    if WOFI and WOFI_CONF.exists():
+        return _elegir_wofi(opciones, prompt)
+    return _elegir_hyprlauncher(opciones, prompt)
+
+
+def etiquetar(lista: list[dict]) -> tuple[list[str], dict[str, dict]]:
+    """Devuelve etiquetas únicas para la lista y su correspondencia app."""
+    repes = Counter(e["name"] for e in lista)
+    etiquetas: list[str] = []
+    mapa: dict[str, dict] = {}
+    for e in lista:
+        etiqueta = e["name"]
+        if repes[etiqueta] > 1:
+            if "/flatpak/" in e["desktop_path"]:
+                extra = "Flatpak"
+            elif e["generic"] and e["generic"] != e["name"]:
+                extra = e["generic"]
+            else:
+                extra = e["stem"]
+            etiqueta = f"{etiqueta} · {extra}"
+        if etiqueta in mapa:
+            etiqueta = f"{etiqueta} · {e['stem']}"
+        base = etiqueta
+        n = 2
+        while etiqueta in mapa:
+            etiqueta = f"{base} ({n})"
+            n += 1
+        etiquetas.append(etiqueta)
+        mapa[etiqueta] = e
+    return etiquetas, mapa
+
+
+def expandir_token(tok: str, e: dict) -> str:
+    """Sustituye los códigos de campo de Exec (%f, %U, %c, %k...)."""
+    salida: list[str] = []
+    i = 0
+    while i < len(tok):
+        c = tok[i]
+        if c == "%" and i + 1 < len(tok):
+            cod = tok[i + 1]
+            if cod == "%":
+                salida.append("%")
+            elif cod in "fFuUdDnNvm":
+                pass
+            elif cod == "c":
+                salida.append(e["raw_name"])
+            elif cod == "k":
+                salida.append(e["desktop_path"])
+            elif cod == "i":
+                pass
+            else:
+                salida.append("%" + cod)
+            i += 2
+        else:
+            salida.append(c)
+            i += 1
+    return "".join(salida)
+
+
+def construir_orden(e: dict) -> list[str]:
+    """Convierte el campo Exec del .desktop en una lista de argumentos."""
+    tokens = shlex.split(e["exec"], posix=True)
+    cmd: list[str] = []
+    for tok in tokens:
+        if tok in {"%f", "%F", "%u", "%U", "%d", "%D", "%n", "%N", "%v", "%m"}:
+            continue
+        if tok == "%i":
+            if e["icon"]:
+                cmd += ["--icon", e["icon"]]
+            continue
+        expandido = expandir_token(tok, e)
+        if expandido == "" and tok != "":
+            continue
+        cmd.append(expandido)
+    if not cmd:
+        raise ValueError("Exec vacío")
+    if e["terminal"] and cmd[0] not in {"kitty", "foot", "alacritty", "konsole", "wezterm"}:
+        cmd = ["kitty", "-e"] + cmd
+    return cmd
+
+
+def lanzar(e: dict) -> None:
+    """Lanza la aplicación desacoplada del menú."""
+    try:
+        cmd = construir_orden(e)
+        cwd = e["path"] if e["path"] and os.path.isdir(e["path"]) else str(HOME)
+        subprocess.Popen(
+            cmd, cwd=cwd, env=os.environ.copy(),
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True, close_fds=True,
+        )
+    except (OSError, ValueError) as exc:
+        notificar(f"No se pudo lanzar {e['name']}: {exc}")
+
+
+def agrupar(apps: list[dict]) -> dict[str, list[dict]]:
+    grupos: dict[str, list[dict]] = {etiqueta: [] for etiqueta, _ in CATEGORIAS}
+    grupos[OTROS] = []
+    for e in apps:
+        grupos.setdefault(e["category"], []).append(e)
+    for lista in grupos.values():
+        lista.sort(key=lambda e: (clave_orden(e["name"]), e["name"]))
+    return grupos
+
+
+def recientes(apps: list[dict]) -> list[dict]:
+    con_uso = [e for e in apps if e["freq"] > 0]
+    con_uso.sort(key=lambda e: (-e["freq"], clave_orden(e["name"]), e["name"]))
+    return con_uso[:MAX_RECIENTES]
+
+
+def dividir_abecedario(lista: list[dict], maximo: int = 40) -> list[tuple[str, list[dict]]]:
+    """Parte una lista ordenada en rangos alfabéticos de como máximo `maximo` apps."""
+    por_inicial: list[tuple[str, list[dict]]] = []
+    for e in lista:
+        clave = clave_orden(e["name"])
+        inicial = clave[0].upper() if clave else "#"
+        if not inicial.isalpha():
+            inicial = "#"
+        if por_inicial and por_inicial[-1][0] == inicial:
+            por_inicial[-1][1].append(e)
+        else:
+            por_inicial.append((inicial, [e]))
+
+    rangos: list[tuple[str, list[dict]]] = []
+    letras: list[str] = []
+    acumulado: list[dict] = []
+    for inicial, apps in por_inicial:
+        if acumulado and len(acumulado) + len(apps) > maximo:
+            rangos.append((letras, acumulado))
+            letras, acumulado = [], []
+        letras.append(inicial)
+        acumulado.extend(apps)
+    if acumulado:
+        rangos.append((letras, acumulado))
+
+    resultado: list[tuple[str, list[dict]]] = []
+    for grupo, apps in rangos:
+        etiqueta = f"{grupo[0]} – {grupo[-1]}" if len(grupo) > 1 else grupo[0]
+        resultado.append((etiqueta, apps))
+    return resultado
+
+
+def navegar_lista(lista: list[dict], titulo: str, indice: dict[str, Path]) -> tuple[dict | None, str]:
+    """Muestra una lista (o sus rangos alfabéticos) y devuelve (app, «ok»|«volver»|«salir»)."""
+    icono_volver = icono_categoria(VOLVER)
+    if len(lista) > 45:
+        rangos = dividir_abecedario(lista)
+        nombres = [nombre for nombre, _ in rangos]
+        mapa_rangos = dict(rangos)
+        ico = icono_categoria(TODAS)
+        eleccion = elegir([(VOLVER, icono_volver)] + [(n, ico) for n in nombres], prompt=titulo)
+        if eleccion is None:
+            return None, "salir"
+        if eleccion == VOLVER:
+            return None, "volver"
+        lista = mapa_rangos.get(eleccion, [])
+        if not lista:
+            return None, "volver"
+
+    while True:
+        etiquetas, mapa = etiquetar(lista)
+        opciones: list[tuple[str, Path | None]] = [(VOLVER, icono_volver)]
+        for etiqueta in etiquetas:
+            opciones.append((etiqueta, icono_app(mapa[etiqueta], indice)))
+        eleccion = elegir(opciones, prompt=titulo)
+        if eleccion is None:
+            return None, "salir"
+        if eleccion == VOLVER:
+            return None, "volver"
+        entry = mapa.get(eleccion)
+        if entry is not None:
+            return entry, "ok"
+
+
+def volcar(apps: list[dict], grupos: dict[str, list[dict]], indice: dict[str, Path]) -> None:
+    """Modo de depuración: imprime el árbol sin abrir la interfaz."""
+    print(f"Total de aplicaciones: {len(apps)}")
+    rec = recientes(apps)
+    if rec:
+        print(f"\n== Recientes ({len(rec)})")
+        for e in rec:
+            print(f"   {e['name']}  [{e['freq']}]")
+    for etiqueta, _ in CATEGORIAS + [(OTROS, set())]:
+        lista = grupos.get(etiqueta, [])
+        if not lista:
+            continue
+        print(f"\n== {etiqueta} ({len(lista)})")
+        for e in lista:
+            try:
+                cmd = " ".join(construir_orden(e))
+            except ValueError as exc:
+                cmd = f"ERROR: {exc}"
+            print(f"   {e['name']}  →  {cmd[:90]}")
+    sin_icono = sorted({(e["icon"] or "(sin icono)") for e in apps if icono_app(e, indice) == ICONO_GENERICO and ICONO_GENERICO.exists()})
+    resueltos = sum(1 for e in apps if icono_app(e, indice) not in (None, ICONO_GENERICO))
+    print(f"\nIconos de apps resueltos: {resueltos}/{len(apps)}")
+    print(f"Sin icono propio (usan genérico): {', '.join(sin_icono) if sin_icono else 'ninguno'}")
+
+
+def _icono_ventana(clase: str, apps: list[dict], indice: dict[str, Path]) -> Path | None:
+    """Busca el icono más adecuado para una ventana según su clase de Hyprland."""
+    c = clase.strip()
+    if not c:
+        return None
+    cl = c.casefold()
+    for e in apps:
+        if not isinstance(e, dict):
+            continue
+        candidatos = {e.get("stem", ""), e.get("wm_class", ""), e.get("name", ""), e.get("raw_name", "")}
+        if any(x and x.casefold() == cl for x in candidatos):
+            return icono_app(e, indice)
+    return icono_app({"icon": c}, indice)
+
+
+def modo_ventanas() -> int:
+    """Selector de ventanas abiertas (estilo Alt+Tab) con wofi e iconos."""
+    clientes = _hyprctl_json("clients")
+    if not isinstance(clientes, list):
+        clientes = []
+    activa = _hyprctl_json("activewindow")
+    addr_activa = activa.get("address") if isinstance(activa, dict) else None
+
+    apps = cargar_aplicaciones()
+    nombres_iconos = {(e.get("icon") or "").strip() for e in apps} | {
+        str(c.get("class") or "").strip() for c in clientes if isinstance(c, dict)
+    }
+    indice = buscar_iconos(nombres_iconos)
+
+    ventanas: list[dict] = []
+    for c in clientes:
+        if not isinstance(c, dict):
+            continue
+        if c.get("hidden") or c.get("mapped") is False:
+            continue
+        clase = (c.get("class") or "").strip()
+        if clase == "wofi":
+            continue
+        titulo = (c.get("title") or "").strip() or clase or "?"
+        if len(titulo) > 50:
+            titulo = titulo[:49] + "…"
+        ws = (c.get("workspace") or {}).get("id")
+        try:
+            hist = int(c.get("focusHistoryID", 999))
+        except (TypeError, ValueError):
+            hist = 999
+        ventanas.append({
+            "address": c.get("address"),
+            "clase": clase,
+            "titulo": titulo,
+            "ws": ws,
+            "hist": hist,
+            "etiqueta": f"{'● ' if c.get('address') == addr_activa else ''}{titulo}  (ws {ws})",
+        })
+    if not ventanas:
+        notificar("No hay ventanas abiertas.")
+        return 0
+    ventanas.sort(key=lambda v: (v["hist"], str(v["ws"]), v["clase"], v["titulo"]))
+
+    # Evitar etiquetas repetidas
+    conteo: Counter[str] = Counter(v["etiqueta"] for v in ventanas)
+    vistas: Counter[str] = Counter()
+    opciones: list[tuple[str, Path | None]] = []
+    mapa: dict[str, str] = {}
+    for v in ventanas:
+        etiqueta = v["etiqueta"]
+        if conteo[etiqueta] > 1:
+            vistas[etiqueta] += 1
+            n = vistas[etiqueta]
+            etiqueta = f"{etiqueta} #{n}" if n > 1 else etiqueta
+        while etiqueta in mapa:
+            etiqueta += " ·"
+        mapa[etiqueta] = v["address"]
+        opciones.append((etiqueta, _icono_ventana(v["clase"], apps, indice)))
+
+    eleccion = elegir(opciones, prompt="Ventanas")
+    if not eleccion:
+        return 0
+    direccion = mapa.get(eleccion)
+    if direccion:
+        try:
+            subprocess.run(
+                [HYPRCTL, "eval", f'hl.dispatch(hl.dsp.focus({{window = "address:{direccion}"}}))'],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return 0
+
+
+EMOJIS: list[tuple[str, str]] = [
+    ("😀", "sonrisa feliz cara"), ("😃", "sonrisa feliz ojos abiertos"), ("😄", "sonrisa feliz ojos"), ("😁", "sonrisa dientes"),
+    ("😆", "risa carcajada"), ("😅", "sonrisa sudor nervios"), ("😂", "risa llanto llorar"), ("🤣", "risa rodando suelo"),
+    ("🙂", "sonrisa leve"), ("🙃", "sonrisa invertida"), ("😉", "guiño"), ("😊", "sonrisa rubor"),
+    ("😇", "angel halo"), ("🥰", "amor corazones"), ("😍", "enamorado corazones ojos"), ("🤩", "estrella ojos emocion"),
+    ("😘", "beso"), ("😗", "beso silbido"), ("😚", "beso ojos cerrados"), ("😋", "rico lengua"),
+    ("😛", "lengua fuera"), ("🤪", "loco cara"), ("🤨", "ceja levantada duda"), ("🧐", "monoculo"), ("🤓", "nerd gafas"),
+    ("😎", "gafas sol guay"), ("🥳", "fiesta celebración gorro"), ("😏", "sonrisa pícara"), ("😒", "inconforme"),
+    ("😞", "triste decepción"), ("😔", "triste pensativo"), ("😟", "preocupado"), ("😕", "confuso"),
+    ("🙁", "triste"), ("😣", "frustrado"), ("😖", "dolor"), ("😫", "cansado"), ("😩", "agotado"),
+    ("🥺", "ojitos pena"), ("😢", "llorar lágrima"), ("😭", "llorar fuerte"), ("😤", "orgullo humo"),
+    ("😠", "enfadado"), ("😡", "enfadado rojo"), ("🤬", "insultos boca símbolos"), ("🤯", "cabeza explotando"),
+    ("😳", "sonrojado sorpresa"), ("🥵", "calor"), ("🥶", "frío"), ("😱", "miedo grito"),
+    ("😨", "miedo"), ("😰", "ansiedad sudor"), ("🤗", "abrazo"), ("🤔", "pensando"),
+    ("🤭", "risita mano boca"), ("🤫", "silencio"), ("😐", "neutro"), ("😑", "sin expresión"),
+    ("😶", "sin boca"), ("🙄", "ojos arriba"), ("😬", "mueca"), ("🤥", "mentiroso nariz"),
+    ("😴", "dormir"), ("🤤", "babeando"), ("😷", "mascarilla"), ("🤒", "fiebre termómetro"),
+    ("🤕", "venda herido"), ("🥴", "mareado"), ("🤠", "vaquero"), ("🥸", "disfraz"),
+    ("👍", "bien pulgar arriba"), ("👎", "mal pulgar abajo"), ("👌", "ok"), ("✌️", "victoria paz"),
+    ("🤞", "dedos cruzados suerte"), ("🤟", "amor mano"), ("🤘", "rock"), ("👋", "hola adiós"),
+    ("🙏", "gracias por favor"), ("👏", "aplauso"), ("🙌", "manos arriba celebración"), ("💪", "fuerza músculo"),
+    ("❤️", "corazón rojo amor"), ("🧡", "corazón naranja"), ("💛", "corazón amarillo"), ("💚", "corazón verde"),
+    ("💙", "corazón azul"), ("💜", "corazón morado"), ("🖤", "corazón negro"), ("💔", "corazón roto"),
+    ("💯", "cien perfecto"), ("🔥", "fuego"), ("✨", "destellos brillo"), ("🎉", "fiesta confeti"),
+    ("🎊", "fiesta bola"), ("⚡", "rayo"), ("💡", "idea bombilla"), ("✅", "check correcto"),
+    ("❌", "equis incorrecto"), ("⚠️", "aviso"), ("❓", "pregunta"), ("❗", "exclamación"),
+    ("⭐", "estrella"), ("🚀", "cohete"), ("🎯", "diana objetivo"), ("🏆", "trofeo"),
+    ("🍕", "pizza"), ("🍔", "hamburguesa"), ("🍺", "cerveza"), ("☕", "café"),
+    ("🎮", "videojuego mando"), ("💻", "portátil ordenador"), ("🐧", "pingüino linux"), ("😺", "gato"),
+]
+
+
+def modo_portapapeles() -> int:
+    """Historial del portapapeles (cliphist) con el mismo wofi estilizado."""
+    cliphist = shutil.which("cliphist")
+    wl_copy = shutil.which("wl-copy")
+    if not cliphist or not wl_copy:
+        notificar("Falta cliphist o wl-copy.")
+        return 1
+    try:
+        r = subprocess.run([cliphist, "list"], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return 1
+    if r.returncode != 0 or not r.stdout.strip():
+        notificar("El historial del portapapeles está vacío.")
+        return 0
+
+    icono_texto = icono_categoria("Oficina") or icono_categoria("Todas")
+    icono_imagen = icono_categoria("Gráficos")
+    opciones: list[tuple[str, Path | None]] = []
+    mapa: dict[str, str] = {}
+    for linea in r.stdout.splitlines():
+        if "\t" not in linea:
+            continue
+        ident, resto = linea.split("\t", 1)
+        resto = resto.strip()
+        if not resto:
+            resto = "(vacío)"
+        if "binary data" in resto.lower() or resto.startswith("[[ binary"):
+            texto = " ".join(resto.split())
+            if len(texto) > 60:
+                texto = texto[:59] + "…"
+            etiqueta = texto
+            icono = icono_imagen
+        else:
+            limpio = " ".join(resto.split())
+            if len(limpio) > 65:
+                limpio = limpio[:64] + "…"
+            etiqueta = limpio
+            icono = icono_texto
+        base = etiqueta
+        n = 2
+        while etiqueta in mapa:
+            etiqueta = f"{base} #{n}"
+            n += 1
+        mapa[etiqueta] = ident
+        opciones.append((etiqueta, icono))
+
+    eleccion = elegir(opciones, prompt="Portapapeles")
+    if not eleccion:
+        return 0
+    ident = mapa.get(eleccion)
+    if not ident:
+        return 0
+    try:
+        img = subprocess.run([cliphist, "decode", ident], capture_output=True, timeout=5)
+        if img.returncode == 0 and img.stdout:
+            subprocess.run([wl_copy], input=img.stdout, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return 0
+
+
+def modo_emoji() -> int:
+    """Selector de emojis con búsqueda por palabras; copia el elegido al portapapeles."""
+    opciones = [(f"{emoji}  {claves}", None) for emoji, claves in EMOJIS]
+    eleccion = elegir(opciones, prompt="Emoji")
+    if not eleccion:
+        return 0
+    emoji = eleccion.split()[0]
+    wl_copy = shutil.which("wl-copy")
+    if not wl_copy:
+        notificar("No se encontró wl-copy.")
+        return 1
+    try:
+        subprocess.run([wl_copy], input=emoji, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return 0
+
+
+_LOCK = None
+
+
+def _tomar_lock() -> bool:
+    """Evita que se abran dos menús/selectores a la vez (p. ej. pulsar dos veces el atajo)."""
+    global _LOCK
+    try:
+        ruta = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "hyprlauncher-menu.lock"
+        _LOCK = ruta.open("w")
+        fcntl.flock(_LOCK, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def main() -> int:
+    if "--click-outside" in sys.argv:
+        return _click_fuera()
+    if "--dump" in sys.argv:
+        apps = cargar_aplicaciones()
+        volcar(apps, agrupar(apps), buscar_iconos({(e.get("icon") or "").strip() for e in apps}))
+        return 0
+    if not _tomar_lock():
+        return 0
+    if "--windows" in sys.argv:
+        return modo_ventanas()
+    if "--emoji" in sys.argv:
+        return modo_emoji()
+    if "--clipboard" in sys.argv:
+        return modo_portapapeles()
+    apps = cargar_aplicaciones()
+    grupos = agrupar(apps)
+    indice = buscar_iconos({(e.get("icon") or "").strip() for e in apps})
+
+    rec = recientes(apps)
+    orden_principal: list[str] = []
+    if rec:
+        orden_principal.append("Recientes")
+    for etiqueta, _ in CATEGORIAS:
+        if grupos.get(etiqueta):
+            orden_principal.append(etiqueta)
+    if grupos.get(OTROS):
+        orden_principal.append(OTROS)
+    orden_principal.append(TODAS)
+    todas = sorted(apps, key=lambda e: (clave_orden(e["name"]), e["name"]))
+
+    while True:
+        opciones_principales = [(etiqueta, icono_categoria(etiqueta)) for etiqueta in orden_principal]
+        seleccion = elegir(opciones_principales, prompt="Menú")
+        if seleccion is None:
+            return 0
+        if seleccion == "Recientes":
+            lista = rec
+        elif seleccion == TODAS:
+            lista = todas
+        else:
+            lista = grupos.get(seleccion, [])
+        if not lista:
+            continue
+
+        entry, estado = navegar_lista(lista, seleccion, indice)
+        if estado == "salir":
+            return 0
+        if estado == "volver":
+            continue
+        if entry is not None:
+            lanzar(entry)
+            return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

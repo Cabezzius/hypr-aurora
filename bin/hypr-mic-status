@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Estado del micrófono (fuente de audio real, sin monitores) en JSON para Waybar."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+
+PACTL = shutil.which("pactl") or "/usr/bin/pactl"
+
+
+def _run(args: list[str], timeout: float = 4.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _vol_pct(vol) -> int:
+    valores: list[float] = []
+    if isinstance(vol, dict):
+        for canal in vol.values():
+            if not isinstance(canal, dict):
+                continue
+            vp = canal.get("value_percent")
+            if isinstance(vp, str):
+                try:
+                    valores.append(float(vp.rstrip("%")))
+                except ValueError:
+                    pass
+            elif isinstance(canal.get("value"), (int, float)):
+                valores.append(float(canal["value"]) / 65536.0 * 100.0)
+    return round(sum(valores) / len(valores)) if valores else 0
+
+
+def main() -> int:
+    r = _run([PACTL, "-f", "json", "list", "sources"])
+    fuentes: list[dict] = []
+    if r and r.returncode == 0 and r.stdout.strip():
+        try:
+            datos = json.loads(r.stdout)
+        except ValueError:
+            datos = []
+        if isinstance(datos, list):
+            for s in datos:
+                if not isinstance(s, dict):
+                    continue
+                nombre = s.get("name", "")
+                if not nombre or nombre.endswith(".monitor"):
+                    continue
+                fuentes.append({
+                    "name": nombre,
+                    "desc": s.get("description") or nombre,
+                    "vol": _vol_pct(s.get("volume")),
+                    "mute": bool(s.get("mute")),
+                })
+    if not fuentes:
+        print(json.dumps({"text": "", "tooltip": "Sin micrófono conectado", "class": "no-source"}))
+        return 0
+    rd = _run([PACTL, "get-default-source"])
+    defecto = rd.stdout.strip() if rd and rd.returncode == 0 else ""
+    src = next((f for f in fuentes if f["name"] == defecto), fuentes[0])
+    if src["mute"]:
+        datos = {
+            "text": "󰍭",
+            "tooltip": f"Micrófono silenciado: {src['desc']}\nClic: activar micrófono\nClic derecho: mezclador de audio",
+            "class": "source-muted",
+        }
+    else:
+        datos = {
+            "text": f"󰍬 {src['vol']}%",
+            "tooltip": f"Micrófono: {src['desc']}\nVolumen: {src['vol']}%\nClic: silenciar micrófono\nClic derecho: mezclador de audio",
+            "class": "normal",
+        }
+    print(json.dumps(datos, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

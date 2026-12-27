@@ -1,0 +1,104 @@
+/* Menú de aplicaciones — estilo generado por matugen a partir del fondo de pantalla */
+
+@define-color primary {{colors.primary.default.hex}};
+@define-color on_primary {{colors.on_primary.default.hex}};
+@define-color tertiary {{colors.tertiary.default.hex}};
+@define-color surface_lowest {{colors.surface_container_lowest.default.hex}};
+@define-color surface_container {{colors.surface_container.default.hex}};
+@define-color on_surface {{colors.on_surface.default.hex}};
+@define-color on_surface_variant {{colors.on_surface_variant.default.hex}};
+@define-color outline_variant {{colors.outline_variant.default.hex}};
+@define-color error {{colors.error.default.hex}};
+
+* {
+    font-family: "JetBrainsMono Nerd Font", "Noto Sans", sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+window {
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    border: none;
+    border-radius: 14px;
+}
+
+#outer-box {
+    margin: 0;
+    padding: 14px 14px 12px 14px;
+    background-color: alpha(@surface_lowest, 0.92);
+    border: 1px solid alpha(@primary, 0.18);
+    border-radius: 14px;
+    box-shadow: 0 4px 14px alpha(#000000, 0.45);
+}
+
+#input {
+    margin: 0 0 10px 0;
+    padding: 8px 12px;
+    border: 1px solid alpha(@primary, 0.22);
+    border-radius: 10px;
+    background-color: alpha(@on_surface, 0.045);
+    color: @on_surface;
+    caret-color: @primary;
+    outline: none;
+    box-shadow: none;
+}
+
+#input:focus {
+    border-color: alpha(@primary, 0.65);
+    box-shadow: 0 0 10px alpha(@primary, 0.15);
+}
+
+#input image {
+    color: @on_surface_variant;
+}
+
+#input selection {
+    background-color: alpha(@primary, 0.35);
+    color: @on_surface;
+}
+
+#scroll {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+}
+
+#inner-box {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+}
+
+#entry {
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 9px;
+    background-color: transparent;
+    color: @on_surface;
+}
+
+#entry:hover {
+    background-color: alpha(@on_surface, 0.05);
+}
+
+#entry:selected {
+    background-image: linear-gradient(135deg, @primary 0%, @tertiary 100%);
+    color: @surface_lowest;
+    box-shadow: 0 0 10px alpha(@primary, 0.25);
+}
+
+#entry:selected #text {
+    color: @surface_lowest;
+    font-weight: 800;
+}
+
+#text {
+    color: @on_surface;
+}
+
+#img {
+    margin-right: 10px;
+    background: transparent;
+}

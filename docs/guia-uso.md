@@ -1,0 +1,478 @@
+# Guía del escritorio Hyprland
+
+Fecha: 27-dic-2026 · Hyprland 0.57.2 (config en Lua) · Arch Linux · monitor HDMI-A-1 1920×1080
+
+Esta guía documenta todo lo que se ha configurado en el escritorio, dónde está cada archivo, cómo se ha hecho y cómo mantenerlo o cambiarlo.
+
+---
+
+## 1. Mapa rápido de archivos
+
+### Configuración principal
+| Archivo | Qué contiene |
+|---|---|
+| `~/.config/hypr/hyprland.lua` | Config completa de Hyprland: atajos, autostart, reglas de workspace, regla de capa de wofi, etc. |
+| `~/.config/hypr/hyprpaper.conf` | Fondo de pantalla (`fondo-aurora.png`, monitor HDMI-A-1). |
+| `~/.config/hypr/hypridle.conf` | Bloqueo a los 5 min y apagado de pantalla a los 6 min. |
+| `~/.config/hypr/hyprlock.conf` | Pantalla de bloqueo (reloj, fecha, campo de contraseña). |
+| `~/.config/hypr/hyprlauncher.conf` | Lanzador hyprlauncher: muestra todas las apps al abrir. |
+| `~/.config/waybar/config.jsonc` y `style.css` | Barra superior: módulos, acciones y estilo «aurora». |
+| `~/.config/wofi/hypr-menu.conf` y `hypr-menu.css` | Estilo y comportamiento del menú wofi (apps y selector de ventanas). |
+| `~/.config/mako/config` | Notificaciones (debajo de la barra). |
+| `~/.config/swappy/config` | Editor de capturas: guarda en `~/Imágenes/Capturas`. |
+
+### Scripts propios (`~/.local/bin/`)
+| Script | Función |
+|---|---|
+| `hyprlauncher-menu` | Menú de aplicaciones por categorías (`SUPER+ALT+R` y logo de Waybar); modos `--windows` (`ALT+Tab`), `--emoji` (`SUPER+SHIFT+E`), `--clipboard` (`SUPER+SHIFT+V`); modo interno `--click-outside` y `--dump`. |
+| `hypr-window-manager` | Mover ventana a mitades, pantalla nueva, maximizar/redimensionar según layout (`izquierda`, `derecha`, `arriba`, `abajo`, `pantalla-nueva`, `crecer`, `encoger`). |
+| `hypr-screenshot` | Capturas con swappy: `region`, `ventana`, `pantalla`. |
+| `hypr-dnd` | Modo No molestar de mako e integración con Waybar (`--toggle`, `--status`). |
+| `hypr-record` | Grabación con wf-recorder: `pantalla`, `region`, `--stop`, `--status` (indicador en Waybar). |
+
+Otros archivos de `~/.local/bin/`: `godot` (enlace a `Godot_v4.8-stable_linux.x86_64`), `godot-ai`.
+
+### Datos y caché de los scripts
+| Ruta | Contenido |
+|---|---|
+| `~/.local/share/hyprlauncher-menu/icons/` | Iconos de categoría propios (`cat-*.png`), 64×64 con glifo Nerd Font. |
+| `~/.cache/hyprlauncher-menu/icons/` | Iconos de apps convertidos de SVG a PNG (se regeneran solos). |
+| `$XDG_RUNTIME_DIR/hyprlauncher-menu.lock` | Lock para no abrir dos menús/selectores a la vez. |
+
+### Fondo, capturas y Godot
+| Ruta | Contenido |
+|---|---|
+| `~/Imágenes/fondos/fondo-aurora.png` | Fondo generado (1920×1080, degradado azul→verde). |
+| `~/Imágenes/Capturas/` | Capturas guardadas desde swappy o desde el script. |
+| `~/.local/share/applications/godot.desktop` | Lanzador de Godot 4.8 en el menú de apps. |
+| `~/.local/share/icons/hicolor/scalable/apps/godot.svg` | Icono propio de Godot. |
+| `~/.config/fish/config.fish` | Añade `~/.local/bin` al PATH (`fish_add_path $HOME/.local/bin`). |
+| `~/.bashrc` | Añade `~/.local/bin` al PATH para bash. |
+
+### Servicios de usuario (systemd)
+Habilitados **solo para Hyprland** mediante enlaces en `~/.config/systemd/user/hyprland-session.target.wants/`:
+`waybar.service`, `hyprpaper.service`, `hypridle.service`, `hyprpolkitagent.service`, `mako.service`.
+
+Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que no se arranquen si algún día se entra a Plasma.
+
+---
+
+## 2. Cómo se han hecho los cambios
+
+1. **Punto de partida:** `~/.config/hypr/hyprland.lua` era la config autogenerada de Hyprland 0.57.2. Se hizo copia de seguridad antes de editar.
+2. **Configuración de Hyprland:** se editaron las secciones de autostart, capas, layouts y keybinds del `.lua`; se añadieron reglas de workspace (11 master, 12 scrolling) y una regla de capa para desenfocar wofi.
+3. **Recarga y verificación:** tras cada cambio:
+   ```bash
+   luac -p ~/.config/hypr/hyprland.lua
+   hyprctl reload
+   hyprctl configerrors      # debe quedar vacío
+   hyprctl binds -j          # comprobar atajos registrados
+   ```
+4. **Barra y servicios:** Waybar se configuró con `~/.config/waybar/`; waybar, hyprpaper, hypridle, hyprpolkitagent y mako se habilitaron como servicios de usuario:
+   ```bash
+   systemctl --user enable --now waybar.service hyprpaper.service hypridle.service hyprpolkitagent.service mako.service
+   ```
+   y se movieron sus enlaces de `graphical-session.target.wants` a `hyprland-session.target.wants`.
+5. **Menú de apps:** se comprobó que `hyprlauncher -m` (modo dmenu) no muestra iconos, así que se pasó el menú a **wofi en modo dmenu** con CSS propio. Wofi va en modo ventana normal (`normal_window=true`) para que un clic fuera le quite el foco; un bind temporal de ratón no consumible detecta el clic fuera y cierra el menú. Los SVG de iconos se convierten a PNG con `rsvg-convert` porque el gdk-pixbuf del sistema no trae cargador SVG.
+6. **Scripts:** están en Python 3 con docstrings; se probaron con `--dump` (menú), espacios de trabajo temporales con ventanas `kitty --class wm-test` (gestor de ventanas), y capturas reales con `grim` (swappy).
+7. **Iconos de categoría:** se generaron una vez con `rsvg-convert` a partir de SVG con glifos de `JetBrainsMono Nerd Font`.
+
+---
+
+## 3. Atajos de teclado
+
+### Gestión de ventanas y espacios
+| Atajo | Acción |
+|---|---|
+| `SUPER + Q` | Abrir kitty |
+| `SUPER + E` | Abrir Dolphin |
+| `SUPER + R` | hyprlauncher normal (todas las apps) |
+| `SUPER + ALT + R` | Menú de aplicaciones por categorías con iconos |
+| `SUPER + C` | Cerrar ventana activa |
+| `SUPER + M` | Apagar / cerrar sesión (hyprshutdown) |
+| `SUPER + V` | Alternar flotante / mosaico |
+| `SUPER + P` | Pseudotiling |
+| `SUPER + J` | Alternar división (solo dwindle) |
+| `SUPER + L` | Bloquear pantalla (hyprlock) |
+| `SUPER + F` | Maximizar / restaurar (respeta barra y gaps) |
+| `SUPER + SHIFT + F` | Mover ventana activa a un espacio nuevo y pantalla completa |
+| `SUPER + SHIFT + ←/→/↑/↓` | Mover ventana a mitad izquierda/derecha/arriba/abajo |
+| `SUPER + +` / `SUPER + -` (y `+`/`-` del numérico) | Agrandar / encoger ventana |
+| `SUPER + ←/→/↑/↓` | Mover el foco entre ventanas |
+| `SUPER + 1…0` | Ir al espacio 1…10 |
+| `SUPER + SHIFT + 1…0` | Mover ventana activa al espacio 1…10 |
+| `SUPER + CTRL + ←/→/↑/↓` | Espacio anterior / siguiente (recorre los existentes) |
+| `SUPER + rueda del ratón` | Espacio siguiente / anterior |
+| `SUPER + S` | Mostrar/ocultar workspace especial `magic` |
+| `SUPER + SHIFT + S` | Mover ventana al workspace especial `magic` |
+| `SUPER + ALT + 1` / `SUPER + ALT + 2` | Ir al espacio 11 (master) / 12 (scrolling) |
+| `SUPER + ALT + SHIFT + 1` / `+ 2` | Mover ventana al espacio 11 / 12 |
+| `SUPER + ALT + ←/→/↑/↓` | Según layout: master = orientar maestra; scrolling = columna/ventana anterior-siguiente |
+| `SUPER + ALT + C` | Master: orientación centrada · Scrolling: centrar columna |
+| `SUPER + ALT + M` | Master: intercambiar con la maestra · Scrolling: `promote` (ventana a columna propia) |
+| `SUPER + ALT + F` | Scrolling: ajustar columna activa a todo el ancho (`fit active`) |
+| `SUPER + arrastrar LMB/RMB` | Mover / redimensionar ventana |
+
+### Capturas, portapapeles, ventanas
+| Atajo | Acción |
+|---|---|
+| `Impr Pant` | Captura de región (slurp) → swappy |
+| `SUPER + Impr Pant` | Captura de la ventana activa → swappy |
+| `SUPER + SHIFT + Impr Pant` | Captura de la pantalla completa → swappy |
+| `ALT + Tab` | Selector de ventanas abiertas (wofi con iconos) |
+| `SUPER + SHIFT + V` | Historial del portapapeles estilizado (cliphist + wofi) |
+| `SUPER + SHIFT + C` | Cuentagotas: copia el color (hex) al portapapeles y avisa |
+| `SUPER + SHIFT + E` | Selector de emojis (búsqueda por palabras; copia al portapapeles) |
+| `SUPER + ALT + N` | Activar/desactivar modo No molestar (también clic en la campana de Waybar) |
+| `SUPER + SHIFT + R` | Grabar / detener grabación del monitor completo (wf-recorder) |
+| `SUPER + ALT + SHIFT + R` | Grabar / detener grabación de una región (slurp) |
+
+### Multimedia
+`XF86AudioRaiseVolume`, `XF86AudioLowerVolume`, `XF86AudioMute`, `XF86AudioMicMute`, `XF86AudioNext/Pause/Play/Prev`, `XF86MonBrightnessUp/Down` (volumen con `wpctl`, reproductor con `playerctl`).
+
+### Waybar (ratón)
+- **Logo Arch (izquierda):** clic izquierdo → menú por categorías; clic derecho → hyprlauncher normal.
+- **Espacios:** clic para cambiar.
+- **MPRIS:** clic play/pausa, rueda siguiente/anterior.
+- **CPU:** clic → `kitty -e htop`.
+- **Red:** clic → `nm-connection-editor`.
+- **Volumen:** rueda ±5 %, clic silenciar, clic derecho → `kitty -e alsamixer`.
+- **Reloj:** tooltip con calendario; clic → notificación con la fecha.
+- **Apagar (⏻):** clic → `hyprshutdown`.
+
+---
+
+## 4. Guía de uso por componente
+
+### Menú de aplicaciones por categorías (`SUPER+ALT+R` / logo Waybar)
+- Categorías: Recientes (según caché de hyprlauncher), Desarrollo, Juegos, Gráficos, Multimedia, Oficina, Internet, Sistema, Utilidades, Otros y Todas las aplicaciones.
+- Listas ordenadas alfabéticamente; «Volver» para regresar; si hay más de 45 apps se dividen en rangos (Todas → A–N / O–Z).
+- Se escribe para filtrar, `Enter`/clic para lanzar, `Esc` o **clic fuera** para cerrar. El clic fuera da el foco a la ventana pulsada.
+- Mientras el menú está abierto se pone `follow_mouse=0` temporalmente y se instala un bind no consumible de clic izquierdo; al cerrar se restaura todo.
+- Si un archivo `.desktop` no tiene icono propio, se usa la ficha genérica (`cat-generica.png`).
+- Para depurar sin abrir la interfaz:
+  ```bash
+  ~/.local/bin/hyprlauncher-menu --dump | less
+  ```
+- Para cambiar categorías u orden de prioridad: editar la lista `CATEGORIAS` al principio de `~/.local/bin/hyprlauncher-menu`.
+
+### Selector de ventanas (`ALT+Tab`)
+- Abre wofi con la lista de ventanas abiertas, ordenadas por foco reciente (`focusHistoryID`).
+- Muestra icono, título recortado, workspace `(ws N)` y marca `●` en la activa; se filtra escribiendo.
+- Al elegir, enfoca la ventana con `hl.dsp.focus({ window = "address:0x…" })` (cambia de workspace si hace falta).
+- Reutiliza el cierre por `Esc`/clic fuera y el lock para evitar abrir dos selectores.
+
+### Gestor de ventanas (`~/.local/bin/hypr-window-manager`)
+- **Mitades con dwindle:** reorganiza el árbol (`movetoroot` → `togglesplit`/`swapsplit` → `splitratio 1.0 exact`) para dejar la activa en esa mitad y el resto en la otra. Respeta la división.
+- **Master (espacio 11):** orienta la maestra al lado pedido y convierte la activa en maestra si era esclava.
+- **Ventana sola:** la coloca flotante en la mitad; repetir la misma mitad la devuelve a modo ventana (tiling completo).
+- **Pantalla nueva:** mueve la activa al siguiente número de workspace tras el mayor existente, la sigue y la pone a pantalla completa.
+- **`crecer` / `encoger`:**
+  - Flotante: ±60 px alrededor del centro, limitado al área útil (barra de 44 px y gaps de 20 px descontados; nunca sale de `[20..1900] × [64..1060]`, mínimo 120 px).
+  - Dwindle: ajusta la proporción de la división (±60 px, elige el signo según la posición).
+  - Master: ajusta `mfact` (maestra/esclavas) ±0.03.
+  - Scrolling: `colresize ±0.03` de la columna activa.
+  - En scrolling, las mitades no aplican; en master las mitades sí funcionan.
+- Constantes ajustables al principio del script: `PASO = 60`, `GAP_DEFECTO = 20`, `MIN_TAM = 120`.
+- Espera a que terminen las animaciones antes de medir geometría (evita errores si se pulsa rápido).
+
+### Selector de emojis (`SUPER+SHIFT+E`)
+- `~/.local/bin/hyprlauncher-menu --emoji` muestra una lista de emojis con palabras clave en español (sonrisa, fuego, corazón, ok…).
+- Se filtra escribiendo, `Enter`/clic copia el emoji al portapapeles con `wl-copy`, `Esc`/clic fuera cierra.
+- Lista editable en la constante `EMOJIS` de `~/.local/bin/hyprlauncher-menu` (pares `("😀", "palabras clave")`).
+
+### Historial del portapapeles (`SUPER+SHIFT+V`)
+- `~/.local/bin/hyprlauncher-menu --clipboard` lista `cliphist list` en el mismo wofi estilizado, con icono de Oficina para texto y de Gráficos para imágenes/binarios.
+- Se filtra escribiendo; `Enter`/clic decodifica la entrada (`cliphist decode <id>`) y la copia con `wl-copy`; `Esc`/clic fuera cierra.
+- Los vigilantes `wl-paste --type text|image --watch cliphist store` se lanzan en el autostart de Hyprland.
+
+### Modo No molestar (`SUPER+ALT+N` / campana de Waybar)
+- En `~/.config/mako/config` se define `[mode=do-not-disturb]` con `invisible=1`.
+- `~/.local/bin/hypr-dnd --toggle` ejecuta `makoctl mode -t do-not-disturb` y manda la señal 8 a Waybar para refrescar el módulo al instante; `--status` devuelve JSON (`text`, `tooltip`, `class`) para `custom/dnd`.
+- En Waybar aparece una campana: `󰂚` gris cuando está desactivado y `󰂛` ámbar cuando está activo; clic para alternar. La variable `MODO = "do-not-disturb"` está en el script.
+
+### Grabación de pantalla (`SUPER+SHIFT+R` / `SUPER+ALT+SHIFT+R`)
+- Requiere `wf-recorder` (instalado) + `slurp`; los vídeos van a `~/Vídeos/Grabaciones/grabacion-AAAAMMDD-HHMMSS.mp4`.
+- `~/.local/bin/hypr-record pantalla` graba el monitor enfocado; `region` pide selección con `slurp`; cualquier atajo detiene si ya hay una grabación en curso. `--stop` detiene (clic en el indicador de Waybar) y `--status` devuelve JSON para `custom/rec`.
+- Codificación: `libx264`, `crf=23`, `preset=veryfast`; al detener se envía SIGINT a wf-recorder para que cierre el MP4 y se avisa con notificación de la ruta guardada.
+- En Waybar hay un punto `` rojo parpadeante solo mientras se graba (módulo `custom/rec`, señal 9); clic para detener.
+- Para grabar también audio: añadir `-a` (o `-a<dispositivo>`) a la orden de `wf-recorder` en el script (el `wpctl status` muestra los dispositivos; por defecto usa la salida de audio).
+
+### Workspaces persistentes en Waybar
+- `hyprland/workspaces` tiene `"persistent-workspaces": { "*": 5 }`: los espacios 1–5 se muestran siempre en la barra aunque estén vacíos.
+- Los espacios 11 (master) y 12 (scrolling) aparecen cuando tienen ventanas o están activos.
+
+### Cuentagotas de color (`SUPER+SHIFT+C`)
+- Ejecuta `hyprpicker -a -n -l`: congela pantalla, lupa para elegir píxel, copia el hex en minúsculas al portapapeles y manda notificación con el color.
+
+### Reglas de ventanas por aplicación (`hyprland.lua`)
+- **`dialogos-flotantes`**: `float = true` y `center = true` para clases `nm-connection-editor`, `system-config-printer`, `xdg-desktop-portal-gtk`, `xdg-desktop-portal-kde` y `swappy`.
+- **`picture-in-picture`**: ventanas cuyo título contiene `Picture-in-Picture` / `Picture in Picture` se abren flotantes, centradas y con `keep_aspect_ratio = true`.
+- Para añadir más: crear otro `hl.window_rule({ name = "...", match = { class = "^regex$" }, float = true, center = true })` en `hyprland.lua` y recargar.
+- Waybar también tiene desenfoque tipo cristal con la regla de capa `waybar-blur` (`namespace = "^waybar$"`, `blur = true`, `ignore_alpha = 0.5`).
+
+### Capturas con swappy
+- `Impr Pant` (región, con `slurp -d`), `SUPER+Impr Pant` (ventana activa, geometría de `hyprctl activewindow`) y `SUPER+Shift+Impr Pant` (monitor enfocado).
+- La imagen se pasa por tubería a `swappy -f -`; en swappy: `Ctrl+S` guarda, `Ctrl+C` copia, hay herramientas de anotación.
+- Guardado en `~/Imágenes/Capturas/captura-AAAAMMDD-HHMMSS.png` según `~/.config/swappy/config`.
+- Si falta swappy, el script guarda directamente el PNG y manda aviso.
+
+### Barra Waybar
+- **Izquierda:** logo Arch, workspaces 1–5 (+11/12) con **iconos por aplicación** (`window-rewrite`: kitty 󰆍, Godot 󰊗, Brave/Chromium 󰈹, Dolphin 󰉋, Steam/ClusterTruck 󰓓, Discover 󰏖, OpenCode 󰚩), título de la ventana activa e indicador de teclado (`hyprland/language`: 󰌌 ES).
+- **Centro:** reproductor MPRIS.
+- **Derecha:** bandeja, Bluetooth, CPU, RAM, temperatura, **brillo**, **GPU**, red, volumen (`wireplumber`), **micrófono** (`custom/mic`), **inhibidor de inactividad**, grabación, No molestar, reloj y apagado.
+- **Tooltips ricos** en CPU (carga/frecuencia), RAM (usado/disponible/swap), red (IP, puerta de enlace, enlace y tráfico), audio (salida y dB), Bluetooth (controlador y dispositivos), GPU (VRAM, potencia, relojes, estado P) y reloj (calendario).
+- **Clic derecho:**
+  - red → `~/.local/bin/hypr-network-menu` (estado, activar/desactivar conexiones `nmcli`, editor);
+  - volumen → `~/.local/bin/hypr-mixer` (mezclador por aplicaciones);
+  - apagado → `~/.local/bin/hypr-session-menu` (bloquear, suspender, reiniciar, apagar, cerrar sesión);
+  - lanzador → `hyprlauncher`; Bluetooth → `bluedevil-wizard`.
+- **Brillo:** rueda del ratón o clic (±5 %), clic derecho → 100 %. **GPU:** solo tooltip informativo.
+- **Inhibidor de inactividad (`custom/idle`):** usa `~/.local/bin/hypr-idle status|toggle` (inhibición D-Bus `org.freedesktop.ScreenSaver` de hypridle con proceso auxiliar Gio; estado compartido con el panel de control). Ojo tachado `󰈉` = normal; ojo `󰈈` = pantalla siempre encendida. Señal `SIGRTMIN+10` a Waybar para refrescarlo.
+- **Micrófono:** si no hay micrófono real (este PC no tiene), el módulo queda vacío; si se conecta uno, muestra 󰍬 volumen o 󰍭 si está silenciado, con clic para silenciar/activar.
+- **Bluetooth:** sin adaptador (`/sys/class/bluetooth` no existe en este equipo) muestra 󰂲 y el tooltip «Sin adaptador Bluetooth»; el servicio `bluetooth.service` está habilitado por si se añade un dongle.
+- Colores en `~/.config/waybar/style.css`: **generado por matugen** desde `~/.config/matugen/templates/waybar.css` (paleta Material You oscura; fondo `surface_lowest` translúcido, acentos `primary`/`tertiary`, radio 14 px, `JetBrainsMono Nerd Font`). No editar `style.css` a mano: editar la plantilla y ejecutar matugen (o cambiar el fondo con `hypr-wallpaper`).
+- Recargar tras editar la plantilla:
+  ```bash
+  matugen image ~/Imágenes/fondos/fondo-aurora.png --prefer saturation --mode dark --config ~/.config/matugen/config.toml
+  systemctl --user restart waybar.service
+  ```
+- Señales de refresco: grabación `SIGRTMIN+9`, No molestar `+8`, inhibidor `+10`, brillo `+11`, micrófono `+12`.
+- Logs: `journalctl --user -u waybar -n 30`.
+
+### Animaciones (transiciones de espacio, ventanas, capas)
+- En `~/.config/hypr/hyprland.lua`, bloque `hl.animation(...)`:
+  - Transiciones de espacio: **`slidefade`** con curva `easeOutQuint` y `speed = 4` (antes eran `fade`, casi imperceptibles). Hojas: `workspaces`, `workspacesIn`, `workspacesOut`.
+  - Estilos válidos para espacios: `slide`, `slidevert`, `slidefade`, `slidefadevert`, `fade` (se puede añadir dirección/porcentaje, p. ej. `"slidefade 70%"`, o `"slidevert left"`).
+  - Ventanas: `windows`/`windowsIn` con muelle `easy` y `popin 87 %`; capas (Waybar, menús): `layers`/`layersIn` con `fade`; `global` y `border` con sus curvas.
+- Tras editar: `hyprctl reload && hyprctl configerrors`.
+
+### Fondo, idle, bloqueo y notificaciones
+- **hyprpaper 0.8.5** usa bloque `wallpaper { monitor = ...; path = ... }`; su IPC por `hyprctl` solo admite `hyprpaper wallpaper <monitor>,<ruta>` y `hyprpaper listactive` (ya no existen `preload`/`unload`/`listloaded`). El selector `hypr-wallpaper` lo usa así.
+- **hypridle (atenuado progresivo):** 240 s → brillo al 60 %; 270 s → brillo al 35 %; 300 s → `loginctl lock-session`; 360 s → DPMS off; al volver, `hypr-brightness --restore-dim` y DPMS on. El brillo base se guarda en `/run/user/1000/hypr-brightness-dim`.
+- **hypr-record** inhibe la inactividad mientras graba usando `org.freedesktop.ScreenSaver.Inhibit` de hypridle; el proceso auxiliar `hypr-record --inhibit-hold` (PyGObject/Gio) mantiene viva la conexión D-Bus hasta detener la grabación. Así una grabación larga no acaba grabando la pantalla de bloqueo.
+- **hyprlock:** fondo `fondo-aurora.png` con blur, reloj `$TIME`, fecha y campo de contraseña. El selector de fondo actualiza también la ruta de `hyprlock.conf`. Tras un cierre anómalo de hyprlock, Hyprland muestra la pantalla de error; se recupera con:
+  ```bash
+  hyprctl eval 'hl.clear_crashed_lockscreen()'
+  ```
+- **mako:** notificaciones oscuras debajo de la barra (`margin=54,12,12`); colores generados por matugen desde `~/.config/matugen/templates/mako.conf`; recargar con `makoctl reload` o `systemctl --user restart mako`.
+
+### Lanzador hyprlauncher (`SUPER+R`)
+- `~/.config/hypr/hyprlauncher.conf` tiene `show_apps_on_open = 1`, `default_finder = desktop`, `desktop_icons = 1`.
+- Se lanza como demonio en el autostart (`hyprlauncher -d`).
+- Su modo dmenu no muestra iconos (por eso el menú por categorías usa wofi). Tampoco cierra con clic fuera; se cierra con `Esc` o selección.
+
+### Layouts de prueba
+- **Espacio 11 = master** y **espacio 12 = scrolling**, definidos con:
+  ```lua
+  hl.workspace_rule({ workspace = "11", layout = "master" })
+  hl.workspace_rule({ workspace = "12", layout = "scrolling" })
+  ```
+- El resto de espacios usa `dwindle`.
+- Se pueden añadir más reglas o quitar estas en `~/.config/hypr/hyprland.lua`.
+
+### Godot
+- Binario: `~/.local/bin/Godot_v4.8-stable_linux.x86_64`, enlace `~/.local/bin/godot`; versión 4.8 stable.
+- Plantillas de exportación en `~/.local/share/godot/export_templates/4.8.stable/`.
+- Lanzador `~/.local/share/applications/godot.desktop`; icono `~/.local/share/icons/hicolor/scalable/apps/godot.svg`.
+
+### ClusterTruck (Steam Flatpak, juego de 32 bits)
+- ClusterTruck es un ejecutable Windows de 32 bits (`Clustertruck.exe`, PE32 i386) y se ejecuta con Proton 11.0 dentro del Steam Flatpak.
+- **Requisito**: tener instaladas las extensiones NVIDIA de 64 y 32 bits que coincidan con el driver del host:
+  ```bash
+  flatpak list --runtime | grep -i nvidia
+  # deben aparecer, con la misma versión:
+  # org.freedesktop.Platform.GL.nvidia-620-85-02   (64 bits)
+  # org.freedesktop.Platform.GL32.nvidia-620-85-02 (32 bits)
+  ```
+  Si falta la de 32 bits:
+  ```bash
+  sudo flatpak install flathub org.freedesktop.Platform.GL32.nvidia-620-85-02
+  ```
+  Sin ella, el sandbox de 32 bits usa el rasterizador software de Mesa (llvmpipe/lavapipe): el juego iba fatal y consumía 13–40× CPU. Tras actualizar el driver NVIDIA con `pacman`, ejecutar `flatpak update` para actualizar ambas extensiones.
+- **Topología de CPU**: ClusterTruck (Unity 5.3) crea decenas de hilos `Worker Thread` que se quedan al 100 % en CPUs con muchos hilos. En Steam: ClusterTruck → Propiedades → Opciones de lanzamiento:
+  ```
+  PROTON_CPU_TOPOLOGY=8 %command%
+  ```). Con esto el juego ve 8 CPUs (afinidad 0–7), reduce mucho el número de hilos y el consumo de CPU, y mantiene la fluidez.
+- Monitor configurado a **1920×1080@100 Hz** en `~/.config/hypr/hyprland.lua` (`mode = "1920x1080@100"`); verificado con `hyprctl monitors`.
+
+### Ajustes de Hyprland añadidos
+- **Smart gaps:** reglas `w[tv1]` y `f[1]` con `gaps_in = 0`, `gaps_out = 0` y reglas de ventana `no-gaps-wtv1`/`no-gaps-f1` (`border_size = 0`, `rounding = 0`): con una sola ventana en el espacio no hay huecos ni borde.
+- **Dwindle:** `force_split = 2` además de `preserve_split = true` (las ventanas nuevas van a la derecha/abajo).
+- **Pantalla completa real:** `SUPER+CTRL+F` → `hl.dsp.window.fullscreen({ action = "toggle" })` (oculta barra y huecos). `SUPER+F` sigue siendo maximizar/restaurar.
+- **Atajos nuevos:** `SUPER+Tab` overview; `SUPER+ALT+W` selector de fondo; `SUPER+ALT+V` mezclador de audio; teclas `XF86MonBrightnessUp/Down` → `hypr-brightness ±5`.
+- **Cursor:** `hl.env("XCURSOR_THEME", "breeze_cursors")` y `hyprctl setcursor breeze_cursors 24` en `hyprland.start` (coherente con Dolphin/Discover/KDE).
+- **Colores de borde:** `hyprland.lua` hace `local colores = require("colores")`; `~/.config/hypr/colores.lua` lo genera matugen con `primary` y `tertiary`.
+
+### Matugen (tema dinámico desde el fondo)
+- Configuración: `~/.config/matugen/config.toml` (sección `[config] reload_apps = false` y plantillas).
+- Plantillas en `~/.config/matugen/templates/`:
+  - `waybar.css` → `~/.config/waybar/style.css` (hook: `pkill -SIGUSR2 -x waybar`)
+  - `wofi.css` → `~/.config/wofi/hypr-menu.css`
+  - `mako.conf` → `~/.config/mako/config` (hook: `makoctl reload`)
+  - `hypr-colores.lua` → `~/.config/hypr/colores.lua` (hook: `hyprctl reload`)
+  - `quickshell-colores.js` → `~/.config/quickshell/overview/Colores.js` (hook: `hypr-overview --restart`)
+- Regenerar a mano:
+  ```bash
+  matugen image ~/Imágenes/fondos/fondo-aurora.png --prefer saturation --mode dark --config ~/.config/matugen/config.toml
+  ```
+- Sintaxis de plantilla: `{{colors.primary.default.hex}}`, `{{colors.primary.default.hex_stripped}}`, `{{colors.surface_container_lowest.default.rgb}}`, etc. En CSS/Wofi se usan `@define-color` y `alpha(@color, 0.85)` (GTK3 CSS); en QML los colores con alfa van como `#AARRGGBB`.
+- No editar los archivos generados (`style.css`, `hypr-menu.css`, `config` de mako, `colores.lua`, `Colores.js`) si se quiere conservar el cambio: editar la plantilla correspondiente.
+
+### Brillo de pantalla (`hypr-brightness`)
+- Controla el brillo del monitor AMZ C27M2020 por **DDC/CI** con `ddcutil -d 1 --sleep-multiplier 0.5` (bus `/dev/i2c-3`; el usuario tiene ACL `rw-` en `/dev/i2c-*`, no hace falta `sudo`); si no hay DDC intenta `brightnessctl`.
+- Uso: `hypr-brightness +5`, `-5`, `set 50`, `50`; `--dim PCT` y `--restore-dim` (los usa hypridle); `--status` (JSON para Waybar). Brillo mínimo 5 %, máximo 100 %; aviso OSD con barra en mako (reemplaza el anterior) y señal `+11` a Waybar.
+- El módulo `custom/brightness` de Waybar muestra `󰃟 NN%`; rueda o clic ±5 %, clic derecho → 100 %.
+- Si en el futuro se pierden los permisos de `/dev/i2c-*`: añadir `tu_usuario` al grupo `i2c` (`sudo usermod -aG i2c tu_usuario`, cerrar sesión) o crear regla udev; comprobar con `ddcutil detect --brief`.
+
+### Mezclador de audio por aplicaciones (`hypr-mixer`)
+- `SUPER+ALT+V` o clic derecho en el volumen de Waybar (también clic derecho del icono de micrófono).
+- Lee `pactl -f json list sink-inputs`, `list sinks` y `list sources` (PipeWire/PulseAudio). Lista:
+  - salida maestra (`@DEFAULT_SINK@`);
+  - cada aplicación con audio (`application.name` + `media.name` si existe) con volumen y mute;
+  - micrófonos reales (se excluyen los `.monitor`; en este PC no hay micrófono).
+- Acciones por elemento: deslizador zenity (0–150 % salida/apps, 0–100 % micro), ±5 %, silenciar/activar, volver. `--list` imprime el estado en JSON (útil para depurar).
+- El módulo `wireplumber` de Waybar controla la salida (rueda ±5 %, clic silenciar); `custom/mic` muestra el micrófono real (señal `+12`).
+
+### Otros scripts de escritorio
+- `~/.local/bin/hypr-gpu-info`: JSON para `custom/gpu` con `nvidia-smi` (uso, temperatura, VRAM, potencia, relojes, estado P); clase `hot` si ≥80 °C/95 %.
+- `~/.local/bin/hypr-mic-status`: JSON para `custom/mic` (texto vacío y clase `no-source` si no hay micrófono real).
+- `~/.local/bin/hypr-network-menu`: menú de red con `nmcli` (estado de dispositivos, IP, activar/desactivar conexiones, abrir `nm-connection-editor`); `--list` para depurar.
+- `~/.local/bin/hypr-session-menu`: menú de sesión (bloquear, suspender, reiniciar, apagar, cerrar sesión; confirmación zenity en las destructivas).
+- `~/.local/bin/hypr-ui.py`: utilidades compartidas (reutiliza `hyprlauncher-menu.elegir` para wofi estilizado, `notificar`, `confirmar`, `escalar`, `barra`). Los scripts nuevos la importan.
+
+### Selector de fondo de pantalla (`hypr-wallpaper`)
+- `SUPER+ALT+W` abre wofi con los fondos de `~/Imágenes/fondos/` (vista previa de imagen, marca `●` en el actual). También acepta `--set RUTA` y `--list`.
+- Al elegir: aplica con `hyprctl hyprpaper wallpaper HDMI-A-1,<ruta>` (hyprpaper 0.8.5), actualiza `~/.config/hypr/hyprpaper.conf` y la ruta de fondo de `~/.config/hypr/hyprlock.conf`, ejecuta matugen (regenera Waybar/wofi/mako/Hyprland/Quickshell y recarga cada uno) y avisa.
+- Añadir fondos = copiar imágenes a `~/Imágenes/fondos/` y volver a abrir el selector.
+
+### Overview de espacios con Quickshell (`SUPER+Tab`)
+- Configuración QML: `~/.config/quickshell/overview/shell.qml` (+ `Colores.js` generado por matugen). Se lanza al iniciar Hyprland con `~/.local/bin/hypr-overview --start` y también bajo demanda.
+- Ventana `PanelWindow` de capa overlay a pantalla completa (focusable, `Esc` o clic en el fondo cierra; `SUPER+Tab` alterna). Muestra tarjetas por espacio 1–5 y los existentes (11/12, etc.) con las ventanas de cada uno; clic en una ventana la enfoca con `hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "address:0x..." }))'`, clic en la cabecera de un espacio lo enfoca; refresca cada 0,9 s con `hyprctl -j workspaces/clients`.
+- Cabecera con reloj/fecha en español y botones rápidos: **Bloquear**, **Fondo** (`hypr-wallpaper`), **Sesión** (`hypr-session-menu`).
+- IPC: `~/.local/bin/hypr-overview [toggle|open|close|status|--start|--restart]` → `qs ipc -c overview call overview ...`; instancia: `qs list --all`.
+- Aviso: Quickshell 0.3.2 avisa de que está compilado contra Qt 6.12.0 y el sistema tiene 6.12.1; funciona, pero si diera problemas hay que reconstruir/actualizar el paquete.
+
+### Panel de control gráfico (`SUPER+ALT+D`)
+- QML en `~/.config/quickshell/panel/shell.qml` + `Deslizador.qml` + `Colores.js` (generado por matugen). Se lanza al iniciar Hyprland con `~/.local/bin/hypr-panel --start` y también bajo demanda.
+- `~/.local/bin/hypr-panel [toggle|open|close|status|--start|--restart]` controla la instancia Quickshell `panel` (IPC `qs ipc -c panel call panel ...`). Atajo `SUPER+ALT+D`; `Esc`, clic en el fondo o `SUPER+ALT+D` cierran.
+- **Cabecera:** título, `Hyprland · GPU · modo del monitor`, muestras de la paleta matugen, botón **󰌌 Atajos** (abre el editor de atajos), botón **󰋖 Ayuda** (cierra el panel y abre la ayuda), reloj y fecha.
+- **Atajos de teclado:** botón «Atajos» → lista de 68 acciones predefinidas agrupadas (Aplicaciones, Ventanas, Espacios, Layout, Paneles, Escritorio, Sistema y Capturas) con su combinación actual, chips de filtro por grupo y sección **Personalizados**. «Cambiar» entra en modo captura (con `ShortcutInhibitor` de Quickshell para que Hyprland no dispare atajos mientras se pulsa la nueva combinación); `Esc` cancela la captura y, sin captura ni diálogo, vuelve al panel. Los cambios de acciones predefinidas se guardan en `~/.config/hypr/atajos_usuario.lua` y los atajos nuevos (cualquier aplicación o comando) en `~/.config/hypr/atajos_custom.lua`; ambos se aplican con `hyprctl reload`. `hyprland.lua` carga los primeros con `require("atajos_usuario")` mediante el helper `atajo(id, por_defecto)` y registra los nuevos con `hl.bind(tecla, hl.dsp.exec_cmd(comando))`. Botón «+ Nuevo atajo» que abre un **selector gráfico de aplicaciones instaladas** (con buscador, iconos, nombre y descripción; lee los `.desktop` del sistema y de Flatpak): se elige la aplicación, se pulsa «Capturar tecla», se ajusta el nombre si se quiere y se pulsa «Crear atajo», sin escribir comandos. Hay un enlace discreto «Modo avanzado» para comandos manuales. «Reset» en predefinidos modificados, «Borrar» en personalizados y «Restablecer predefinidos»; validación de modificador mínimo, duplicados entre acciones/atajos nuevos y conflictos con atajos activos. La ayuda `F1` es personalizable, pero `SUPER+F1` queda fijo como atajo alternativo. Por consola: `hypr-atajos --list`, `--apps`, `--set ID "SUPER + Return"`, `--reset ID`, `--reset-all`, `--add-app ETIQUETA ID_APP TECLA`, `--add-custom ETIQUETA COMANDO TECLA`, `--del-custom ID`; IPC del panel: `qs ipc -c panel call panel openAtajos|closeAtajos|setShortcut <id> <tecla>|resetShortcut <id>|resetAllShortcuts|openNewShortcutDialog|closeNewShortcutDialog|selectAppById <id_app>|addAppShortcut <etiqueta> <id_app> <tecla>|addCustomShortcut <etiqueta> <comando> <tecla>|deleteCustomShortcut <id>`.
+- **Audio:** deslizador de salida maestra (0–150 %, botón de mute), micrófono real si existe (en este PC no hay: «Sin micrófono conectado») y lista **por aplicaciones** con audio (`pactl -f json list sink-inputs`): nombre, media, deslizador 0–150 % y botón de mute por app. Los cambios se aplican con `pactl set-sink-volume @DEFAULT_SINK@`, `set-sink-input-volume <id>`, `set-source-volume @DEFAULT_SOURCE@` y sus `set-*-mute`; el refresco automático (1,8 s) se pausa mientras se arrastra un deslizador.
+- **Pantalla:** deslizador de brillo DDC/CI (5–100 %; lee con `hypr-brightness --status` al abrir y aplica con `hypr-brightness set N`), nombre del monitor, modo (`1920×1080 @ 100 Hz`) y etiqueta DDC/CI.
+- **Acciones:** botones con estado activo para **No molestar**, **Inhibir inactividad**, **Grabar pantalla** (*Detener grabación* mientras graba) y **Grabar región**; **Bloquear**, **Overview**, **Fondo de pantalla**, **Sesión** (cierran el panel y lanzan el script correspondiente), y mantenimiento **Recargar Hyprland** / **Reiniciar Waybar**.
+- **Sistema:** tarjetas de CPU (uso, temperatura, carga), RAM (usado/total), GPU (uso, temp, VRAM, potencia, P-state), Red (interfaz, IP, velocidad), Monitor y Sesión (uptime y fondo actual).
+- **Atajos** de referencia en el panel y pie con ayuda.
+- `~/.local/bin/hypr-panel-data` genera el JSON de estado (PipeWire/PulseAudio, DND, grabación, inhibidor, CPU con delta en `/run/user/1000/hypr-panel-cpu`, RAM, `nvidia-smi`, red con `ip`, `hyprctl -j monitors`, fondo y uptime). No consulta DDC/CI para no meter latencia en el refresco.
+- `~/.local/bin/hypr-idle [toggle|on|off|status|--hold]`: inhibidor compartido por Waybar (`custom/idle`) y el panel; usa `org.freedesktop.ScreenSaver.Inhibit`/`UnInhibit` de hypridle y guarda cookie/PID en `/run/user/1000/hypr-idle.state`.
+- IPC extra del panel para automatizar acciones: `qs ipc -c panel call panel ejecutar <id>` con ids `ayuda`, `dnd`, `idle`, `rec`, `region`, `lock`, `overview`, `wallpaper`, `session`, `reload_hypr`, `reload_waybar`.
+- Matugen tiene `[templates.quickshell_panel]` (mismo `quickshell-colores.js` → `panel/Colores.js`, hook `hypr-panel --restart`). Tras editar el QML: `hypr-panel --restart` y mirar `qs list --all` / `/run/user/1000/quickshell/by-id/*/log.log`.
+
+### Ventana de ayuda (`SUPER+F1`)
+- QML en `~/.config/quickshell/ayuda/shell.qml` + `Colores.js` (generado por matugen). Se lanza al iniciar Hyprland con `~/.local/bin/hypr-ayuda --start` y también bajo demanda.
+- Atajos **`F1`** y **`SUPER+F1`** (dos binds en `hyprland.lua`: `hl.bind("F1", ...)` y `hl.bind(mainMod .. " + F1", ...)`) → `~/.local/bin/hypr-ayuda toggle`. `Esc`, clic en el fondo, `F1` o `SUPER+F1` la cierran. Desde el panel de control también se abre con el botón **Ayuda** de la cabecera.
+- `~/.local/bin/hypr-ayuda [toggle|open|close|status|--start|--restart]` controla la instancia Quickshell `ayuda` (IPC `qs ipc -c ayuda call ayuda ...`).
+- La cabecera y el pie quedan fijos; el contenido central es desplazable con la **rueda del ratón / touchpad** o haciendo clic en la barra lateral de desplazamiento (indicador a la derecha). IPC extra: `qs ipc -c ayuda call ayuda irAlInicio|irAlFinal|desplazar <y>`.
+- Contenido (todo en una tarjeta oscura a dos columnas con la paleta matugen, con filas y textos más amplios):
+  - **Ventanas y espacios:** terminal, Dolphin, lanzadores, cerrar, flotante, maximizar, pantalla completa real, foco, espacios 1–10 y 11/12, mover ventanas, layouts master/scrolling, mitades KDE, scratchpad, overview y Alt+Tab.
+  - **Ratón y gestos:** mover/redimensionar con SUPER, rueda con SUPER y gesto de 3 dedos.
+  - **Escritorio y sistema:** aviso/ayuda, panel, fondos, mezclador, bloqueo, apagado, No molestar, cuentagotas, emojis, portapapeles, capturas (región/ventana/monitor), grabación (pantalla/región), teclas multimedia y de brillo.
+  - **Cómo usar el escritorio:** 8 consejos (lanzar apps, panel, overview, fondos con matugen, swappy, grabación, atenuado/bloqueo automático e inhibidor, y clics de Waybar).
+  - Pie con la ruta de esta guía completa.
+- Matugen tiene `[templates.quickshell_ayuda]` (mismo `quickshell-colores.js` → `ayuda/Colores.js`, hook `hypr-ayuda --restart`).
+
+### Atajos personalizables (`hypr-atajos`)
+- Registro de 68 acciones predefinidas en `~/.local/bin/hypr-atajos` (grupos Aplicaciones, Ventanas, Espacios, Layout, Paneles, Escritorio, Sistema y Capturas), overrides en `~/.config/hypr/atajos_usuario.lua` (`return { ["id"] = "SUPER + ...", }`) y atajos nuevos de aplicaciones/comandos en `~/.config/hypr/atajos_custom.lua` (`return { { id = "custom_1", etiqueta = "...", tecla = "SUPER + K", comando = "...", icono = "/ruta/icono.svg" }, }`). `hyprland.lua` hace `require("atajos_usuario")` con `pcall` (si falta el archivo usa los valores por defecto), envuelve los binds con `atajo("id", "por_defecto")` y carga `require("atajos_custom")` para registrar cada atajo nuevo con `hl.dsp.exec_cmd(comando)`.
+- Selector gráfico de aplicaciones: `hypr-atajos --apps` devuelve JSON con las aplicaciones `.desktop` instaladas (sistema, usuario, Flatpak, Snap y `XDG_DATA_DIRS`) con `id`, `nombre`, `comentario`, `icono`, `iconoRuta` (resuelta en `/usr/share/icons`, Flatpak, etc.), `comando`, `categorias` y `busqueda` normalizada sin tildes. `--add-app ETIQUETA ID_APP TECLA` crea el atajo a partir de esa app (guarda comando e icono); `--add-custom ETIQUETA COMANDO TECLA` sigue disponible para el modo avanzado.
+- Comandos: `hypr-atajos --list` (JSON), `--apps`, `--set ID TECLA`, `--reset ID`, `--reset-all`, `--add-app ETIQUETA ID_APP TECLA`, `--add-custom ETIQUETA COMANDO TECLA`, `--del-custom ID`, con `--no-reload` opcional. `--set`/`--add-app`/`--add-custom` normalizan modificadores, comprueban conflictos con otras acciones, atajos nuevos y atajos activos (`hyprctl -j binds`), y revierten si `hyprctl reload`/`configerrors` fallan. `--reset-all` restablece solo los predefinidos y conserva los personalizados.
+- En el panel: `SUPER+ALT+D` → botón **Atajos** → «+ Nuevo atajo» abre un diálogo gráfico con buscador de aplicaciones (iconos, nombre y descripción), vista previa de la app elegida, campo de nombre, captura de teclas con `Item { Keys.onPressed }` y `ShortcutInhibitor`, y botón «Crear atajo». No hace falta escribir comandos; el enlace «Modo avanzado» permite introducir uno manualmente si se desea. En la lista de atajos personalizados se muestra el icono de la app. También se puede automatizar por IPC (`qs ipc -c panel call panel openAtajos`, `openNewShortcutDialog`, `selectAppById`, `addAppShortcut`, `setShortcut`, ...).
+
+
+---
+
+## 5. Comandos de mantenimiento
+
+```bash
+# Recargar Hyprland y comprobar errores
+hyprctl reload && hyprctl configerrors
+
+# Ver atajos registrados (JSON)
+hyprctl binds -j | python3 -m json.tool | less
+
+# Servicios de usuario
+systemctl --user status waybar hyprpaper hypridle hyprpolkitagent mako
+systemctl --user restart waybar
+systemctl --user restart hyprpaper
+systemctl --user restart mako
+
+# Comprobar que los scripts compilan
+python3 -m py_compile ~/.local/bin/hyprlauncher-menu ~/.local/bin/hypr-window-manager ~/.local/bin/hypr-screenshot \
+  ~/.local/bin/hypr_ui.py ~/.local/bin/hypr-brightness ~/.local/bin/hypr-gpu-info ~/.local/bin/hypr-mic-status \
+  ~/.local/bin/hypr-mixer ~/.local/bin/hypr-wallpaper ~/.local/bin/hypr-network-menu ~/.local/bin/hypr-session-menu \
+  ~/.local/bin/hypr-overview ~/.local/bin/hypr-record ~/.local/bin/hypr-idle ~/.local/bin/hypr-panel-data ~/.local/bin/hypr-panel \
+  ~/.local/bin/hypr-ayuda
+luac -p ~/.config/hypr/hyprland.lua
+
+# Depurar el menú de apps sin abrirlo
+~/.local/bin/hyprlauncher-menu --dump
+
+# Estado de los scripts nuevos
+~/.local/bin/hypr-brightness --status
+~/.local/bin/hypr-gpu-info
+~/.local/bin/hypr-mixer --list
+~/.local/bin/hypr-wallpaper --list
+~/.local/bin/hypr-network-menu --list
+~/.local/bin/hypr-overview status
+~/.local/bin/hypr-panel status
+~/.local/bin/hypr-ayuda status
+~/.local/bin/hypr-idle status
+~/.local/bin/hypr-panel-data | python3 -m json.tool
+qs list --all
+qs ipc -c panel show
+qs ipc -c ayuda show
+qs ipc -c panel call panel ejecutar dnd   # probar acción del panel
+ddcutil -d 1 --sleep-multiplier 0.5 getvcp 10 --brief
+hyprctl hyprpaper listactive
+
+# Regenerar tema con matugen
+matugen image ~/Imágenes/fondos/fondo-aurora.png --prefer saturation --mode dark --config ~/.config/matugen/config.toml
+systemctl --user restart waybar mako hypridle
+
+# Ver qué layout tiene un espacio
+hyprctl -j workspaces | python3 -c 'import sys,json; print([(w["id"], w.get("tiledLayout")) for w in json.load(sys.stdin)])'
+
+# Espacios actuales y ventanas
+hyprctl workspaces -j
+hyprctl clients -j
+```
+
+### Si algo va mal
+- **La barra no aparece:** `systemctl --user restart waybar` y mirar `journalctl --user -u waybar`.
+- **No hay fondo:** `systemctl --user restart hyprpaper`.
+- **El menú de apps no sale:** comprobar que no queda un lock viejo (`rm -f /run/user/1000/hyprlauncher-menu.lock`) y que hay un solo wofi (`pgrep -a wofi`).
+- **El menú no cierra al clic fuera:** comprobar que existe el bind temporal solo mientras está abierto (se crea y destruye solo).
+- **Pantalla de “lockscreen app died”:** `hyprctl eval 'hl.clear_crashed_lockscreen()'` desde otra TTY (o reiniciar).
+- **El overview no abre:** `hypr-overview --restart` y mirar `qs list --all`; si Quickshell falla tras actualizar Qt, revisar `/run/user/1000/quickshell/by-id/*/log.log`.
+- **El panel de control no sale o no refresca:** `hypr-panel --restart`; comprobar `qs list --all` (deben aparecer `overview`, `panel` y `ayuda`), `qs ipc -c panel show` y los logs de Quickshell.
+- **Diálogo «Quickshell has crashed» al recargar/cerrar:** se debía al `Shortcut` de QML (Escape) con el desajuste Qt 6.12.0/6.12.1 del paquete: `QQuickShortcut::~QQuickShortcut` segfaultaba al destruir la configuración (recarga en caliente o `qs kill`). Se sustituyó en `overview`, `panel` y `ayuda` por un `Item` con `Keys.onPressed` + `forceActiveFocus()` al abrir; ya no aparecen diálogos de crash al recargar ni al reiniciar las instancias. Los informes antiguos de `~/.cache/quickshell/crashes/` se borraron. Si en el futuro Quickshell vuelve a avisar de la versión de Qt, conviene reconstruir/actualizar el paquete.
+- **La ayuda no sale con F1 / SUPER+F1:** `hypr-ayuda --restart` y `qs ipc -c ayuda show`; comprobar que `hyprctl binds -j` incluye `F1` con `modmask: 0` y `modmask: 64` (SUPER). Si se editó `hyprland.lua`, ejecutar `hyprctl reload`.
+- **El brillo no cambia:** `ddcutil detect --brief` debe ver el monitor en `/dev/i2c-3`; comprobar permisos (`getfacl /dev/i2c-3`) y el estado con `hypr-brightness --status`.
+- **Sin sonido en el mezclador:** comprobar `systemctl --user is-active pipewire pipewire-pulse wireplumber` y `hypr-mixer --list`.
+- **Los menús wofi no salen:** comprobar que no queda un lock viejo (`rm -f /run/user/1000/hyprlauncher-menu.lock`) y que no hay un wofi colgado (`pgrep -a wofi`); `pkill -x wofi`.
+- **matugen no actualiza la barra/wofi:** ejecutarlo a mano y mirar `journalctl --user -u waybar -n 30`; los CSS generados deben conservar `@define-color` y `alpha(...)`.
+- **Restaurar una configuración anterior:** guarda siempre una copia antes de editar (`cp archivo archivo.bak-AAAAMMDD-HHMM`); para volver atrás, cópiala sobre el archivo original y recarga Hyprland/servicios.
+
+---
+
+## 6. Notas y cosas pendientes
+
+- `input:layers_hog_keyboard_focus` / `layers_hog_keyboard_focus` no hace nada en Hyprland 0.57 (opción residual); se quitó del `.lua`.
+- En **scrolling** no están implementadas las mitades (`SUPER+SHIFT+flechas` no hace nada); en **master** sí funcionan y además se añadió `mfact` con `+/-`.
+- El `+`/`-` en master ajusta la proporción maestra/esclavas (no el reparto vertical entre esclavas individuales).
+- El monitor está fijado a **1920×1080@100 Hz** en `hl.monitor({ mode = "1920x1080@100", ... })` de `~/.config/hypr/hyprland.lua` (antes `preferred` lo dejaba a 60 Hz). Ajústalo a tu panel; si tu monitor no soporta VRR (`vrrCapable: no`), déjalo en `misc:vrr = 0`.
+- **Bluetooth:** el equipo no tiene adaptador (`/sys/class/bluetooth` no existe; `bluetooth.service` se omite por `ConditionPathIsDirectory`). `bluez`, `bluez-utils` y `bluedevil` están instalados y el servicio habilitado; al añadir un dongle USB debería funcionar el módulo y `bluedevil-wizard`.
+- **Micrófono:** no hay ninguna fuente real en PipeWire (solo monitores de los sinks), por eso `custom/mic` se oculta y el mezclador solo muestra salidas y aplicaciones. Al conectar un micro aparecerá solo.
+- **Quickshell:** 0.3.2 avisa de que fue compilado con Qt 6.12.0 y el sistema tiene 6.12.1; el overview, el panel y la ayuda funcionan, pero conviene actualizar el paquete cuando haya rebuild. Hay tres instancias Quickshell (`overview`, `panel` y `ayuda`), cada una con su IPC y su `Colores.js` generado por matugen. No usar `Shortcut` de QML en estas configuraciones: con este desajuste de Qt provoca segfault en `QQuickShortcut` al recargar/cerrar; para `Escape` se usa `Item { Keys.onPressed: ... }` con `forceActiveFocus()`.
+- **Panel de control:** el módulo `custom/idle` de Waybar y el panel comparten `hypr-idle` (estado real de inhibición); antes Waybar usaba el `idle_inhibitor` nativo con inhibición Wayland. `hypr-panel-data` guarda el delta de CPU en `/run/user/1000/hypr-panel-cpu`; no incluye brillo (se consulta aparte con `hypr-brightness --status`).
+- **hyprpaper:** la versión 0.8.5 usa IPC nuevo; `hyprctl hyprpaper` solo acepta `wallpaper` y `listactive` (no `preload`/`unload`/`listloaded`).
+- **Waybar:** el módulo `bluetooth` escribe una vez «no bluetooth controller found» al arrancar (normal sin adaptador); el antiguo `wireplumber` con `{format_source}` daba «argument not found» sin micrófono, por eso el micro va en `custom/mic`.

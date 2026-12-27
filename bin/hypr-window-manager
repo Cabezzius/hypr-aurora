@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""Acciones tipo KDE Plasma sobre la ventana activa de Hyprland.
+
+Uso: hypr-window-manager <izquierda|derecha|arriba|abajo|pantalla-nueva|crecer|encoger>
+
+- izquierda/derecha/arriba/abajo:
+  * Si hay más ventanas en mosaico en el espacio, reorganiza el árbol dwindle
+    para dejar la ventana activa en esa mitad y el resto en la otra (respeta la
+    división, igual que colocar con el ratón).
+  * Si está sola, la coloca flotante en esa mitad; repetir la misma mitad la
+    devuelve al modo ventana (tamaño completo).
+- pantalla-nueva: mueve la ventana activa a un espacio de trabajo nuevo y la
+  pone a pantalla completa.
+- crecer/encoger: en mosaico ajusta el reparto; si es flotante cambia su tamaño
+  alrededor de su centro sin salirse nunca del área útil del monitor (barra y
+  márgenes incluidos).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+PASO = 60  # píxeles que crece/encoge por pulsación
+GAP_DEFECTO = 20
+MIN_TAM = 120
+TOL = 14.0
+
+
+def hyprctl_json(*args: str):
+    """Ejecuta `hyprctl -j ...` y devuelve el JSON (o None)."""
+    try:
+        r = subprocess.run([HYPRCTL, "-j", *args], capture_output=True, text=True, timeout=2)
+        if r.returncode != 0 or not r.stdout.strip():
+            return None
+        return json.loads(r.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def hyprctl_eval(expr: str) -> bool:
+    """Ejecuta una expresión Lua en Hyprland."""
+    try:
+        r = subprocess.run([HYPRCTL, "eval", expr], capture_output=True, text=True, timeout=3)
+        return r.returncode == 0 and "error:" not in (r.stdout + r.stderr).lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def notificar(mensaje: str) -> None:
+    notify = shutil.which("notify-send")
+    if notify:
+        try:
+            subprocess.run([notify, "-a", "Ventanas", "Gestor de ventanas", mensaje],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def ventana_activa() -> dict | None:
+    w = hyprctl_json("activewindow")
+    if not isinstance(w, dict) or not w.get("address"):
+        return None
+    return w
+
+
+def monitor_de(w: dict) -> dict | None:
+    mons = hyprctl_json("monitors")
+    if not isinstance(mons, list) or not mons:
+        return None
+    for m in mons:
+        if isinstance(m, dict) and m.get("id") == w.get("monitor"):
+            return m
+    return mons[0] if isinstance(mons[0], dict) else None
+
+
+def leer_gap() -> int:
+    try:
+        r = subprocess.run([HYPRCTL, "getoption", "general:gaps_out"], capture_output=True, text=True, timeout=2)
+        m = re.search(r"(\d+)", r.stdout.split(":", 1)[-1])
+        if m:
+            return int(m.group(1))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return GAP_DEFECTO
+
+
+def area_util(m: dict, g: int) -> tuple[int, int, int, int]:
+    """(x, y, ancho, alto) del área útil del monitor descontando reservado y gaps."""
+    res = m.get("reserved") or [0, 0, 0, 0]
+    try:
+        rl, rt, rr, rb = int(res[0]), int(res[1]), int(res[2]), int(res[3])
+    except (IndexError, TypeError, ValueError):
+        rl = rt = rr = rb = 0
+    x = int(m.get("x", 0)) + rl + g
+    y = int(m.get("y", 0)) + rt + g
+    w = int(m.get("width", 1920)) - rl - rr - 2 * g
+    h = int(m.get("height", 1080)) - rt - rb - 2 * g
+    return x, y, w, h
+
+
+def geometria(w: dict) -> tuple[float, float, float, float] | None:
+    try:
+        return float(w["at"][0]), float(w["at"][1]), float(w["size"][0]), float(w["size"][1])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
+
+
+def quitar_fullscreen() -> None:
+    hyprctl_eval('hl.dispatch(hl.dsp.window.fullscreen({mode = "fullscreen", action = "unset"}))')
+    hyprctl_eval('hl.dispatch(hl.dsp.window.fullscreen({mode = "maximized", action = "unset"}))')
+
+
+def _firma_ws(ws_id) -> list:
+    """Instantánea de geometría de las ventanas de un espacio (para detectar animaciones)."""
+    firma = []
+    for c in (hyprctl_json("clients") or []):
+        if not isinstance(c, dict):
+            continue
+        if ws_id is not None and (c.get("workspace") or {}).get("id") != ws_id:
+            continue
+        try:
+            firma.append((c.get("address"), tuple(c["at"]), tuple(c["size"]), bool(c.get("floating"))))
+        except (KeyError, TypeError):
+            pass
+    return sorted(firma)
+
+
+def esperar_estable(ws_id=None, timeout: float = 1.5) -> None:
+    """Espera a que terminen las animaciones de layout y la geometría deje de cambiar."""
+    fin = time.time() + timeout
+    previa = None
+    while time.time() < fin:
+        actual = _firma_ws(ws_id)
+        if actual == previa:
+            return
+        previa = actual
+        time.sleep(0.06)
+
+
+def esperar_activa_estable(timeout: float = 1.0) -> dict | None:
+    """Espera a que la ventana activa tenga geometría estable y la devuelve."""
+    fin = time.time() + timeout
+    previa = None
+    w: dict | None = None
+    while time.time() < fin:
+        w = ventana_activa()
+        if w is None:
+            return None
+        actual = (tuple(w.get("at", [])), tuple(w.get("size", [])), bool(w.get("floating")), w.get("fullscreen", 0))
+        if actual == previa:
+            return w
+        previa = actual
+        time.sleep(0.06)
+    return w
+
+
+def rect_snap(lado: str, m: dict, g: int) -> tuple[int, int, int, int] | None:
+    """Geometría (x, y, w, h) de la mitad indicada dentro del área útil."""
+    x0, y0, W, H = area_util(m, g)
+    if lado == "izquierda":
+        ww = (W - g) // 2
+        return x0, y0, ww, H
+    if lado == "derecha":
+        ww = (W - g) // 2
+        return x0 + W - ww, y0, ww, H
+    if lado == "arriba":
+        hh = (H - g) // 2
+        return x0, y0, W, hh
+    if lado == "abajo":
+        hh = (H - g) // 2
+        return x0, y0 + H - hh, W, hh
+    return None
+
+
+def layout_ws(ws_id) -> str:
+    """Nombre del layout (dwindle/master/scrolling) del espacio indicado."""
+    for ws in (hyprctl_json("workspaces") or []):
+        if isinstance(ws, dict) and ws.get("id") == ws_id:
+            return str(ws.get("tiledLayout") or "").lower()
+    return ""
+
+
+def clientes_tiled_ws(ws_id, excluir: str | None) -> list[dict]:
+    """Ventanas en mosaico, visibles y de la misma zona de trabajo."""
+    clientes = hyprctl_json("clients") or []
+    res: list[dict] = []
+    for c in clientes:
+        if not isinstance(c, dict):
+            continue
+        if c.get("address") == excluir:
+            continue
+        if c.get("floating") or c.get("hidden") or c.get("mapped") is False:
+            continue
+        if (c.get("workspace") or {}).get("id") != ws_id:
+            continue
+        res.append(c)
+    return res
+
+
+def colocar_flotante(w: dict, x: int, y: int, ww: int, hh: int) -> None:
+    if w.get("fullscreen", 0):
+        quitar_fullscreen()
+        time.sleep(0.06)
+    hyprctl_eval('hl.dispatch(hl.dsp.window.float({action = "enable"}))')
+    hyprctl_eval(f'hl.dispatch(hl.dsp.window.resize({{x = {ww}, y = {hh}, relative = false}}))')
+    hyprctl_eval(f'hl.dispatch(hl.dsp.window.move({{x = {x}, y = {y}, relative = false}}))')
+
+
+def snap_en_master(w: dict, lado: str) -> bool:
+    """En layout master: orienta la maestra hacia ese lado y pone la activa como maestra."""
+    ws_id = (w.get("workspace") or {}).get("id")
+    esperar_estable(ws_id)
+    w = ventana_activa() or w
+    otros = clientes_tiled_ws(ws_id, w.get("address"))
+    if not otros:
+        return False
+    if w.get("fullscreen", 0):
+        quitar_fullscreen()
+        esperar_estable(ws_id)
+        w = ventana_activa() or w
+    if w.get("floating", False):
+        hyprctl_eval('hl.dispatch(hl.dsp.window.float({action = "disable"}))')
+        esperar_estable(ws_id)
+        w = ventana_activa() or w
+
+    orientacion = {
+        "izquierda": "orientationleft",
+        "derecha": "orientationright",
+        "arriba": "orientationtop",
+        "abajo": "orientationbottom",
+    }[lado]
+    hyprctl_eval(f'hl.dispatch(hl.dsp.layout("{orientacion}"))')
+    esperar_estable(ws_id)
+    w = ventana_activa() or w
+    m = monitor_de(w)
+    gw = geometria(w)
+    if m is None or gw is None:
+        return True
+    g = leer_gap()
+    wx, wy, W, H = area_util(m, g)
+    ax, ay, aw, ah = gw
+    acx, acy = ax + aw / 2.0, ay + ah / 2.0
+    cx, cy = wx + W / 2.0, wy + H / 2.0
+    ya_en_su_lado = {
+        "izquierda": acx < cx,
+        "derecha": acx > cx,
+        "arriba": acy < cy,
+        "abajo": acy > cy,
+    }[lado]
+    if not ya_en_su_lado:
+        hyprctl_eval('hl.dispatch(hl.dsp.layout("swapwithmaster"))')
+    return True
+
+
+def snap_en_mosaico(w: dict, lado: str) -> bool:
+    """Reorganiza el árbol dwindle para dejar la activa en esa mitad.
+
+    Devuelve True si lo consiguió (había otras ventanas en mosaico).
+    """
+    ws_id = (w.get("workspace") or {}).get("id")
+    esperar_estable(ws_id)
+    w = ventana_activa() or w
+    otros = clientes_tiled_ws(ws_id, w.get("address"))
+    if not otros:
+        return False
+
+    if w.get("fullscreen", 0):
+        quitar_fullscreen()
+        esperar_estable(ws_id)
+        w = ventana_activa() or w
+    if w.get("floating", False):
+        hyprctl_eval('hl.dispatch(hl.dsp.window.float({action = "disable"}))')
+        esperar_estable(ws_id)
+        w = ventana_activa() or w
+
+    # Llevar la ventana activa a un hijo directo de la raíz del árbol dwindle
+    hyprctl_eval('hl.dispatch(hl.dsp.layout("movetoroot"))')
+    esperar_estable(ws_id)
+    w = ventana_activa() or w
+    ws_id = (w.get("workspace") or {}).get("id")
+    otros = clientes_tiled_ws(ws_id, w.get("address"))
+    if not otros:
+        return False
+    gw = geometria(w)
+    cajas = [geometria(o) for o in otros]
+    cajas = [c for c in cajas if c is not None]
+    if gw is None or not cajas:
+        return False
+    ax, ay, aw, ah = gw
+    ox0 = min(c[0] for c in cajas)
+    oy0 = min(c[1] for c in cajas)
+    ox1 = max(c[0] + c[2] for c in cajas)
+    oy1 = max(c[1] + c[3] for c in cajas)
+
+    if ox0 >= ax + aw - TOL:
+        actual = "izquierda"
+    elif ox1 <= ax + TOL:
+        actual = "derecha"
+    elif oy0 >= ay + ah - TOL:
+        actual = "arriba"
+    elif oy1 <= ay + TOL:
+        actual = "abajo"
+    else:
+        # Desempate por centros (por si hay gaps grandes)
+        acx, acy = ax + aw / 2, ay + ah / 2
+        ocx, ocy = (ox0 + ox1) / 2, (oy0 + oy1) / 2
+        if abs(acx - ocx) >= abs(acy - ocy):
+            actual = "izquierda" if acx < ocx else "derecha"
+        else:
+            actual = "arriba" if acy < ocy else "abajo"
+
+    vertical_actual = actual in ("arriba", "abajo")
+    vertical_deseado = lado in ("arriba", "abajo")
+    indice_actual = 0 if actual in ("izquierda", "arriba") else 1
+    indice_deseado = 0 if lado in ("izquierda", "arriba") else 1
+
+    if vertical_actual != vertical_deseado:
+        hyprctl_eval('hl.dispatch(hl.dsp.layout("togglesplit"))')
+        time.sleep(0.08)
+    if indice_actual != indice_deseado:
+        hyprctl_eval('hl.dispatch(hl.dsp.layout("swapsplit"))')
+        time.sleep(0.08)
+    hyprctl_eval('hl.dispatch(hl.dsp.layout("splitratio 1.0 exact"))')
+    return True
+
+
+def accion_snap(lado: str) -> None:
+    """Coloca la ventana activa en la mitad izquierda/derecha/arriba/abajo."""
+    w = esperar_activa_estable()
+    if w is None:
+        notificar("No hay ninguna ventana activa.")
+        return
+    m = monitor_de(w)
+    if m is None:
+        notificar("No se encontró el monitor de la ventana.")
+        return
+    g = leer_gap()
+    rect = rect_snap(lado, m, g)
+    if rect is None:
+        notificar(f"Mitad desconocida: {lado}")
+        return
+
+    ws_id = (w.get("workspace") or {}).get("id")
+    layout = layout_ws(ws_id)
+    if layout == "scrolling":
+        return  # en scrolling no se usan mitades
+    if layout == "master":
+        if snap_en_master(w, lado):
+            return
+
+    if layout != "master" and snap_en_mosaico(w, lado):
+        return  # reorganizado el mosaico respetando la división
+
+    # Sin otras ventanas en mosaico: flotante en la mitad pedida
+    x, y, ww, hh = rect
+    w = ventana_activa() or w
+    if w.get("floating", False):
+        gw = geometria(w)
+        if gw is not None:
+            ax, ay, aw, ah = gw
+            if abs(ax - x) < 6 and abs(ay - y) < 6 and abs(aw - ww) < 8 and abs(ah - hh) < 8:
+                # Ya estaba en esa mitad: volver a modo ventana (tamaño completo)
+                hyprctl_eval('hl.dispatch(hl.dsp.window.float({action = "disable"}))')
+                return
+    colocar_flotante(w, x, y, ww, hh)
+
+
+def hay_vecino(w: dict, otros: list[dict], direccion: str) -> bool:
+    """True si hay otra ventana en mosaico en esa dirección solapando el eje perpendicular."""
+    gw = geometria(w)
+    if gw is None:
+        return False
+    ax, ay, aw, ah = gw
+    tol = 12.0
+    for o in otros:
+        go = geometria(o)
+        if go is None:
+            continue
+        ox, oy, ow, oh = go
+        if direccion in ("derecha", "izquierda"):
+            if min(ay + ah, oy + oh) - max(ay, oy) <= 20:
+                continue
+            if direccion == "derecha" and ox >= ax + aw - tol:
+                return True
+            if direccion == "izquierda" and ox + ow <= ax + tol:
+                return True
+        else:
+            if min(ax + aw, ox + ow) - max(ax, ox) <= 20:
+                continue
+            if direccion == "abajo" and oy >= ay + ah - tol:
+                return True
+            if direccion == "arriba" and oy + oh <= ay + tol:
+                return True
+    return False
+
+
+def accion_redimensionar(delta: int) -> None:
+    """Agranda (delta > 0) o encoge (delta < 0) la ventana activa."""
+    w = esperar_activa_estable()
+    if w is None:
+        notificar("No hay ninguna ventana activa.")
+        return
+    if w.get("fullscreen", 0):
+        return  # a pantalla completa no se redimensiona
+
+    if w.get("floating", False):
+        m = monitor_de(w)
+        gw = geometria(w)
+        if m is None or gw is None:
+            return
+        g = leer_gap()
+        wx, wy, max_w, max_h = area_util(m, g)
+        ax, ay, aw, ah = gw
+        nw = max(MIN_TAM, min(max_w, aw + delta))
+        nh = max(MIN_TAM, min(max_h, ah + delta))
+        # Mantener el centro actual y encajar dentro del área útil (padding incluido)
+        cx, cy = ax + aw / 2.0, ay + ah / 2.0
+        nx = round(cx - nw / 2.0)
+        ny = round(cy - nh / 2.0)
+        nx = max(wx, min(wx + max_w - nw, nx))
+        ny = max(wy, min(wy + max_h - nh, ny))
+        nw_i, nh_i = int(round(nw)), int(round(nh))
+        if abs(nw - aw) < 1 and abs(nh - ah) < 1 and nx == int(round(ax)) and ny == int(round(ay)):
+            return
+        hyprctl_eval(f'hl.dispatch(hl.dsp.window.resize({{x = {nw_i}, y = {nh_i}, relative = false}}))')
+        hyprctl_eval(f'hl.dispatch(hl.dsp.window.move({{x = {nx}, y = {ny}, relative = false}}))')
+        return
+
+    if w.get("pseudoSize") is not None:
+        hyprctl_eval(f'hl.dispatch(hl.dsp.window.resize({{x = {delta}, y = {delta}, relative = true}}))')
+        return
+
+    # Ventana en mosaico: según dónde esté en su división, el delta que la
+    # agranda es positivo (es la primera hija: izquierda/arriba) o negativo.
+    ws_id = (w.get("workspace") or {}).get("id")
+    layout = layout_ws(ws_id)
+    if layout == "scrolling":
+        # En scrolling se cambia el ancho de la columna activa
+        paso = 0.03 if delta > 0 else -0.03
+        hyprctl_eval(f'hl.dispatch(hl.dsp.layout("colresize {paso:+.2f}"))')
+        return
+    if layout == "master":
+        # En master se ajusta la proporción maestra/esclavas (mfact)
+        paso = 0.03 if delta > 0 else -0.03
+        expr = (
+            'local w = hl.get_active_window(); local l = w and w.layout; '
+            'if l and l.is_master then '
+            f'hl.dispatch(hl.dsp.layout("mfact {paso:+.2f}")) '
+            'else '
+            f'hl.dispatch(hl.dsp.layout("mfact {-paso:+.2f}")) '
+            'end'
+        )
+        hyprctl_eval(expr)
+        return
+    otros = clientes_tiled_ws(ws_id, w.get("address"))
+    if not otros:
+        return  # única ventana en el espacio: no hay división que ajustar
+
+    sx = 1 if hay_vecino(w, otros, "derecha") else -1
+    sy = 1 if hay_vecino(w, otros, "abajo") else -1
+    hyprctl_eval(
+        f'hl.dispatch(hl.dsp.window.resize({{x = {sx * delta}, y = {sy * delta}, relative = true}}))'
+    )
+
+
+def accion_pantalla_nueva() -> None:
+    """Mueve la ventana activa a un espacio de trabajo nuevo y la pone a pantalla completa."""
+    w = ventana_activa()
+    if w is None:
+        notificar("No hay ninguna ventana activa.")
+        return
+    ws = hyprctl_json("workspaces") or []
+    ids = [int(x["id"]) for x in ws
+           if isinstance(x, dict) and isinstance(x.get("id"), int) and x["id"] > 0]
+    nuevo = (max(ids) + 1) if ids else 1
+    hyprctl_eval(f'hl.dispatch(hl.dsp.window.move({{workspace = {nuevo}, follow = true}}))')
+    time.sleep(0.08)
+    hyprctl_eval('hl.dispatch(hl.dsp.window.fullscreen({mode = "fullscreen", action = "set"}))')
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("Uso: hypr-window-manager <izquierda|derecha|arriba|abajo|pantalla-nueva|crecer|encoger>", file=sys.stderr)
+        return 2
+    accion = sys.argv[1].lower()
+    if accion in ("izquierda", "derecha", "arriba", "abajo"):
+        accion_snap(accion)
+    elif accion == "crecer":
+        accion_redimensionar(PASO)
+    elif accion == "encoger":
+        accion_redimensionar(-PASO)
+    elif accion == "pantalla-nueva":
+        accion_pantalla_nueva()
+    else:
+        print(f"Acción desconocida: {accion}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

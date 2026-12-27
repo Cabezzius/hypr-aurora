@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Menú de red para el clic derecho del módulo network de Waybar (nmcli + wofi)."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hypr_ui
+
+NMCLI = shutil.which("nmcli") or "/usr/bin/nmcli"
+EDITOR = shutil.which("nm-connection-editor")
+KITTY = shutil.which("kitty")
+
+ETIQUETAS_TIPO = {
+    "802-3-ethernet": "Ethernet",
+    "802-11-wireless": "Wi-Fi",
+    "tun": "VPN/TUN",
+    "loopback": "Local",
+    "bridge": "Puente",
+    "bond": "Bond",
+    "vlan": "VLAN",
+    "wireguard": "WireGuard",
+}
+
+
+def _run(args: list[str], timeout: float = 8.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _conexiones() -> list[dict]:
+    r = _run([NMCLI, "-t", "-f", "NAME,TYPE,ACTIVE,DEVICE", "connection", "show"])
+    salida: list[dict] = []
+    if not r or r.returncode != 0:
+        return salida
+    for linea in r.stdout.splitlines():
+        partes = linea.split(":")
+        if len(partes) < 4:
+            continue
+        nombre, tipo, activo, dispositivo = partes[0], partes[1], partes[2], ":".join(partes[3:])
+        if not nombre:
+            continue
+        salida.append({"nombre": nombre, "tipo": tipo, "activo": activo == "yes", "dispositivo": dispositivo})
+    return salida
+
+
+def _estado_dispositivos() -> str:
+    r = _run([NMCLI, "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"])
+    lineas: list[str] = []
+    if r and r.returncode == 0:
+        for linea in r.stdout.splitlines():
+            p = linea.split(":")
+            if len(p) >= 4 and p[1] not in ("loopback",):
+                lineas.append(f"{p[0]} ({p[1]}): {p[2]}" + (f" · {p[3]}" if p[3] else ""))
+    return "\n".join(lineas)
+
+
+def _ip_de(dispositivo: str) -> str:
+    r = _run([NMCLI, "-g", "IP4.ADDRESS", "device", "show", dispositivo])
+    if r and r.returncode == 0 and r.stdout.strip():
+        return r.stdout.strip().splitlines()[0].split("|")[0]
+    return ""
+
+
+def main() -> int:
+    if "--list" in sys.argv:
+        print(_conexiones())
+        return 0
+    while True:
+        conexiones = _conexiones()
+        entradas: list[tuple[str, Path | None]] = []
+        mapa: dict[str, tuple[str, dict | None]] = {}
+
+        def añadir(etiqueta: str, accion: str, datos: dict | None = None) -> None:
+            while etiqueta in mapa:
+                etiqueta += " "
+            mapa[etiqueta] = (accion, datos)
+            entradas.append((etiqueta, None))
+
+        estado = _estado_dispositivos()
+        etiqueta_estado = "ℹ " + (" · ".join(l.split(":")[0] for l in estado.splitlines()[:2]) if estado else "Estado de red")
+        añadir("━━ Estado de red ━━", "estado", None)
+        for c in conexiones:
+            tipo = ETIQUETAS_TIPO.get(c["tipo"], c["tipo"])
+            if c["tipo"] == "loopback":
+                continue
+            if c["activo"]:
+                ip = _ip_de(c["dispositivo"]) if c["dispositivo"] else ""
+                extra = f" — {ip}" if ip else ""
+                añadir(f"● {c['nombre']} ({tipo}, {c['dispositivo'] or '?'}){extra}", "info", c)
+            else:
+                añadir(f"○ Activar: {c['nombre']} ({tipo})", "activar", c)
+        for c in conexiones:
+            if c["activo"] and c["tipo"] not in ("loopback",):
+                añadir(f"✕ Desactivar: {c['nombre']}", "desactivar", c)
+        añadir("⚙ Editar conexiones… (nm-connection-editor)", "editor", None)
+        añadir("Cerrar", "cerrar", None)
+
+        eleccion = hypr_ui.elegir(entradas, prompt="Red")
+        if not eleccion:
+            return 0
+        accion, datos = mapa.get(eleccion, ("cerrar", None))
+        if accion == "cerrar":
+            return 0
+        if accion == "estado":
+            detalle = _estado_dispositivos() or "Sin dispositivos NetworkManager"
+            for c in _conexiones():
+                if c["activo"] and c["dispositivo"]:
+                    ip = _ip_de(c["dispositivo"])
+                    if ip:
+                        detalle += f"\n{c['nombre']}: {ip}"
+            hypr_ui.notificar("Red", detalle, app="Red", expirar=4500)
+            continue
+        if accion == "info" and datos:
+            ip = _ip_de(datos["dispositivo"]) if datos["dispositivo"] else ""
+            hypr_ui.notificar(datos["nombre"],
+                              f"Interfaz: {datos['dispositivo'] or '—'}\nIP: {ip or 'sin IPv4'}",
+                              app="Red", expirar=4000)
+            continue
+        if accion in ("activar", "desactivar") and datos:
+            verbo = "up" if accion == "activar" else "down"
+            r = _run([NMCLI, "connection", verbo, "id", datos["nombre"]], timeout=30)
+            if r and r.returncode == 0:
+                hypr_ui.notificar("Red", f"Conexión {'activada' if verbo == 'up' else 'desactivada'}: {datos['nombre']}", app="Red")
+            else:
+                error = (r.stderr.strip().splitlines()[-1] if r and r.stderr.strip() else "error desconocido")
+                hypr_ui.notificar("Red", f"No se pudo cambiar {datos['nombre']}: {error}", app="Red", expirar=4500)
+            continue
+        if accion == "editor":
+            if EDITOR:
+                subprocess.Popen([EDITOR], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True, close_fds=True)
+            elif KITTY:
+                subprocess.Popen([KITTY, "-e", "nmtui"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True, close_fds=True)
+            return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

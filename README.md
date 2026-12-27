@@ -1,0 +1,192 @@
+# hyprland-dots
+
+Escritorio **Hyprland** para Arch Linux con Waybar, wofi, mako, matugen y tres paneles
+hechos con **Quickshell**: overview de espacios, panel de control y ayuda.
+
+Incluye scripts propios para grabación, capturas, mezclador de audio por aplicaciones,
+brillo DDC/CI, fondos con matugen, mezclador de red/sesión, bloqueo con atenuado
+progresivo y más.
+
+> Probado con: **Hyprland 0.57.2** (configuración Lua), **hyprpaper 0.8.5**,
+> **Waybar 0.16**, **matugen 4.2**, **Quickshell 0.3.2**, Arch Linux y NVIDIA
+> RTX 3060. La configuración de Hyprland usa la API Lua de 0.57+.
+
+## Características
+
+- **Hyprland**: `hyprland.lua` con layouts master/scrolling de prueba (espacios 11/12),
+  smart gaps, `dwindle.force_split`, atajos tipo KDE (`hypr-window-manager`), reglas de
+  ventanas, blur/sombras/animaciones y monitor a 1920×1080@100 Hz (ajústalo a tu panel).
+- **Waybar**: workspaces con iconos por aplicación, CPU/RAM/temperatura, brillo DDC,
+  GPU NVIDIA, red, volumen, micrófono, inhibidor de inactividad, grabación, No molestar,
+  idioma, reloj y apagado. Tooltips detallados y menús al clic derecho.
+- **Quickshell**:
+  - `overview` (`SUPER+Tab`): tarjetas por espacio con ventanas clicables.
+  - `panel` (`SUPER+ALT+D`): audio maestro y **por aplicación**, brillo, acciones
+    rápidas, estado del sistema y **editor gráfico de atajos de teclado** (botón
+    «Atajos»: filtra por grupo, cambia combinaciones o crea atajos nuevos con un
+    selector gráfico de aplicaciones instaladas —buscador, iconos y sin escribir
+    comandos—; se guardan en `~/.config/hypr/atajos_usuario.lua` y
+    `~/.config/hypr/atajos_custom.lua` y se aplican al instante).
+  - `ayuda` (`F1` / `SUPER+F1`): atajos y guía de uso con scroll.
+- **matugen 4**: paleta Material You oscura generada desde el fondo; colorea Waybar,
+  wofi, mako, bordes de Hyprland y los tres paneles de Quickshell.
+- **Scripts** en `~/.local/bin/hypr*`: brillo (`hypr-brightness`), mezclador
+  (`hypr-mixer`), micrófono (`hypr-mic-status`), GPU (`hypr-gpu-info`), grabar
+  (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), capturas con
+  swappy (`hypr-screenshot`), fondos (`hypr-wallpaper`), red (`hypr-network-menu`),
+  sesión (`hypr-session-menu`), DND (`hypr-dnd`), inhibidor (`hypr-idle`),
+  overview/panel/ayuda, gestor de ventanas (`hypr-window-manager`) y menú de
+  apps/emojis/portapapeles (`hyprlauncher-menu`).
+- **Atajos editables:** 68 acciones predefinidas (aplicaciones, ventanas, espacios,
+  layout, paneles, escritorio, sistema y capturas) más **atajos nuevos** para las
+  aplicaciones instaladas eligiéndolas de una lista gráfica con iconos y buscador (sin
+  saber comandos; hay modo avanzado opcional), desde el panel o por CLI
+  (`hypr-atajos --list|--apps|--set ID TECLA|--reset ID|--reset-all|--add-app ETIQUETA
+  ID_APP TECLA|--add-custom ETIQUETA COMANDO TECLA|--del-custom ID`). Las
+  personalizaciones viven en `~/.config/hypr/atajos_usuario.lua` y los atajos nuevos en
+  `~/.config/hypr/atajos_custom.lua`; ninguno se sobrescribe al reinstalar.
+
+La guía completa de uso está en [`docs/guia-uso.md`](docs/guia-uso.md).
+
+## Requisitos (Arch Linux)
+
+```bash
+sudo pacman -S --needed \
+  hyprland hyprpaper hypridle hyprlock hyprlauncher hyprpicker hyprshutdown \
+  hyprpolkitagent hyprcursor waybar wofi mako matugen quickshell \
+  kitty dolphin networkmanager network-manager-applet libnotify zenity \
+  grim slurp swappy wf-recorder wl-clipboard cliphist playerctl libpulse \
+  ddcutil brightnessctl bluez-utils bluedevil python python-gobject \
+  xdg-user-dirs xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
+  ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji breeze
+```
+
+> Los scripts necesitan `python` y `python-gobject` (PyGObject/Gio). Los paquetes `ddcutil`,
+> `brightnessctl`, `bluez-utils`, `bluedevil` y `nvidia-utils` son opcionales según tu
+> hardware. `install.sh` comprueba los comandos y te dice exactamente qué falta.
+
+- Sesión **Wayland/Hyprland** con PipeWire + WirePlumber (`pactl`/`wpctl`).
+- Fuente **JetBrainsMono Nerd Font** (`ttf-jetbrains-mono-nerd`).
+- Opcional: GPU NVIDIA para el módulo GPU (`nvidia-smi`).
+- Opcional: `ddcutil` con permisos de lectura/escritura sobre `/dev/i2c-*`
+  (normalmente ACL de udev/logind para tu usuario; si no, añade tu usuario al grupo
+  `i2c` y vuelve a iniciar sesión).
+
+## Instalación
+
+```bash
+git clone <tu-repositorio> hyprland-dots
+cd hyprland-dots
+chmod +x install.sh uninstall.sh
+./install.sh --dry-run     # opcional: ver qué haría
+./install.sh               # instalar
+```
+
+`install.sh`:
+
+1. Comprueba dependencias y avisa de las que falten.
+2. Hace copia de seguridad de `~/.config/{hypr,waybar,wofi,mako,matugen,quickshell}`
+   y de `~/.local/bin/hypr*` en
+   `~/.local/share/hyprland-dots-backup-AAAAMMDD-HHMMSS`.
+3. Copia configs y scripts sustituyendo `@HOME@`, `@PICTURES@` y `@MONITOR@`.
+4. Detecta el monitor activo con `hyprctl` (o usa `--monitor HDMI-A-1`, `DP-1`, etc.).
+5. Instala el fondo de ejemplo en `~/Imágenes/fondos/` (o `xdg-user-dir PICTURES`).
+6. Enlaza `waybar`, `mako`, `hyprpaper`, `hypridle` y `hyprpolkitagent` en
+   `hyprland-session.target.wants`.
+7. Genera los estilos y colores con **matugen**.
+8. Imprime los siguientes pasos.
+
+Opciones: `--dry-run`, `--ignore-missing`, `--monitor NOMBRE`, `-h`.
+
+Después:
+
+```bash
+hyprctl reload
+systemctl --user restart waybar mako hypridle hyprpaper
+```
+
+o simplemente **cierra sesión y vuelve a entrar**.
+
+Si el monitor no es `HDMI-A-1` y no estabas dentro de Hyprland al instalar, edita
+`~/.config/hypr/hyprpaper.conf` (`monitor = ...`) o usa el selector de fondos
+(`SUPER+ALT+W`), que detecta el monitor automáticamente.
+
+### Brillo DDC/CI
+
+`hypr-brightness` autodetecta el primer display DDC/CI con `ddcutil detect` y lo cachea
+en `$XDG_RUNTIME_DIR/hypr-brightness.display`. Si tienes varios monitores:
+`HYPR_BRIGHTNESS_DISPLAY=2` (o exporta la variable en tu entorno).
+
+## Atajos principales
+
+| Atajo | Acción |
+|---|---|
+| `F1` / `SUPER+F1` | Mostrar/cerrar la ayuda (atajos y uso) |
+| `SUPER+Tab` | Overview de espacios y ventanas |
+| `SUPER+ALT+D` | Panel de control gráfico |
+| `SUPER+ALT+W` | Selector de fondo de pantalla (matugen) |
+| `SUPER+ALT+V` | Mezclador de audio por apps (wofi) |
+| `SUPER+ALT+R` | Menú de aplicaciones por categorías |
+| `SUPER+R` | Lanzador rápido (hyprlauncher) |
+| `SUPER+Q` / `SUPER+E` | Terminal (kitty) / Explorador (Dolphin) |
+| `SUPER+C` | Cerrar ventana |
+| `SUPER+F` / `SUPER+CTRL+F` | Maximizar / pantalla completa real |
+| `SUPER+L` | Bloquear pantalla |
+| `SUPER+ALT+N` | Modo No molestar |
+| `PRINT` | Captura de región → swappy |
+| `SUPER+SHIFT+R` / `SUPER+ALT+SHIFT+R` | Grabar pantalla / región |
+
+La tabla completa está en [`docs/guia-uso.md`](docs/guia-uso.md) y dentro de la propia
+ayuda (`F1`/`SUPER+F1`).
+
+## Estructura del repositorio
+
+```
+bin/                         scripts hypr* (se instalan en ~/.local/bin)
+config/hypr/                 hyprland.lua, hypridle, hyprlock, hyprpaper, hyprlauncher, atajos_usuario.lua, atajos_custom.lua
+config/waybar/config.jsonc   módulos y acciones de Waybar
+config/wofi/hypr-menu.conf   configuración del menú wofi
+config/matugen/              config.toml + plantillas de Waybar, wofi, mako,
+                             bordes Hyprland y paleta Quickshell
+config/quickshell/           overview/, panel/ y ayuda/ (QML)
+assets/wallpapers/           fondo de ejemplo (fondo-aurora.png)
+docs/guia-uso.md             guía completa de uso y mantenimiento
+install.sh / uninstall.sh
+```
+
+Los archivos **generados** (`waybar/style.css`, `wofi/hypr-menu.css`,
+`mako/config`, `hypr/colores.lua`, `quickshell/*/Colores.js`) no se versionan: los crea
+`install.sh` ejecutando matugen.
+
+## Personalización
+
+- **Fondo/tema**: `SUPER+ALT+W` o `matugen image <imagen> --prefer saturation --mode dark --config ~/.config/matugen/config.toml`.
+- **Plantillas visuales**: edita `~/.config/matugen/templates/*` y vuelve a ejecutar matugen (no edites los archivos generados).
+- **Monitor/Hz**: `hl.monitor({...})` en `~/.config/hypr/hyprland.lua`.
+- **Rutas**: si quieres tu propio fork, los `@HOME@`/`@PICTURES@`/`@MONITOR@` solo se
+  sustituyen en la instalación; no los cambies en tus configs instaladas.
+
+## Notas y limitaciones
+
+- **Hyprland 0.57+**: usa configuración Lua (`hyprland.lua`); versiones anteriores no
+  entienden `hl.*` ni `require("colores")`.
+- **hyprpaper 0.8.5+**: su IPC con `hyprctl` solo admite `wallpaper` y `listactive`
+  (el script ya lo usa así).
+- **Quickshell 0.3.2 + Qt 6.12**: puede mostrar un aviso de versión; evita `Shortcut`
+  de QML en estas configs (se usa `Item { Keys.onPressed }` para `Esc`) porque provoca
+  un segfault al recargar/cerrar con el desajuste de versiones. Si puedes, actualiza
+  `quickshell` cuando haya rebuild para Qt 6.12.1.
+- **Bluetooth/micrófono**: los módulos son opcionales y se adaptan si no hay adaptador
+  Bluetooth o micrófono real (`custom/mic` se oculta y el mezclador no muestra fuentes
+  de monitor).
+- **NVIDIA**: el módulo GPU y la extensión Flatpak de Steam de 32 bits se documentan en
+  la guía; no son necesarios si usas otra GPU.
+- **Fondo de ejemplo**: `assets/wallpapers/fondo-aurora.png` venía del escritorio
+  original; si redistribuyes el repo en público, verifica su licencia o sustitúyelo por
+  otro fondo libre.
+- **Copia de seguridad**: `uninstall.sh` restaura la última copia creada por
+  `install.sh`.
+
+## Licencia
+
+MIT (ver [`LICENSE`](LICENSE)).

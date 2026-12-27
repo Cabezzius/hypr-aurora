@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Mezclador de audio por aplicación (PipeWire/PulseAudio) con wofi + zenity.
+
+Muestra la salida maestra, los micrófonos reales y cada aplicación que está
+reproduciendo sonido. Permite subir/bajar 5 %, silenciar o ajustar con un
+deslizador. Uso: hypr-mixer [--list]
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hypr_ui
+
+PACTL = shutil.which("pactl") or "/usr/bin/pactl"
+
+
+def _run(args: list[str], timeout: float = 5.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _pactl_json(*args: str):
+    r = _run([PACTL, "-f", "json", *args])
+    if not r or r.returncode != 0 or not r.stdout.strip():
+        return None
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return None
+
+
+def _vol_pct(vol) -> int:
+    valores: list[float] = []
+    if isinstance(vol, dict):
+        for canal in vol.values():
+            if not isinstance(canal, dict):
+                continue
+            vp = canal.get("value_percent")
+            if isinstance(vp, str):
+                try:
+                    valores.append(float(vp.rstrip("%")))
+                except ValueError:
+                    pass
+            elif isinstance(canal.get("value"), (int, float)):
+                valores.append(float(canal["value"]) / 65536.0 * 100.0)
+    return round(sum(valores) / len(valores)) if valores else 0
+
+
+def _sinks() -> list[dict]:
+    datos = _pactl_json("list", "sinks")
+    salida: list[dict] = []
+    if isinstance(datos, list):
+        for s in datos:
+            if not isinstance(s, dict):
+                continue
+            salida.append({
+                "name": s.get("name", ""),
+                "desc": s.get("description") or s.get("name", ""),
+                "vol": _vol_pct(s.get("volume")),
+                "mute": bool(s.get("mute")),
+            })
+    return salida
+
+
+def _default_sink() -> str:
+    r = _run([PACTL, "get-default-sink"])
+    return r.stdout.strip() if r and r.returncode == 0 else ""
+
+
+def _sources() -> list[dict]:
+    datos = _pactl_json("list", "sources")
+    salida: list[dict] = []
+    if isinstance(datos, list):
+        for s in datos:
+            if not isinstance(s, dict):
+                continue
+            nombre = s.get("name", "")
+            if nombre.endswith(".monitor"):
+                continue
+            salida.append({
+                "name": nombre,
+                "desc": s.get("description") or nombre,
+                "vol": _vol_pct(s.get("volume")),
+                "mute": bool(s.get("mute")),
+            })
+    return salida
+
+
+def _streams() -> list[dict]:
+    datos = _pactl_json("list", "sink-inputs")
+    salida: list[dict] = []
+    if isinstance(datos, list):
+        for s in datos:
+            if not isinstance(s, dict):
+                continue
+            props = s.get("properties") if isinstance(s.get("properties"), dict) else {}
+            app = props.get("application.name") or props.get("application.process.binary") or "Aplicación"
+            media = props.get("media.name") or ""
+            if media:
+                media = Path(media).name if media.startswith("/") else media
+                if len(media) > 28:
+                    media = media[:27] + "…"
+            salida.append({
+                "index": s.get("index"),
+                "app": app,
+                "media": media,
+                "vol": _vol_pct(s.get("volume")),
+                "mute": bool(s.get("mute")),
+            })
+    return salida
+
+
+def _cmd(args: list[str]) -> None:
+    _run([PACTL, *args])
+
+
+def _accion(tipo: str, obj: dict) -> None:
+    """Muestra el menú de acciones para un destino y aplica la elegida."""
+    if tipo == "stream":
+        nombre = obj["app"] + (f" · {obj['media']}" if obj["media"] else "")
+        objetivo = str(obj["index"])
+        vol_cmd = ["set-sink-input-volume", objetivo]
+        mute_cmd = ["set-sink-input-mute", objetivo, "toggle"]
+        maximo = 150
+    elif tipo == "sink":
+        nombre = obj["desc"]
+        objetivo = "@DEFAULT_SINK@"
+        vol_cmd = ["set-sink-volume", objetivo]
+        mute_cmd = ["set-sink-mute", objetivo, "toggle"]
+        maximo = 150
+    else:
+        nombre = obj["desc"]
+        objetivo = "@DEFAULT_SOURCE@"
+        vol_cmd = ["set-source-volume", objetivo]
+        mute_cmd = ["set-source-mute", objetivo, "toggle"]
+        maximo = 100
+
+    accion = hypr_ui.elegir([
+        ("Ajustar volumen (deslizador)…", None),
+        ("Subir 5%", None),
+        ("Bajar 5%", None),
+        ("Silenciar / activar", None),
+        ("Volver", None),
+    ], prompt=nombre)
+
+    if accion is None or accion == "Volver":
+        return
+    if accion == "Ajustar volumen (deslizador)…":
+        valor = hypr_ui.escalar(f"Volumen — {nombre}",
+                               f"Volumen de {nombre} (0–{maximo} %)", obj["vol"], 0, maximo)
+        if valor is None:
+            return
+        _cmd([*vol_cmd, f"{valor}%"])
+        if valor > 0:
+            _cmd(["set-sink-input-mute", objetivo, "0"] if tipo == "stream"
+                 else (["set-sink-mute", objetivo, "0"] if tipo == "sink"
+                       else ["set-source-mute", objetivo, "0"]))
+    elif accion == "Subir 5%":
+        _cmd([*vol_cmd, "+5%"])
+    elif accion == "Bajar 5%":
+        _cmd([*vol_cmd, "-5%"])
+    elif accion == "Silenciar / activar":
+        _cmd(mute_cmd)
+
+
+def main() -> int:
+    if "--list" in sys.argv:
+        print(json.dumps({
+            "default_sink": _default_sink(),
+            "sinks": _sinks(),
+            "sources": _sources(),
+            "streams": _streams(),
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    while True:
+        entradas: list[tuple[str, Path | None]] = []
+        mapa: dict[str, tuple[str, dict] | None] = {}
+
+        def añadir(etiqueta: str, destino: tuple[str, dict] | None) -> None:
+            while etiqueta in mapa:
+                etiqueta += " "
+            mapa[etiqueta] = destino
+            entradas.append((etiqueta, None))
+
+        # Salida maestra
+        nombre_default = _default_sink()
+        sinks = _sinks()
+        sink = next((s for s in sinks if s["name"] == nombre_default), None)
+        if sink is not None:
+            icono = "🔇" if sink["mute"] else "🔊"
+            añadir(f"{icono} Salida: {sink['desc']} — {sink['vol']}%", ("sink", sink))
+        elif sinks:
+            añadir(f"🔊 Salida: {sinks[0]['desc']} — {sinks[0]['vol']}%", ("sink", sinks[0]))
+        else:
+            añadir("Sin salida de audio", None)
+
+        # Aplicaciones con sonido
+        streams = _streams()
+        for s in streams:
+            icono = "🔇" if s["mute"] else "🔊"
+            extra = f" · {s['media']}" if s["media"] else ""
+            etiqueta = f"{icono} {s['app']}{extra} — {s['vol']}%"
+            if s["mute"]:
+                etiqueta += " (silenciado)"
+            añadir(etiqueta, ("stream", s))
+        if not streams:
+            añadir("(Sin aplicaciones reproduciendo audio)", None)
+
+        # Micrófonos reales (si existen)
+        for src in _sources():
+            icono = "🔇" if src["mute"] else "🎤"
+            etiqueta = f"{icono} Micrófono: {src['desc']} — {src['vol']}%"
+            if src["mute"]:
+                etiqueta += " (silenciado)"
+            añadir(etiqueta, ("source", src))
+
+        eleccion = hypr_ui.elegir(entradas, prompt="Mezclador de audio")
+        if not eleccion:
+            return 0
+        destino = mapa.get(eleccion)
+        if destino is None:
+            continue
+        _accion(destino[0], destino[1])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

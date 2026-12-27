@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.pyo
+*.bak
+*.bak-*
+*.log
+*.tmp
+*.swp
+*~
+build/
+dist/
+.cache/
+.DS_Store

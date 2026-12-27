@@ -1,0 +1,739 @@
+#!/usr/bin/env python3
+"""Gestor de atajos de teclado personalizables desde el panel de control.
+
+Los cambios de atajos predefinidos se guardan en ~/.config/hypr/atajos_usuario.lua
+y los atajos nuevos (aplicaciones/comandos) en ~/.config/hypr/atajos_custom.lua.
+Se aplican con `hyprctl reload`.
+
+Uso:
+  hypr-atajos --list
+  hypr-atajos --apps
+  hypr-atajos --set ID "SUPER + Return" [--no-reload]
+  hypr-atajos --reset ID [--no-reload]
+  hypr-atajos --reset-all [--no-reload]
+  hypr-atajos --add-app "Etiqueta" ID_APP "SUPER + K" [--no-reload]
+  hypr-atajos --add-custom "Etiqueta" "comando o app" "SUPER + K" [--no-reload]
+  hypr-atajos --del-custom ID [--no-reload]
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import unicodedata
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = HOME / ".config" / "hypr" / "atajos_usuario.lua"
+CUSTOM_CONFIG = HOME / ".config" / "hypr" / "atajos_custom.lua"
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+
+# (id, etiqueta, grupo, tecla por defecto)
+ACCIONES: list[tuple[str, str, str, str]] = [
+    # Aplicaciones
+    ("terminal", "Abrir terminal (kitty)", "Aplicaciones", "SUPER + Q"),
+    ("file_manager", "Abrir explorador (Dolphin)", "Aplicaciones", "SUPER + E"),
+    ("launcher", "Lanzador rápido (hyprlauncher)", "Aplicaciones", "SUPER + R"),
+    ("app_menu", "Menú de apps por categorías", "Aplicaciones", "SUPER + ALT + R"),
+    ("window_picker", "Selector de ventanas (Alt+Tab)", "Aplicaciones", "ALT + Tab"),
+    # Ventanas
+    ("close", "Cerrar ventana", "Ventanas", "SUPER + C"),
+    ("float", "Ventana flotante", "Ventanas", "SUPER + V"),
+    ("pseudo", "Ventana pseudo-tiled", "Ventanas", "SUPER + P"),
+    ("maximize", "Maximizar / restaurar", "Ventanas", "SUPER + F"),
+    ("fullscreen", "Pantalla completa real", "Ventanas", "SUPER + CTRL + F"),
+    ("focus_left", "Mover el foco a la izquierda", "Ventanas", "SUPER + left"),
+    ("focus_right", "Mover el foco a la derecha", "Ventanas", "SUPER + right"),
+    ("focus_up", "Mover el foco arriba", "Ventanas", "SUPER + up"),
+    ("focus_down", "Mover el foco abajo", "Ventanas", "SUPER + down"),
+    ("half_left", "Mover ventana a mitad izquierda", "Ventanas", "SUPER + SHIFT + left"),
+    ("half_right", "Mover ventana a mitad derecha", "Ventanas", "SUPER + SHIFT + right"),
+    ("half_up", "Mover ventana a mitad superior", "Ventanas", "SUPER + SHIFT + up"),
+    ("half_down", "Mover ventana a mitad inferior", "Ventanas", "SUPER + SHIFT + down"),
+    ("new_workspace_fullscreen", "Mover a espacio nuevo a pantalla completa", "Ventanas", "SUPER + SHIFT + F"),
+    # Espacios
+    ("scratchpad_toggle", "Mostrar/ocultar scratchpad", "Espacios", "SUPER + S"),
+    ("scratchpad_move", "Mover ventana al scratchpad", "Espacios", "SUPER + SHIFT + S"),
+    ("space_11", "Ir al espacio 11 (master)", "Espacios", "SUPER + ALT + 1"),
+    ("space_12", "Ir al espacio 12 (scrolling)", "Espacios", "SUPER + ALT + 2"),
+    ("move_space_11", "Mover ventana al espacio 11", "Espacios", "SUPER + ALT + SHIFT + 1"),
+    ("move_space_12", "Mover ventana al espacio 12", "Espacios", "SUPER + ALT + SHIFT + 2"),
+]
+for _i in range(1, 11):
+    ACCIONES.append((f"workspace_{_i}", f"Cambiar al espacio {_i}", "Espacios", f"SUPER + {_i % 10}"))
+    ACCIONES.append((f"move_workspace_{_i}", f"Mover ventana al espacio {_i}", "Espacios", f"SUPER + SHIFT + {_i % 10}"))
+ACCIONES += [
+    # Layout
+    ("layout_left", "Layout: orientación/foco a la izquierda", "Layout", "SUPER + ALT + left"),
+    ("layout_right", "Layout: orientación/foco a la derecha", "Layout", "SUPER + ALT + right"),
+    ("layout_up", "Layout: orientación/foco arriba", "Layout", "SUPER + ALT + up"),
+    ("layout_down", "Layout: orientación/foco abajo", "Layout", "SUPER + ALT + down"),
+    ("layout_center", "Layout: centrar orientación", "Layout", "SUPER + ALT + C"),
+    ("layout_master", "Layout: intercambiar con maestra / promover", "Layout", "SUPER + ALT + M"),
+    ("layout_fit", "Layout (scrolling): ajustar columna activa", "Layout", "SUPER + ALT + F"),
+    # Paneles
+    ("overview", "Overview de espacios y ventanas", "Paneles", "SUPER + Tab"),
+    ("panel", "Panel de control", "Paneles", "SUPER + ALT + D"),
+    ("help", "Ayuda (SUPER+F1 queda fijo)", "Paneles", "F1"),
+    # Escritorio
+    ("wallpaper", "Selector de fondo de pantalla", "Escritorio", "SUPER + ALT + W"),
+    ("mixer", "Mezclador de audio", "Escritorio", "SUPER + ALT + V"),
+    ("dnd", "Modo No molestar", "Escritorio", "SUPER + ALT + N"),
+    ("emoji", "Selector de emojis", "Escritorio", "SUPER + SHIFT + E"),
+    ("clipboard", "Historial del portapapeles", "Escritorio", "SUPER + SHIFT + V"),
+    ("colorpicker", "Cuentagotas de color", "Escritorio", "SUPER + SHIFT + C"),
+    # Sistema
+    ("lock", "Bloquear pantalla", "Sistema", "SUPER + L"),
+    ("shutdown", "Apagar / cerrar sesión", "Sistema", "SUPER + M"),
+    # Capturas
+    ("screenshot_region", "Captura de región", "Capturas", "PRINT"),
+    ("screenshot_window", "Captura de ventana activa", "Capturas", "SUPER + PRINT"),
+    ("screenshot_full", "Captura de monitor completo", "Capturas", "SUPER + SHIFT + PRINT"),
+    ("record_screen", "Grabar pantalla", "Capturas", "SUPER + SHIFT + R"),
+    ("record_region", "Grabar región", "Capturas", "SUPER + ALT + SHIFT + R"),
+]
+
+POR_ID = {a[0]: a for a in ACCIONES}
+MOD_ORDER = ["SUPER", "CTRL", "ALT", "SHIFT"]
+ALIAS_MODS = {
+    "SUPER": "SUPER", "WIN": "SUPER", "META": "SUPER", "SUPER_L": "SUPER", "SUPER_R": "SUPER",
+    "CTRL": "CTRL", "CONTROL": "CTRL", "CTRL_L": "CTRL", "CTRL_R": "CTRL",
+    "ALT": "ALT", "ALT_L": "ALT", "ALT_R": "ALT",
+    "SHIFT": "SHIFT", "SHIFT_L": "SHIFT", "SHIFT_R": "SHIFT",
+}
+ALIAS_KEYS = {
+    "return": "Return", "enter": "Return", "tab": "Tab", "space": "Space",
+    "backspace": "BackSpace", "delete": "Delete", "insert": "Insert",
+    "home": "Home", "end": "End", "page_up": "Page_Up", "pageup": "Page_Up",
+    "page_down": "Page_Down", "pagedown": "Page_Down", "print": "PRINT",
+    "prtsc": "PRINT", "left": "left", "right": "right", "up": "up", "down": "down",
+    "minus": "minus", "plus": "plus", "equal": "equal", "escape": "Escape",
+}
+
+
+def _run(args: list[str], timeout: float = 8.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _json(datos: dict, code: int = 0) -> int:
+    print(json.dumps(datos, ensure_ascii=False))
+    return code
+
+
+def _escape(s: str) -> str:
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _unescape(s: str) -> str:
+    salida: list[str] = []
+    i = 0
+    while i < len(s):
+        if s[i] == "\\" and i + 1 < len(s):
+            c = s[i + 1]
+            salida.append('"' if c == '"' else "\\" if c == "\\" else c)
+            i += 2
+        else:
+            salida.append(s[i])
+            i += 1
+    return "".join(salida)
+
+
+def _normalizar_busqueda(texto: str) -> str:
+    sin_tildes = "".join(
+        c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn"
+    )
+    return sin_tildes.casefold()
+
+
+def _localizado(datos: dict[str, str], clave: str) -> str:
+    for sufijo in ("es_ES", "es", "es_MX", "es_AR", "es_CL", "es_CO", "es_PE"):
+        valor = datos.get(f"{clave}[{sufijo}]", "").strip()
+        if valor:
+            return valor
+    return datos.get(clave, "").strip()
+
+
+def _limpiar_exec(linea: str, terminal: bool = False) -> str:
+    """Convierte la línea Exec= de un .desktop en un comando ejecutable."""
+    texto = re.sub(r"%[fFuUdDnNickvm]", "", linea)
+    texto = texto.replace("%%", "\x00")
+    try:
+        tokens = shlex.split(texto, posix=True)
+    except ValueError:
+        tokens = texto.split()
+    limpios: list[str] = []
+    for token in tokens:
+        token = token.replace("\x00", "%")
+        if not token or token == "--file-forwarding":
+            continue
+        if re.fullmatch(r"@@[uUfFdDnN]?|@@u|@@U", token):
+            continue
+        limpios.append(token)
+    if terminal and limpios and limpios[0] != "kitty":
+        limpios = ["kitty", "-e", *limpios]
+    if not limpios:
+        return ""
+    return shlex.join(limpios)
+
+
+_INDICE_ICONOS: dict[str, list[str]] | None = None
+
+
+def _indice_iconos() -> dict[str, list[str]]:
+    """Indexa una sola vez los iconos disponibles en los temas del sistema."""
+    global _INDICE_ICONOS
+    if _INDICE_ICONOS is not None:
+        return _INDICE_ICONOS
+    bases = [
+        HOME / ".local/share/icons",
+        Path("/usr/share/icons"),
+        Path("/usr/share/pixmaps"),
+        HOME / ".local/share/flatpak/exports/share/icons",
+        Path("/var/lib/flatpak/exports/share/icons"),
+        Path("/var/lib/snapd/desktop/icons"),
+    ]
+    indice: dict[str, list[str]] = {}
+    for base in bases:
+        if not base.is_dir():
+            continue
+        try:
+            for raiz, _dirs, archivos in os.walk(base):
+                for archivo in archivos:
+                    sufijo = os.path.splitext(archivo)[1].lower()
+                    if sufijo not in (".png", ".svg", ".svgz", ".xpm"):
+                        continue
+                    tallo = os.path.splitext(archivo)[0]
+                    indice.setdefault(tallo, []).append(os.path.join(raiz, archivo))
+        except OSError:
+            continue
+    _INDICE_ICONOS = indice
+    return indice
+
+
+def _puntaje_icono(ruta: str) -> tuple[int, int, str]:
+    sufijo = os.path.splitext(ruta)[1].lower()
+    if sufijo in (".svg", ".svgz"):
+        tipo = 0
+    elif sufijo == ".png":
+        tipo = 1
+    elif sufijo == ".xpm":
+        tipo = 2
+    else:
+        tipo = 3
+    tam = 0
+    m = re.search(r"/(\d+)x\1/|/(\d+)/", ruta)
+    if m:
+        tam = int(m.group(1) or m.group(2))
+    return (tipo, abs(tam - 48) if tam else 999, ruta)
+
+
+def _resolver_icono(icono: str) -> str:
+    icono = icono.strip()
+    if not icono:
+        return ""
+    if icono.startswith("/"):
+        return icono if os.path.isfile(icono) else ""
+    nombre = icono
+    sufijo = os.path.splitext(icono)[1].lower()
+    if sufijo in (".png", ".svg", ".svgz", ".xpm"):
+        nombre = os.path.splitext(icono)[0]
+    candidatos: list[str] = []
+    indice = _indice_iconos()
+    for ext in ("", ".png", ".svg", ".svgz", ".xpm"):
+        clave = nombre + ext if ext else nombre
+        candidatos.extend(indice.get(clave, []))
+    if sufijo in (".png", ".svg", ".svgz", ".xpm"):
+        candidatos.extend(indice.get(icono, []))
+    vistos: set[str] = set()
+    unicos = [c for c in candidatos if not (c in vistos or vistos.add(c))]
+    if not unicos:
+        return ""
+    return sorted(unicos, key=_puntaje_icono)[0]
+
+
+def _leer_desktop(ruta: Path, idd: str) -> dict[str, str] | None:
+    try:
+        texto = ruta.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    datos: dict[str, str] = {}
+    en_entrada = False
+    for linea in texto.splitlines():
+        s = linea.strip()
+        if s.startswith("[") and s.endswith("]"):
+            if s == "[Desktop Entry]":
+                en_entrada = True
+                continue
+            if en_entrada:
+                break
+        if not en_entrada or not s or s.startswith("#") or "=" not in s:
+            continue
+        clave, valor = s.split("=", 1)
+        datos[clave.strip()] = valor.strip()
+    if datos.get("Type", "Application") != "Application":
+        return None
+    if datos.get("NoDisplay", "").lower() == "true" or datos.get("Hidden", "").lower() == "true":
+        return None
+    exec_linea = datos.get("Exec", "")
+    nombre = _localizado(datos, "Name")
+    if not exec_linea or not nombre:
+        return None
+    terminal = datos.get("Terminal", "").lower() == "true"
+    comando = _limpiar_exec(exec_linea, terminal)
+    if not comando:
+        return None
+    icono = datos.get("Icon", "").strip()
+    comentario = _localizado(datos, "Comment") or _localizado(datos, "GenericName")
+    categorias = [c for c in datos.get("Categories", "").split(";") if c.strip()]
+    return {
+        "id": idd,
+        "nombre": nombre,
+        "comentario": comentario,
+        "icono": icono,
+        "iconoRuta": _resolver_icono(icono),
+        "comando": comando,
+        "categorias": categorias,
+        "terminal": terminal,
+        "busqueda": _normalizar_busqueda(f"{nombre} {comentario} {' '.join(categorias)}"),
+    }
+
+
+def leer_apps() -> list[dict]:
+    """Devuelve las aplicaciones instaladas con .desktop, en orden alfabético."""
+    directorios: list[Path] = [
+        HOME / ".local/share/applications",
+        HOME / ".local/share/flatpak/exports/share/applications",
+        Path("/var/lib/flatpak/exports/share/applications"),
+        HOME / ".local/share/snap/applications",
+        Path("/var/lib/snapd/desktop/applications"),
+        Path("/usr/local/share/applications"),
+        Path("/usr/share/applications"),
+    ]
+    xdg = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
+    for base in xdg.split(":"):
+        if base.strip():
+            directorios.append(Path(base.strip()) / "applications")
+    vistos: set[str] = set()
+    apps: list[dict] = []
+    for directorio in directorios:
+        if not directorio.is_dir():
+            continue
+        try:
+            archivos = sorted(directorio.rglob("*.desktop"))
+        except OSError:
+            continue
+        for ruta in archivos:
+            idd = str(ruta.relative_to(directorio)).replace("/", "-")
+            if idd.casefold() in vistos:
+                continue
+            app = _leer_desktop(ruta, idd)
+            if app is None:
+                continue
+            vistos.add(idd.casefold())
+            apps.append(app)
+    apps.sort(key=lambda a: (_normalizar_busqueda(a["nombre"]), a["id"]))
+    return apps
+
+
+def leer_overrides() -> dict[str, str]:
+    if not CONFIG.exists():
+        return {}
+    try:
+        txt = CONFIG.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    salida: dict[str, str] = {}
+    for m in re.finditer(r'\[\s*"([^"]+)"\s*\]\s*=\s*"((?:[^"\\]|\\.)*)"', txt):
+        clave = m.group(1)
+        valor = _unescape(m.group(2))
+        if clave in POR_ID and valor:
+            salida[clave] = valor
+    return salida
+
+
+def escribir_overrides(overrides: dict[str, str]) -> None:
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    lineas = [
+        "-- Atajos personalizados de Hyprland (generado por hypr-atajos / panel de control)",
+        "-- Se aplican al ejecutar: hyprctl reload",
+        "return {",
+    ]
+    for aid, tecla in sorted(overrides.items()):
+        if aid in POR_ID and tecla:
+            lineas.append(f'    ["{aid}"] = "{_escape(tecla)}",')
+    lineas.append("}")
+    lineas.append("")
+    tmp = CONFIG.with_suffix(".lua.tmp")
+    tmp.write_text("\n".join(lineas), encoding="utf-8")
+    tmp.replace(CONFIG)
+
+
+_LINEA_CUSTOM = re.compile(
+    r'^\s*\{\s*id\s*=\s*"([^"]+)"\s*,\s*etiqueta\s*=\s*"((?:[^"\\]|\\.)*)"\s*,'
+    r'\s*tecla\s*=\s*"((?:[^"\\]|\\.)*)"\s*,\s*comando\s*=\s*"((?:[^"\\]|\\.)*)"\s*'
+    r'(?:,\s*icono\s*=\s*"((?:[^"\\]|\\.)*)")?\s*\}\s*,?\s*$'
+)
+
+
+def leer_custom() -> list[dict]:
+    if not CUSTOM_CONFIG.exists():
+        return []
+    try:
+        lineas = CUSTOM_CONFIG.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    salida: list[dict] = []
+    for linea in lineas:
+        m = _LINEA_CUSTOM.match(linea)
+        if not m:
+            continue
+        salida.append({
+            "id": m.group(1),
+            "etiqueta": _unescape(m.group(2)),
+            "tecla": _unescape(m.group(3)),
+            "comando": _unescape(m.group(4)),
+            "icono": _unescape(m.group(5)) if m.group(5) else "",
+        })
+    return salida
+
+
+def escribir_custom(customs: list[dict]) -> None:
+    CUSTOM_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    lineas = [
+        "-- Atajos personalizados para aplicaciones/comandos (generado por hypr-atajos / panel)",
+        "-- Se aplican al ejecutar: hyprctl reload",
+        "return {",
+    ]
+    for c in customs:
+        icono = c.get("icono", "")
+        extra = f', icono = "{_escape(icono)}"' if icono else ""
+        lineas.append(
+            f'    {{ id = "{_escape(c["id"])}", etiqueta = "{_escape(c["etiqueta"])}", '
+            f'tecla = "{_escape(c["tecla"])}", comando = "{_escape(c["comando"])}"{extra} }},'
+        )
+    lineas.append("}")
+    lineas.append("")
+    tmp = CUSTOM_CONFIG.with_suffix(".lua.tmp")
+    tmp.write_text("\n".join(lineas), encoding="utf-8")
+    tmp.replace(CUSTOM_CONFIG)
+
+
+def canonicalizar(texto: str) -> str:
+    if not isinstance(texto, str) or not texto.strip():
+        raise ValueError("Combinación vacía")
+    partes = [p.strip() for p in texto.split("+") if p.strip()]
+    mods: list[str] = []
+    key: str | None = None
+    for p in partes:
+        up = p.upper()
+        if up in ALIAS_MODS:
+            mods.append(ALIAS_MODS[up])
+        elif up in ("SUPER", "CTRL", "ALT", "SHIFT"):
+            mods.append(up)
+        else:
+            if key is not None:
+                raise ValueError("Solo se permite una tecla final (ej. SUPER + ALT + K)")
+            key = p
+    if key is None:
+        raise ValueError("Falta la tecla final")
+    alias = ALIAS_KEYS.get(key.lower())
+    if alias:
+        key = alias
+    elif len(key) == 1 and key.isalpha():
+        key = key.upper()
+    if len(set(mods)) != len(mods):
+        raise ValueError("Modificador repetido")
+    mods = [m for m in MOD_ORDER if m in mods]
+    sin_mod_permitido = key == "PRINT" or re.fullmatch(r"F([1-9]|1[0-2])", key) is not None
+    if not mods and not sin_mod_permitido:
+        raise ValueError("Añade un modificador (SUPER, CTRL, ALT o SHIFT); sin modificador solo F1-F12 y PRINT")
+    return " + ".join([*mods, key])
+
+
+def combos_activos() -> set[str] | None:
+    r = _run([HYPRCTL, "-j", "binds"], timeout=4)
+    if not r or r.returncode != 0 or not r.stdout.strip():
+        return None
+    try:
+        binds = json.loads(r.stdout)
+    except ValueError:
+        return None
+    salida: set[str] = set()
+    for b in binds:
+        if not isinstance(b, dict):
+            continue
+        key = str(b.get("key") or "")
+        if not key:
+            continue
+        try:
+            mask = int(b.get("modmask") or 0)
+        except (TypeError, ValueError):
+            mask = 0
+        mods: list[str] = []
+        if mask & 64:
+            mods.append("SUPER")
+        if mask & 4:
+            mods.append("CTRL")
+        if mask & 8:
+            mods.append("ALT")
+        if mask & 1:
+            mods.append("SHIFT")
+        salida.add((" + ".join([*mods, key.upper()])).upper())
+    return salida
+
+
+def recargar() -> None:
+    r = _run([HYPRCTL, "reload"], timeout=8)
+    if not r or r.returncode != 0:
+        detalle = ((r.stderr if r else "") or "hyprctl reload falló").strip()
+        raise RuntimeError(detalle.splitlines()[-1] if detalle else "hyprctl reload falló")
+    time.sleep(0.25)
+    r = _run([HYPRCTL, "configerrors"], timeout=5)
+    errores = (r.stdout.strip() if r and r.returncode == 0 else "")
+    if errores:
+        raise RuntimeError("Errores de configuración: " + errores.splitlines()[0])
+
+
+def guardar(overrides: dict[str, str], recargar_hypr: bool) -> None:
+    anterior = leer_overrides()
+    escribir_overrides(overrides)
+    if not recargar_hypr:
+        return
+    try:
+        recargar()
+    except Exception:
+        escribir_overrides(anterior)
+        try:
+            recargar()
+        except Exception:
+            pass
+        raise
+
+
+def guardar_custom(customs: list[dict], recargar_hypr: bool) -> None:
+    anterior = leer_custom()
+    escribir_custom(customs)
+    if not recargar_hypr:
+        return
+    try:
+        recargar()
+    except Exception:
+        escribir_custom(anterior)
+        try:
+            recargar()
+        except Exception:
+            pass
+        raise
+
+
+def _conflicto(nueva: str, ov: dict[str, str], customs: list[dict], aid_actual: str | None) -> str | None:
+    for otro_id, etiqueta, _grupo, defecto in ACCIONES:
+        if otro_id == aid_actual:
+            continue
+        if ov.get(otro_id, defecto).casefold() == nueva.casefold():
+            return f"Ya está asignado a «{etiqueta}»."
+    for c in customs:
+        if c["id"] == aid_actual:
+            continue
+        if c["tecla"].casefold() == nueva.casefold():
+            return f"Ya está asignado al atajo personalizado «{c['etiqueta']}»."
+    activos = combos_activos()
+    if activos is not None and nueva.upper() in activos:
+        return f"La combinación «{nueva}» ya está en uso por otro atajo activo."
+    return None
+
+
+def listar() -> int:
+    ov = leer_overrides()
+    datos = []
+    for aid, etiqueta, grupo, defecto in ACCIONES:
+        tecla = ov.get(aid, defecto)
+        datos.append({
+            "id": aid, "etiqueta": etiqueta, "grupo": grupo,
+            "defecto": defecto, "tecla": tecla, "personalizado": aid in ov,
+            "custom": False, "comando": "",
+        })
+    for c in leer_custom():
+        datos.append({
+            "id": c["id"], "etiqueta": c["etiqueta"], "grupo": "Personalizados",
+            "defecto": "", "tecla": c["tecla"], "personalizado": False,
+            "custom": True, "comando": c["comando"], "icono": c.get("icono", ""),
+        })
+    print(json.dumps(datos, ensure_ascii=False))
+    return 0
+
+
+def fijar(aid: str, texto: str, recargar_hypr: bool = True) -> int:
+    try:
+        nueva = canonicalizar(texto)
+    except ValueError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    ov = leer_overrides()
+    customs = leer_custom()
+    custom = next((c for c in customs if c["id"] == aid), None)
+    if aid in POR_ID:
+        actual = ov.get(aid, POR_ID[aid][3])
+        etiqueta = POR_ID[aid][1]
+    elif custom is not None:
+        actual = custom["tecla"]
+        etiqueta = custom["etiqueta"]
+    else:
+        return _json({"ok": False, "error": f"Acción desconocida: {aid}"}, 1)
+    if nueva.casefold() == actual.casefold():
+        return _json({"ok": True, "mensaje": f"Sin cambios: {nueva}"})
+    err = _conflicto(nueva, ov, customs, aid)
+    if err:
+        return _json({"ok": False, "error": err}, 1)
+    try:
+        if custom is not None:
+            nuevas_custom = [dict(c, tecla=nueva) if c["id"] == aid else c for c in customs]
+            guardar_custom(nuevas_custom, recargar_hypr)
+        else:
+            nuevo = dict(ov)
+            if nueva.casefold() == POR_ID[aid][3].casefold():
+                nuevo.pop(aid, None)
+            else:
+                nuevo[aid] = nueva
+            guardar(nuevo, recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    return _json({"ok": True, "mensaje": f"Atajo de «{etiqueta}»: {nueva}"})
+
+
+def restablecer(aid: str, recargar_hypr: bool = True) -> int:
+    if aid not in POR_ID:
+        if any(c["id"] == aid for c in leer_custom()):
+            return _json({"ok": False, "error": "Es un atajo personalizado; bórralo con Borrar."}, 1)
+        return _json({"ok": False, "error": f"Acción desconocida: {aid}"}, 1)
+    ov = leer_overrides()
+    if aid not in ov:
+        return _json({"ok": True, "mensaje": f"«{POR_ID[aid][1]}» ya usa su atajo por defecto"})
+    nuevo = dict(ov)
+    nuevo.pop(aid, None)
+    try:
+        guardar(nuevo, recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    return _json({"ok": True, "mensaje": f"Restablecido: {POR_ID[aid][3]}"})
+
+
+def restablecer_todo(recargar_hypr: bool = True) -> int:
+    if not leer_overrides():
+        return _json({"ok": True, "mensaje": "No hay atajos predefinidos personalizados"})
+    try:
+        guardar({}, recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    return _json({"ok": True, "mensaje": "Atajos predefinidos restablecidos (los personalizados se conservan)"})
+
+
+def agregar_custom(
+    etiqueta: str, comando: str, tecla: str, recargar_hypr: bool = True, icono: str = ""
+) -> int:
+    etiqueta = " ".join(etiqueta.split()).strip()
+    comando = " ".join(comando.split()).strip()
+    icono = icono.strip()
+    if not etiqueta:
+        return _json({"ok": False, "error": "Falta el nombre del atajo"}, 1)
+    if not comando:
+        return _json({"ok": False, "error": "Falta el comando o aplicación a lanzar"}, 1)
+    if len(etiqueta) > 80:
+        etiqueta = etiqueta[:79] + "…"
+    try:
+        nueva = canonicalizar(tecla)
+    except ValueError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    ov = leer_overrides()
+    customs = leer_custom()
+    err = _conflicto(nueva, ov, customs, None)
+    if err:
+        return _json({"ok": False, "error": err}, 1)
+    usados = []
+    for c in customs:
+        m = re.search(r"custom_(\d+)$", c["id"])
+        if m:
+            usados.append(int(m.group(1)))
+    nuevo_id = f"custom_{(max(usados) if usados else 0) + 1}"
+    nuevo = {"id": nuevo_id, "etiqueta": etiqueta, "tecla": nueva, "comando": comando}
+    if icono:
+        nuevo["icono"] = icono
+    nueva_lista = customs + [nuevo]
+    try:
+        guardar_custom(nueva_lista, recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    return _json({"ok": True, "id": nuevo_id, "mensaje": f"Atajo creado: {etiqueta} → {nueva}"})
+
+
+def agregar_app(etiqueta: str, app_id: str, tecla: str, recargar_hypr: bool = True) -> int:
+    app = next((a for a in leer_apps() if a["id"] == app_id), None)
+    if app is None:
+        return _json({"ok": False, "error": f"Aplicación no encontrada: {app_id}"}, 1)
+    if not etiqueta.strip():
+        etiqueta = app["nombre"]
+    icono = app.get("iconoRuta") or app.get("icono", "")
+    return agregar_custom(etiqueta, app["comando"], tecla, recargar_hypr, icono)
+
+
+def borrar_custom(aid: str, recargar_hypr: bool = True) -> int:
+    customs = leer_custom()
+    if not any(c["id"] == aid for c in customs):
+        return _json({"ok": False, "error": f"Atajo personalizado desconocido: {aid}"}, 1)
+    nueva_lista = [c for c in customs if c["id"] != aid]
+    try:
+        guardar_custom(nueva_lista, recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    return _json({"ok": True, "mensaje": "Atajo personalizado eliminado"})
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    no_reload = "--no-reload" in args
+    if no_reload:
+        args = [a for a in args if a != "--no-reload"]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    cmd = args[0]
+    if cmd == "--list":
+        return listar()
+    if cmd == "--apps":
+        print(json.dumps(leer_apps(), ensure_ascii=False))
+        return 0
+    if cmd == "--set":
+        if len(args) < 3:
+            return _json({"ok": False, "error": "Uso: hypr-atajos --set ID TECLA"}, 2)
+        return fijar(args[1], " ".join(args[2:]), not no_reload)
+    if cmd == "--reset":
+        if len(args) < 2:
+            return _json({"ok": False, "error": "Uso: hypr-atajos --reset ID"}, 2)
+        return restablecer(args[1], not no_reload)
+    if cmd == "--reset-all":
+        return restablecer_todo(not no_reload)
+    if cmd == "--add-app":
+        if len(args) < 4:
+            return _json({"ok": False, "error": "Uso: hypr-atajos --add-app ETIQUETA ID_APP TECLA"}, 2)
+        return agregar_app(args[1], args[2], " ".join(args[3:]), not no_reload)
+    if cmd == "--add-custom":
+        if len(args) < 4:
+            return _json({"ok": False, "error": "Uso: hypr-atajos --add-custom ETIQUETA COMANDO TECLA"}, 2)
+        return agregar_custom(args[1], args[2], " ".join(args[3:]), not no_reload)
+    if cmd == "--del-custom":
+        if len(args) < 2:
+            return _json({"ok": False, "error": "Uso: hypr-atajos --del-custom ID"}, 2)
+        return borrar_custom(args[1], not no_reload)
+    return _json({"ok": False, "error": f"Opción desconocida: {cmd}"}, 2)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,542 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import "Colores.js" as Paleta
+
+PanelWindow {
+    id: raiz
+
+    visible: false
+    focusable: true
+    color: "transparent"
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+    margins {
+        top: 0
+        bottom: 0
+        left: 0
+        right: 0
+    }
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "hypr-overview"
+    WlrLayershell.keyboardFocus: raiz.abierto ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    property var espacios: []
+    property var ventanas: []
+    property var grupos: []
+    property bool abierto: false
+    property string hora: ""
+    property string fecha: ""
+
+    function actualizar() {
+        procEspacios.running = false
+        procEspacios.running = true
+        procVentanas.running = false
+        procVentanas.running = true
+    }
+
+    function reconstruir() {
+        var porId = {}
+        var base = [1, 2, 3, 4, 5]
+        for (var b = 0; b < base.length; b++) {
+            porId[base[b]] = { id: base[b], nombre: String(base[b]), activo: false, ventanas: [] }
+        }
+        for (var i = 0; i < raiz.espacios.length; i++) {
+            var w = raiz.espacios[i]
+            if (!w || w.id === undefined || w.id === null || w.id <= 0)
+                continue
+            if (!porId[w.id])
+                porId[w.id] = { id: w.id, nombre: w.name || String(w.id), activo: false, ventanas: [] }
+            porId[w.id].activo = !!w.active
+        }
+        for (var k = 0; k < raiz.ventanas.length; k++) {
+            var c = raiz.ventanas[k]
+            if (!c || c.mapped === false || c.hidden)
+                continue
+            var wid = (c.workspace && c.workspace.id !== undefined) ? c.workspace.id : 0
+            if (wid === null || wid === undefined || wid <= 0)
+                continue
+            if (!porId[wid])
+                porId[wid] = { id: wid, nombre: String(wid), activo: false, ventanas: [] }
+            porId[wid].ventanas.push({
+                direccion: c.address || "",
+                titulo: c.title || c.class || "Ventana",
+                clase: c.class || "",
+                activa: !!c.active
+            })
+        }
+        var ids = Object.keys(porId).map(function (x) { return parseInt(x, 10) })
+        ids.sort(function (a, b) { return a - b })
+        var lista = []
+        for (var m = 0; m < ids.length; m++) {
+            var g = porId[ids[m]]
+            g.ventanas.sort(function (a, b) { return (b.activa ? 1 : 0) - (a.activa ? 1 : 0) })
+            lista.push(g)
+        }
+        raiz.grupos = lista
+    }
+
+    function abrir() {
+        raiz.abierto = true
+        raiz.visible = true
+        raiz.actualizar()
+        // refrescar también tras un instante para captar el estado actual
+        refrescoInicial.restart()
+        focoEscape.forceActiveFocus()
+    }
+
+    function cerrar() {
+        raiz.abierto = false
+        raiz.visible = false
+    }
+
+    function alternar() {
+        if (raiz.abierto)
+            cerrar()
+        else
+            abrir()
+    }
+
+    function enfocarVentana(direccion) {
+        if (direccion) {
+            accion.exec(["hyprctl", "eval",
+                'hl.dispatch(hl.dsp.focus({ window = "address:' + direccion + '" }))'])
+        }
+        cerrar()
+    }
+
+    function enfocarEspacio(id) {
+        accion.exec(["hyprctl", "eval",
+            "hl.dispatch(hl.dsp.focus({ workspace = " + id + " }))"])
+        cerrar()
+    }
+
+    Process {
+        id: procEspacios
+        command: ["hyprctl", "-j", "workspaces"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    raiz.espacios = JSON.parse(this.text)
+                } catch (e) {
+                    raiz.espacios = []
+                }
+                raiz.reconstruir()
+            }
+        }
+    }
+
+    Process {
+        id: procVentanas
+        command: ["hyprctl", "-j", "clients"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    raiz.ventanas = JSON.parse(this.text)
+                } catch (e) {
+                    raiz.ventanas = []
+                }
+                raiz.reconstruir()
+            }
+        }
+    }
+
+    Process {
+        id: accion
+        running: false
+    }
+
+    Timer {
+        id: refrescoInicial
+        interval: 180
+        repeat: false
+        onTriggered: raiz.actualizar()
+    }
+
+    Timer {
+        interval: 900
+        running: raiz.abierto
+        repeat: true
+        onTriggered: raiz.actualizar()
+    }
+
+    Timer {
+        interval: 1000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            var d = new Date()
+            var hh = String(d.getHours()).padStart(2, "0")
+            var mm = String(d.getMinutes()).padStart(2, "0")
+            raiz.hora = hh + ":" + mm
+            var dias = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"]
+            var meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio",
+                         "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+            raiz.fecha = dias[d.getDay()] + ", " + d.getDate() + " de " + meses[d.getMonth()]
+        }
+    }
+
+    Item {
+        id: focoEscape
+        anchors.fill: parent
+        focus: false
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Escape) {
+                raiz.cerrar()
+                event.accepted = true
+            }
+        }
+    }
+
+    IpcHandler {
+        target: "overview"
+
+        function toggle(): void { raiz.alternar() }
+        function open(): void { raiz.abrir() }
+        function close(): void { raiz.cerrar() }
+        function reload(): void { raiz.actualizar() }
+        function isOpen(): bool { return raiz.abierto }
+    }
+
+    // Fondo oscuro translúcido
+    Rectangle {
+        anchors.fill: parent
+        color: Paleta.fondo
+    }
+
+    // Línea de acento superior
+    Rectangle {
+        anchors {
+            top: parent.top
+            left: parent.left
+            right: parent.right
+        }
+        height: 3
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: Paleta.primary }
+            GradientStop { position: 0.5; color: Paleta.tertiary }
+            GradientStop { position: 1.0; color: Paleta.secondary }
+        }
+    }
+
+    // Clic en el fondo para cerrar
+    MouseArea {
+        anchors.fill: parent
+        z: 0
+        onClicked: raiz.cerrar()
+    }
+
+    Item {
+        id: contenido
+        anchors.fill: parent
+        anchors.leftMargin: 56
+        anchors.rightMargin: 56
+        anchors.topMargin: 42
+        anchors.bottomMargin: 36
+        z: 1
+
+        // ---------- Cabecera ----------
+        RowLayout {
+            id: cabecera
+            anchors {
+                top: parent.top
+                left: parent.left
+                right: parent.right
+            }
+            height: 76
+            spacing: 18
+
+            ColumnLayout {
+                spacing: 2
+                Text {
+                    text: "ESPACIOS DE TRABAJO"
+                    color: Paleta.primary
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 30
+                    font.bold: true
+                    font.letterSpacing: 2
+                }
+                Text {
+                    text: "Vista general de ventanas · Hyprland"
+                    color: Paleta.onSurfaceVariant
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 13
+                }
+            }
+
+            Item { Layout.fillWidth: true }
+
+            // Acciones rápidas
+            RowLayout {
+                spacing: 10
+                Repeater {
+                    model: [
+                        { etiqueta: "󰌾  Bloquear", accion: "bloquear" },
+                        { etiqueta: "󰍹  Fondo", accion: "fondo" },
+                        { etiqueta: "󰒓  Sesión", accion: "sesion" }
+                    ]
+                    delegate: Rectangle {
+                        property bool encima: false
+                        width: textoBoton.implicitWidth + 28
+                        height: 38
+                        radius: 11
+                        color: encima ? Paleta.acentoSuave : Paleta.panel
+                        border.width: 1
+                        border.color: encima ? Paleta.primary : Paleta.outlineVariant
+                        Text {
+                            id: textoBoton
+                            anchors.centerIn: parent
+                            text: modelData.etiqueta
+                            color: Paleta.onSurface
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 13
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onEntered: parent.encima = true
+                            onExited: parent.encima = false
+                            onClicked: {
+                                if (modelData.accion === "bloquear") {
+                                    accion.exec(["loginctl", "lock-session"])
+                                    raiz.cerrar()
+                                } else if (modelData.accion === "fondo") {
+                                    raiz.cerrar()
+                                    accion.exec(["@HOME@/.local/bin/hypr-wallpaper"])
+                                } else if (modelData.accion === "sesion") {
+                                    raiz.cerrar()
+                                    accion.exec(["@HOME@/.local/bin/hypr-session-menu"])
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ColumnLayout {
+                spacing: 2
+                Text {
+                    text: raiz.hora
+                    color: Paleta.onSurface
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 30
+                    font.bold: true
+                    Layout.alignment: Qt.AlignRight
+                }
+                Text {
+                    text: raiz.fecha
+                    color: Paleta.onSurfaceVariant
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 12
+                    Layout.alignment: Qt.AlignRight
+                }
+            }
+        }
+
+        Rectangle {
+            id: separador
+            anchors {
+                top: cabecera.bottom
+                topMargin: 16
+                left: parent.left
+                right: parent.right
+            }
+            height: 1
+            color: Paleta.borde
+        }
+
+        // ---------- Tarjetas de espacios ----------
+        Flow {
+            id: flujo
+            anchors {
+                top: separador.bottom
+                topMargin: 26
+                left: parent.left
+                right: parent.right
+                bottom: pie.top
+                bottomMargin: 18
+            }
+            spacing: 18
+
+            Repeater {
+                model: raiz.grupos
+                delegate: Rectangle {
+                    id: tarjeta
+                    property var espacio: modelData
+                    property int numVentanas: Math.max(1, espacio.ventanas.length)
+                    width: 310
+                    height: 78 + numVentanas * 50 + 16
+                    radius: 16
+                    color: espacio.activo ? Paleta.panelAlto : Paleta.panel
+                    border.width: espacio.activo ? 2 : 1
+                    border.color: espacio.activo ? Paleta.primary : Paleta.outlineVariant
+
+                    Column {
+                        anchors {
+                            top: parent.top
+                            left: parent.left
+                            right: parent.right
+                            margins: 16
+                        }
+                        spacing: 10
+
+                        // Cabecera del espacio (clic para ir al espacio)
+                        Rectangle {
+                            id: cabeceraEspacio
+                            width: parent.width
+                            height: 40
+                            radius: 11
+                            color: cabeceraEspacio.encima ? Paleta.acentoSuave : "transparent"
+
+                            property alias encima: areaCabecera.containsMouse
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 4
+                                text: "ESPACIO " + tarjeta.espacio.id
+                                color: tarjeta.espacio.activo ? Paleta.primary : Paleta.onSurface
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 15
+                                font.bold: true
+                                font.letterSpacing: 1.2
+                            }
+
+                            Rectangle {
+                                visible: tarjeta.espacio.activo
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.right: parent.right
+                                anchors.rightMargin: 6
+                                width: badgeActivo.implicitWidth + 16
+                                height: 24
+                                radius: 8
+                                color: Paleta.acentoSuave
+                                Text {
+                                    id: badgeActivo
+                                    anchors.centerIn: parent
+                                    text: "ACTIVO"
+                                    color: Paleta.primary
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                }
+                            }
+
+                            MouseArea {
+                                id: areaCabecera
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.enfocarEspacio(tarjeta.espacio.id)
+                            }
+                        }
+
+                        // Ventanas del espacio
+                        Repeater {
+                            model: tarjeta.espacio.ventanas
+                            delegate: Rectangle {
+                                id: fila
+                                property bool encima: false
+                                width: parent.width
+                                height: 44
+                                radius: 10
+                                color: encima ? Paleta.acentoSuave : "transparent"
+                                border.width: filaModel.activa ? 1 : 0
+                                border.color: filaModel.activa ? Paleta.primary : "transparent"
+
+                                property var filaModel: modelData
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onEntered: fila.encima = true
+                                    onExited: fila.encima = false
+                                    onClicked: raiz.enfocarVentana(filaModel.direccion)
+                                }
+
+                                Row {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 6
+                                    anchors.rightMargin: 6
+                                    spacing: 8
+
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 8
+                                        height: 8
+                                        radius: 4
+                                        color: fila.filaModel.activa ? Paleta.primary : Paleta.onSurfaceVariant
+                                        opacity: fila.filaModel.activa ? 1.0 : 0.55
+                                    }
+
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 22
+                                        spacing: 1
+                                        Text {
+                                            width: parent.width
+                                            text: fila.filaModel.titulo
+                                            elide: Text.ElideRight
+                                            color: fila.filaModel.activa ? Paleta.onSurface : Paleta.onSurfaceVariant
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                        }
+                                        Text {
+                                            width: parent.width
+                                            text: fila.filaModel.clase
+                                            elide: Text.ElideRight
+                                            color: Paleta.onSurfaceVariant
+                                            opacity: 0.75
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 10
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: tarjeta.espacio.ventanas.length === 0
+                            width: parent.width
+                            height: 40
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: "Sin ventanas"
+                            color: Paleta.onSurfaceVariant
+                            opacity: 0.55
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------- Pie ----------
+        Text {
+            id: pie
+            anchors {
+                bottom: parent.bottom
+                left: parent.left
+                right: parent.right
+            }
+            height: 22
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            text: "Clic en una ventana o espacio para ir a él   ·   Esc o SUPER+Tab para cerrar"
+            color: Paleta.onSurfaceVariant
+            font.family: "JetBrainsMono Nerd Font"
+            font.pixelSize: 12
+        }
+    }
+}

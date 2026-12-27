@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Instantánea JSON del sistema para el panel de control (Quickshell)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+HOME = Path.home()
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+PACTL = shutil.which("pactl") or "/usr/bin/pactl"
+NVSMI = shutil.which("nvidia-smi")
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+CPUSTATE = RUNTIME / "hypr-panel-cpu"
+
+
+def _run(args: list[str], timeout: float = 3.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _pactl_json(*args: str):
+    r = _run([PACTL, "-f", "json", *args])
+    if not r or r.returncode != 0 or not r.stdout.strip():
+        return None
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return None
+
+
+def _vol_pct(vol) -> int:
+    valores: list[float] = []
+    if isinstance(vol, dict):
+        for canal in vol.values():
+            if not isinstance(canal, dict):
+                continue
+            vp = canal.get("value_percent")
+            if isinstance(vp, str):
+                try:
+                    valores.append(float(vp.rstrip("%")))
+                except ValueError:
+                    pass
+            elif isinstance(canal.get("value"), (int, float)):
+                valores.append(float(canal["value"]) / 65536.0 * 100.0)
+    return round(sum(valores) / len(valores)) if valores else 0
+
+
+def audio() -> dict:
+    salida: dict = {"sink": None, "sources": [], "streams": []}
+    r = _run([PACTL, "get-default-sink"])
+    nombre_defecto = r.stdout.strip() if r and r.returncode == 0 else ""
+    sinks = _pactl_json("list", "sinks")
+    if isinstance(sinks, list):
+        for s in sinks:
+            if not isinstance(s, dict):
+                continue
+            if not nombre_defecto or s.get("name") == nombre_defecto:
+                salida["sink"] = {
+                    "name": s.get("name", ""),
+                    "desc": s.get("description") or s.get("name", ""),
+                    "vol": _vol_pct(s.get("volume")),
+                    "mute": bool(s.get("mute")),
+                }
+                if nombre_defecto:
+                    break
+    fuentes = _pactl_json("list", "sources")
+    if isinstance(fuentes, list):
+        for s in fuentes:
+            if not isinstance(s, dict):
+                continue
+            nombre = s.get("name", "")
+            if not nombre or nombre.endswith(".monitor"):
+                continue
+            salida["sources"].append({
+                "name": nombre,
+                "desc": s.get("description") or nombre,
+                "vol": _vol_pct(s.get("volume")),
+                "mute": bool(s.get("mute")),
+            })
+    streams = _pactl_json("list", "sink-inputs")
+    if isinstance(streams, list):
+        for s in streams:
+            if not isinstance(s, dict):
+                continue
+            props = s.get("properties") if isinstance(s.get("properties"), dict) else {}
+            app = props.get("application.name") or props.get("application.process.binary") or "Aplicación"
+            media = props.get("media.name") or ""
+            if media:
+                media = Path(media).name if media.startswith("/") else media
+                if len(media) > 26:
+                    media = media[:25] + "…"
+            salida["streams"].append({
+                "index": s.get("index"),
+                "app": app,
+                "media": media,
+                "vol": _vol_pct(s.get("volume")),
+                "mute": bool(s.get("mute")),
+            })
+    return salida
+
+
+def _status_json(ruta: str) -> dict:
+    r = _run([str(HOME / ".local" / "bin" / ruta), "--status"], timeout=2)
+    if r and r.returncode == 0 and r.stdout.strip():
+        try:
+            d = json.loads(r.stdout)
+            if isinstance(d, dict):
+                return d
+        except ValueError:
+            pass
+    return {}
+
+
+def cpu() -> dict:
+    uso = 0.0
+    try:
+        linea = Path("/proc/stat").read_text().splitlines()[0]
+        campos = [int(x) for x in linea.split()[1:9]]
+        total = sum(campos)
+        idle = campos[3] + campos[4]
+        if CPUSTATE.exists():
+            try:
+                prev = CPUSTATE.read_text().split()
+                pt, pi = int(prev[0]), int(prev[1])
+                dt, di = total - pt, idle - pi
+                if dt > 0:
+                    uso = max(0.0, min(100.0, 100.0 * (1.0 - di / dt)))
+            except (OSError, ValueError, IndexError):
+                pass
+        CPUSTATE.write_text(f"{total} {idle}")
+    except (OSError, ValueError, IndexError):
+        pass
+    temp = 0
+    try:
+        temp = round(int(Path("/sys/class/thermal/thermal_zone0/temp").read_text().strip()) / 1000)
+    except (OSError, ValueError):
+        pass
+    try:
+        carga = [round(float(x), 2) for x in Path("/proc/loadavg").read_text().split()[:3]]
+    except (OSError, ValueError):
+        carga = [0.0, 0.0, 0.0]
+    return {"usage": round(uso), "temp": temp, "load": carga}
+
+
+def memoria() -> dict:
+    datos: dict[str, int] = {}
+    try:
+        for linea in Path("/proc/meminfo").read_text().splitlines():
+            if ":" in linea:
+                k, v = linea.split(":", 1)
+                partes = v.split()
+                if partes and partes[0].isdigit():
+                    datos[k] = int(partes[0])
+    except OSError:
+        pass
+    total = datos.get("MemTotal", 0) / 1048576.0
+    disp = datos.get("MemAvailable", 0) / 1048576.0
+    usada = max(0.0, total - disp)
+    pct = round(100.0 * usada / total) if total > 0 else 0
+    swap_total = datos.get("SwapTotal", 0) / 1048576.0
+    swap_free = datos.get("SwapFree", 0) / 1048576.0
+    return {
+        "pct": pct,
+        "used": round(usada, 1),
+        "total": round(total, 1),
+        "swap_used": round(swap_total - swap_free, 1),
+        "swap_total": round(swap_total, 1),
+    }
+
+
+def gpu() -> dict:
+    if not NVSMI:
+        return {}
+    campos = "name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,pstate"
+    r = _run([NVSMI, f"--query-gpu={campos}", "--format=csv,noheader,nounits"], timeout=3)
+    if not r or r.returncode != 0 or not r.stdout.strip():
+        return {}
+    v = [x.strip() for x in r.stdout.splitlines()[0].split(",")]
+    try:
+        nombre, util, temp, mu, mt, pw, pstate = v[:7]
+        return {
+            "name": nombre.replace("NVIDIA GeForce ", "").replace(" (Low Hash Rate)", ""),
+            "util": int(float(util)),
+            "temp": int(float(temp)),
+            "mem_used": int(float(mu)),
+            "mem_total": int(float(mt)),
+            "power": round(float(pw), 1),
+            "pstate": pstate,
+        }
+    except (ValueError, IndexError):
+        return {}
+
+
+def red() -> dict:
+    r = _run(["ip", "-o", "-4", "addr", "show", "scope", "global"], timeout=2)
+    if r and r.returncode == 0:
+        for linea in r.stdout.splitlines():
+            m = re.match(r"^\d+:\s+(\S+)\s+inet\s+([\d.]+)/", linea)
+            if m:
+                ifname, ip = m.group(1), m.group(2)
+                vel = ""
+                try:
+                    s = Path(f"/sys/class/net/{ifname}/speed").read_text().strip()
+                    if s.isdigit() and int(s) > 0:
+                        vel = f"{int(s)} Mb/s"
+                except (OSError, ValueError):
+                    pass
+                return {"ifname": ifname, "ip": ip, "speed": vel}
+    return {}
+
+
+def monitor() -> dict:
+    r = _run([HYPRCTL, "-j", "monitors"], timeout=2)
+    if r and r.returncode == 0 and r.stdout.strip():
+        try:
+            mons = json.loads(r.stdout)
+            if isinstance(mons, list) and mons:
+                m = next((x for x in mons if isinstance(x, dict) and x.get("focused")), mons[0])
+                if isinstance(m, dict):
+                    return {
+                        "name": m.get("name", ""),
+                        "mode": f"{int(m.get('width', 0))}×{int(m.get('height', 0))} @ {round(float(m.get('refreshRate', 0)))} Hz",
+                        "scale": m.get("scale", 1),
+                    }
+        except (ValueError, TypeError):
+            pass
+    return {}
+
+
+def wallpaper() -> str:
+    try:
+        txt = (HOME / ".config" / "hypr" / "hyprpaper.conf").read_text(encoding="utf-8")
+        m = re.search(r"(?m)^\s*path\s*=\s*(.+?)\s*$", txt)
+        if m:
+            return Path(m.group(1)).stem
+    except OSError:
+        pass
+    return ""
+
+
+def uptime() -> str:
+    try:
+        seg = int(float(Path("/proc/uptime").read_text().split()[0]))
+        h, resto = divmod(seg, 3600)
+        m = resto // 60
+        return f"{h} h {m:02d} min"
+    except (OSError, ValueError):
+        return ""
+
+
+def main() -> int:
+    dnd = _status_json("hypr-dnd").get("class") == "on"
+    rec = _status_json("hypr-record").get("class") == "recording"
+    idle = _status_json("hypr-idle").get("class") == "activated"
+    datos = {
+        "audio": audio(),
+        "dnd": dnd,
+        "recording": rec,
+        "idle_inhibit": idle,
+        "cpu": cpu(),
+        "memory": memoria(),
+        "gpu": gpu(),
+        "network": red(),
+        "monitor": monitor(),
+        "wallpaper": wallpaper(),
+        "uptime": uptime(),
+    }
+    print(json.dumps(datos, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

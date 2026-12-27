@@ -1,0 +1,230 @@
+/* Estilo Waybar — generado por matugen a partir del fondo de pantalla */
+
+@define-color primary {{colors.primary.default.hex}};
+@define-color on_primary {{colors.on_primary.default.hex}};
+@define-color primary_container {{colors.primary_container.default.hex}};
+@define-color secondary {{colors.secondary.default.hex}};
+@define-color tertiary {{colors.tertiary.default.hex}};
+@define-color surface {{colors.surface.default.hex}};
+@define-color surface_lowest {{colors.surface_container_lowest.default.hex}};
+@define-color surface_container {{colors.surface_container.default.hex}};
+@define-color surface_high {{colors.surface_container_high.default.hex}};
+@define-color on_surface {{colors.on_surface.default.hex}};
+@define-color on_surface_variant {{colors.on_surface_variant.default.hex}};
+@define-color outline {{colors.outline.default.hex}};
+@define-color outline_variant {{colors.outline_variant.default.hex}};
+@define-color error {{colors.error.default.hex}};
+@define-color on_error {{colors.on_error.default.hex}};
+
+* {
+    font-family: "JetBrainsMono Nerd Font", "Noto Sans", sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
+}
+
+window#waybar {
+    background: transparent;
+    color: @on_surface;
+}
+
+.modules-left,
+.modules-center,
+.modules-right {
+    background: alpha(@surface_lowest, 0.86);
+    border: 1px solid alpha(@primary, 0.16);
+    border-radius: 14px;
+    box-shadow: 0 4px 14px alpha(@surface_lowest, 0.55);
+    padding: 4px 10px;
+    margin: 6px 6px 0 6px;
+}
+
+/* ---------- Lanzador ---------- */
+#custom-launcher {
+    color: @primary;
+    font-size: 17px;
+    padding: 0 8px 0 4px;
+    border-radius: 9px;
+    transition: all 0.2s ease;
+}
+#custom-launcher:hover {
+    color: @tertiary;
+    background: alpha(@primary, 0.12);
+}
+
+/* ---------- Espacios de trabajo ---------- */
+#workspaces {
+    padding: 0 2px;
+}
+#workspaces button {
+    padding: 2px 9px;
+    margin: 0 2px;
+    border-radius: 9px;
+    color: @on_surface_variant;
+    background: transparent;
+    transition: all 0.2s ease;
+}
+#workspaces button:hover {
+    background: alpha(@primary, 0.14);
+    color: @on_surface;
+}
+#workspaces button.active {
+    background-image: linear-gradient(135deg, @primary 0%, @tertiary 100%);
+    color: @surface_lowest;
+    font-weight: 800;
+    box-shadow: 0 0 10px alpha(@primary, 0.35);
+}
+#workspaces button.urgent {
+    background: @error;
+    color: @on_error;
+}
+#workspaces button.empty {
+    opacity: 0.45;
+}
+
+/* ---------- Ventana activa ---------- */
+#window {
+    color: @on_surface_variant;
+    font-weight: 500;
+    padding: 0 6px;
+}
+
+/* ---------- Idioma del teclado ---------- */
+#language {
+    color: @on_surface_variant;
+    padding: 2px 7px;
+    border-radius: 9px;
+    font-size: 12px;
+}
+#language:hover {
+    background: alpha(@primary, 0.12);
+    color: @on_surface;
+}
+
+/* ---------- Reproductor ---------- */
+#mpris {
+    color: @on_surface;
+    padding: 0 6px;
+    border-radius: 9px;
+    transition: all 0.2s ease;
+}
+#mpris.paused {
+    color: @on_surface_variant;
+}
+#mpris:hover {
+    background: alpha(@on_surface, 0.06);
+}
+
+/* ---------- Bandeja del sistema ---------- */
+#tray {
+    padding: 0 6px;
+}
+#tray > .passive {
+    -gtk-icon-effect: dim;
+}
+#tray > .needs-attention {
+    -gtk-icon-effect: highlight;
+    background: alpha(@error, 0.55);
+    border-radius: 8px;
+}
+
+/* ---------- Módulos de la derecha ---------- */
+#bluetooth,
+#cpu,
+#memory,
+#temperature,
+#custom-brightness,
+#custom-gpu,
+#network,
+#wireplumber,
+#custom-mic,
+#custom-idle,
+#clock,
+#custom-power {
+    padding: 2px 9px;
+    margin: 0 1px;
+    border-radius: 9px;
+    transition: all 0.2s ease;
+}
+
+#custom-rec {
+    padding: 0;
+    margin: 0;
+    color: @error;
+}
+#custom-rec.recording {
+    padding: 2px 9px;
+    margin: 0 2px;
+    color: @error;
+    animation: blink 1.4s ease-in-out infinite alternate;
+}
+@keyframes blink {
+    from { opacity: 1; }
+    to { opacity: 0.35; }
+}
+
+#custom-dnd {
+    color: @on_surface_variant;
+    padding: 2px 9px;
+    margin: 0 1px;
+    border-radius: 9px;
+}
+#custom-dnd.on {
+    color: @tertiary;
+}
+
+#bluetooth { color: @primary; }
+#bluetooth.no-controller { color: @on_surface_variant; opacity: 0.55; }
+#bluetooth.disabled, #bluetooth.off { color: @on_surface_variant; }
+#bluetooth.connected { color: @tertiary; }
+#cpu { color: @primary; }
+#memory { color: @tertiary; }
+#temperature { color: @secondary; }
+#custom-brightness { color: @secondary; }
+#custom-brightness.unavailable { color: @on_surface_variant; opacity: 0.55; }
+#custom-gpu { color: @tertiary; }
+#custom-gpu.hot { color: @error; }
+#custom-gpu.unavailable { color: @on_surface_variant; opacity: 0.55; }
+#network { color: @primary; }
+#wireplumber { color: @tertiary; }
+#wireplumber.muted, #wireplumber.sink-muted { color: @secondary; }
+#custom-mic { color: @tertiary; }
+#custom-mic.source-muted { color: @secondary; }
+#custom-mic.no-source { padding: 0; margin: 0; color: transparent; }
+#custom-idle { color: @on_surface_variant; }
+#custom-idle.activated { color: @primary; }
+#clock { color: @on_surface; font-weight: 700; }
+#custom-power { color: @error; padding: 2px 11px; }
+
+#bluetooth:hover,
+#cpu:hover,
+#memory:hover,
+#temperature:hover,
+#custom-brightness:hover,
+#custom-gpu:hover,
+#network:hover,
+#wireplumber:hover,
+#custom-mic:hover,
+#custom-idle:hover,
+#custom-dnd:hover,
+#clock:hover {
+    background: alpha(@on_surface, 0.07);
+}
+
+#custom-power:hover {
+    background: alpha(@error, 0.18);
+}
+
+#temperature.critical {
+    color: @error;
+}
+#network.disconnected {
+    color: @error;
+}
+#network.disabled {
+    color: @secondary;
+}

@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Selector de fondo de pantalla con vista previa, hyprpaper y regeneración con matugen.
+
+Uso:
+  hypr-wallpaper            Abre el selector (wofi) y aplica el fondo elegido.
+  hypr-wallpaper --set RUTA Aplica directamente un archivo (útil para pruebas).
+  hypr-wallpaper --list     Lista los fondos disponibles y el actual.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hypr_ui
+
+HOME = Path.home()
+HYPRPAPER_CONF = HOME / ".config" / "hypr" / "hyprpaper.conf"
+HYPRLOCK_CONF = HOME / ".config" / "hypr" / "hyprlock.conf"
+MATUGEN_CONF = HOME / ".config" / "matugen" / "config.toml"
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+MATUGEN = shutil.which("matugen")
+EXTENSIONES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+
+
+def _dir_xdg(clave: str, nombre_es: str, nombre_en: str) -> Path:
+    valor = os.environ.get(f"XDG_{clave}_DIR", "").strip()
+    if not valor:
+        try:
+            r = subprocess.run(["xdg-user-dir", clave], capture_output=True, text=True, timeout=2)
+            if r.returncode == 0 and r.stdout.strip():
+                valor = r.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if valor and valor != str(HOME):
+        return Path(valor)
+    for nombre in (nombre_es, nombre_en):
+        if (HOME / nombre).is_dir():
+            return HOME / nombre
+    return HOME / nombre_en
+
+
+FONDOS = _dir_xdg("PICTURES", "Imágenes", "Pictures") / "fondos"
+
+
+def _run(args: list[str], timeout: float = 15.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _imagenes() -> list[Path]:
+    try:
+        return sorted((p for p in FONDOS.iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONES),
+                      key=lambda p: p.name.casefold())
+    except OSError:
+        return []
+
+
+def _actual() -> str:
+    try:
+        txt = HYPRPAPER_CONF.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    m = re.search(r"(?m)^\s*path\s*=\s*(.+?)\s*$", txt)
+    return m.group(1) if m else ""
+
+
+def _monitor() -> str:
+    r = _run([HYPRCTL, "-j", "monitors"])
+    if r and r.returncode == 0:
+        try:
+            mons = json.loads(r.stdout)
+            if isinstance(mons, list) and mons:
+                m = next((x for x in mons if isinstance(x, dict) and x.get("focused")), mons[0])
+                if isinstance(m, dict) and m.get("name"):
+                    return str(m["name"])
+        except ValueError:
+            pass
+    return "HDMI-A-1"
+
+
+def _fijar_path(archivo: Path, ruta: str) -> None:
+    try:
+        txt = archivo.read_text(encoding="utf-8")
+    except OSError:
+        return
+    nuevo, n = re.subn(r"(?m)^(\s*path\s*=\s*).*$", lambda m: m.group(1) + ruta, txt, count=1)
+    if n:
+        try:
+            archivo.write_text(nuevo, encoding="utf-8")
+        except OSError:
+            pass
+
+
+def aplicar(img: Path) -> bool:
+    if not img.is_file():
+        hypr_ui.notificar("Fondo de pantalla", f"No existe {img}", app="Fondo")
+        return False
+    ruta = str(img)
+    monitor = _monitor()
+    # hyprpaper 0.8+: hyprctl hyprpaper solo admite wallpaper y listactive
+    r = _run([HYPRCTL, "hyprpaper", "wallpaper", f"{monitor},{ruta}"])
+    if not r or r.returncode != 0 or "error" in (r.stderr or "").lower():
+        detalle = ((r.stderr if r else "") or (r.stdout if r else "")).strip()
+        hypr_ui.notificar("Fondo de pantalla", f"hyprpaper falló: {detalle}", app="Fondo", expirar=4000)
+        return False
+    _fijar_path(HYPRPAPER_CONF, ruta)
+    _fijar_path(HYPRLOCK_CONF, ruta)
+    # Regenerar paleta y estilos (Waybar, wofi, mako, Hyprland, Quickshell)
+    ok_tema = True
+    if MATUGEN and MATUGEN_CONF.exists():
+        r = _run([MATUGEN, "image", ruta, "--prefer", "saturation", "--mode", "dark",
+                  "--config", str(MATUGEN_CONF), "--quiet"], timeout=40)
+        ok_tema = bool(r and r.returncode == 0)
+    if ok_tema:
+        hypr_ui.notificar("Fondo de pantalla", f"Aplicado: {img.name}", app="Fondo")
+    else:
+        hypr_ui.notificar("Fondo de pantalla", f"Aplicado {img.name}, pero matugen falló", app="Fondo")
+    return True
+
+
+def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "--list":
+        print(json.dumps({"actual": _actual(), "fondos": [str(p) for p in _imagenes()]},
+                         ensure_ascii=False, indent=2))
+        return 0
+    if len(sys.argv) > 2 and sys.argv[1] == "--set":
+        return 0 if aplicar(Path(sys.argv[2]).expanduser()) else 1
+
+    imagenes = _imagenes()
+    if not imagenes:
+        hypr_ui.notificar("Fondo de pantalla", f"No hay imágenes en {FONDOS}", app="Fondo")
+        return 0
+    actual = _actual()
+    entradas: list[tuple[str, Path | None]] = []
+    mapa: dict[str, Path] = {}
+    for img in imagenes:
+        marca = "● " if str(img) == actual else ""
+        etiqueta = f"{marca}{img.stem}"
+        while etiqueta in mapa:
+            etiqueta += " "
+        mapa[etiqueta] = img
+        entradas.append((etiqueta, img))
+    eleccion = hypr_ui.elegir(entradas, prompt="Fondos de pantalla")
+    if not eleccion:
+        return 0
+    img = mapa.get(eleccion)
+    if img is None:
+        return 0
+    return 0 if aplicar(img) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

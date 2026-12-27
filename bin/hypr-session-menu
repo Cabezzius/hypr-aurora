@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Menú de sesión/energía para Waybar (clic derecho del botón de apagado)."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hypr_ui
+
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+LOGINCTL = shutil.which("loginctl") or "/usr/bin/loginctl"
+SYSTEMCTL = shutil.which("systemctl") or "/usr/bin/systemctl"
+
+
+def _run(args: list[str], timeout: float = 10.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _cerrar_sesion() -> None:
+    sesion = os.environ.get("XDG_SESSION_ID", "")
+    if sesion:
+        _run([LOGINCTL, "terminate-session", sesion])
+    else:
+        _run([HYPRCTL, "eval", 'hl.dispatch(hl.dsp.exit())'])
+
+
+def main() -> int:
+    opciones = [
+        ("󰌾  Bloquear pantalla", None),
+        ("󰒲  Suspender", None),
+        ("󰜉  Reiniciar", None),
+        ("󰐥  Apagar", None),
+        ("󰍃  Cerrar sesión", None),
+        ("Cancelar", None),
+    ]
+    eleccion = hypr_ui.elegir(opciones, prompt="Sesión")
+    if not eleccion or eleccion == "Cancelar":
+        return 0
+    if "Bloquear" in eleccion:
+        _run([LOGINCTL, "lock-session"])
+    elif "Suspender" in eleccion:
+        _run([SYSTEMCTL, "suspend"])
+    elif "Reiniciar" in eleccion:
+        if hypr_ui.confirmar("Reiniciar", "¿Reiniciar el equipo?"):
+            _run([SYSTEMCTL, "reboot"])
+    elif "Apagar" in eleccion:
+        if hypr_ui.confirmar("Apagar", "¿Apagar el equipo?"):
+            _run([SYSTEMCTL, "poweroff"])
+    elif "Cerrar sesión" in eleccion:
+        if hypr_ui.confirmar("Cerrar sesión", "¿Cerrar la sesión de escritorio?"):
+            _cerrar_sesion()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

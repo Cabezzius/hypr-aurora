@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Inhibidor de inactividad compartido por Waybar y el panel de control.
+
+Usa org.freedesktop.ScreenSaver.Inhibit de hypridle mediante un proceso auxiliar
+que mantiene la conexión D-Bus viva. Uso: hypr-idle [toggle|on|off|status|--hold]
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+STATE = RUNTIME / "hypr-idle.state"
+LOCKFILE = RUNTIME / "hypr-idle.lock"
+
+
+def _hold() -> int:
+    try:
+        from gi.repository import Gio, GLib  # type: ignore
+    except Exception:
+        return 1
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        res = bus.call_sync(
+            "org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver",
+            "org.freedesktop.ScreenSaver", "Inhibit",
+            GLib.Variant("(ss)", ("hypr-idle", "Inhibición de inactividad activada")),
+            GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 3000, None)
+        cookie = int(res.unpack()[0])
+    except Exception:
+        return 1
+    try:
+        STATE.write_text(f"{cookie} {os.getpid()}")
+    except OSError:
+        pass
+    loop = GLib.MainLoop()
+
+    def _salir(*_args):
+        loop.quit()
+        return False
+
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, _salir)
+    loop.run()
+    try:
+        bus.call_sync(
+            "org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver",
+            "org.freedesktop.ScreenSaver", "UnInhibit",
+            GLib.Variant("(u)", (cookie,)), None, Gio.DBusCallFlags.NONE, 3000, None)
+    except Exception:
+        pass
+    try:
+        STATE.unlink()
+    except OSError:
+        pass
+    return 0
+
+
+def _pid_activo() -> int | None:
+    try:
+        partes = STATE.read_text().split()
+        pid = int(partes[1]) if len(partes) > 1 else 0
+    except (OSError, ValueError):
+        return None
+    if pid <= 1:
+        return None
+    try:
+        cmd = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:
+        return None
+    if b"hypr-idle" not in cmd or b"--hold" not in cmd:
+        return None
+    return pid
+
+
+def activo() -> bool:
+    return _pid_activo() is not None
+
+
+def _tomar_lock():
+    try:
+        f = LOCKFILE.open("w")
+        fcntl.flock(f, fcntl.LOCK_EX)
+        return f
+    except OSError:
+        return None
+
+
+def apagar() -> None:
+    pid = _pid_activo()
+    if pid is not None:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+        fin = time.time() + 0.6
+        while time.time() < fin:
+            if _pid_activo() is None:
+                break
+            time.sleep(0.03)
+        if _pid_activo() is not None:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+    for f in (STATE,):
+        try:
+            f.unlink()
+        except OSError:
+            pass
+
+
+def encender() -> None:
+    if activo():
+        return
+    apagar()
+    try:
+        subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "--hold"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True, close_fds=True)
+    except OSError:
+        return
+    fin = time.time() + 2.0
+    while time.time() < fin:
+        if activo():
+            return
+        time.sleep(0.05)
+
+
+def _senal_waybar() -> None:
+    pkill = shutil.which("pkill")
+    if pkill:
+        try:
+            subprocess.run([pkill, "-RTMIN+10", "-x", "waybar"], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=2)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def estado() -> int:
+    on = activo()
+    if on:
+        datos = {
+            "text": "󰈈",
+            "tooltip": "Inhibición de inactividad ACTIVADA\nLa pantalla no se bloqueará ni apagará\nClic para desactivar",
+            "class": "activated",
+        }
+    else:
+        datos = {
+            "text": "󰈉",
+            "tooltip": "Inhibición de inactividad desactivada\nClic para mantener la pantalla encendida",
+            "class": "deactivated",
+        }
+    print(json.dumps(datos, ensure_ascii=False))
+    return 0
+
+
+def main() -> int:
+    arg = sys.argv[1].lower() if len(sys.argv) > 1 else "status"
+    if arg == "--hold":
+        return _hold()
+    if arg in ("status", "--status"):
+        return estado()
+    if arg in ("on", "enable", "activar"):
+        lk = _tomar_lock()
+        try:
+            encender()
+        finally:
+            if lk:
+                lk.close()
+        _senal_waybar()
+        return 0
+    if arg in ("off", "disable", "desactivar"):
+        lk = _tomar_lock()
+        try:
+            apagar()
+        finally:
+            if lk:
+                lk.close()
+        _senal_waybar()
+        return 0
+    if arg in ("toggle", "t"):
+        lk = _tomar_lock()
+        try:
+            if activo():
+                apagar()
+            else:
+                encender()
+        finally:
+            if lk:
+                lk.close()
+        _senal_waybar()
+        return 0
+    print("Uso: hypr-idle [toggle|on|off|status]", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
