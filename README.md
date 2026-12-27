@@ -12,6 +12,12 @@ progresivo y más.
 > con GPU NVIDIA (el módulo GPU es opcional). La configuración de Hyprland usa la API
 > Lua de 0.57+.
 
+## Guías paso a paso
+
+- [Instalación paso a paso](docs/instalacion.md): requisitos, paquetes, `install.sh`, verificación, actualización y desinstalación.
+- [Uso paso a paso](docs/uso-paso-a-paso.md): panel, atajos, temas, fondos y rotación, audio, red/Bluetooth, ventanas y mantenimiento diario.
+- [Guía completa de referencia](docs/guia-uso.md): todos los archivos, scripts, atajos y detalles técnicos.
+
 ## Características
 
 - **Hyprland**: `hyprland.lua` con layouts master/scrolling de prueba (espacios 11/12),
@@ -92,7 +98,7 @@ progresivo y más.
   `~/.config/hypr/tema_usuario.json` y se regenera todo con `hypr-wallpaper`. Incluye
   8 fondos libres CC0 en `assets/wallpapers/`.
 
-La guía completa de uso está en [`docs/guia-uso.md`](docs/guia-uso.md).
+Empieza por [`docs/instalacion.md`](docs/instalacion.md) si es la primera vez y por [`docs/uso-paso-a-paso.md`](docs/uso-paso-a-paso.md) para el día a día. La referencia técnica completa está en [`docs/guia-uso.md`](docs/guia-uso.md).
 
 ## Requisitos (Arch Linux)
 
@@ -121,7 +127,7 @@ sudo pacman -S --needed \
 ## Instalación
 
 ```bash
-git clone <tu-repositorio> hypr-aurora
+git clone https://github.com/Cabezzius/hypr-aurora.git
 cd hypr-aurora
 chmod +x install.sh uninstall.sh
 ./install.sh --dry-run     # opcional: ver qué haría
@@ -197,6 +203,8 @@ config/matugen/              config.toml + plantillas de Waybar, wofi, mako,
                              bordes Hyprland y paleta Quickshell
 config/quickshell/           overview/, panel/ y ayuda/ (QML)
 assets/wallpapers/           8 fondos libres originales CC0 (fondo-*.png)
+docs/instalacion.md          guía de instalación paso a paso
+docs/uso-paso-a-paso.md      guía de uso diaria paso a paso
 docs/guia-uso.md             guía completa de uso y mantenimiento
 install.sh / uninstall.sh
 ```

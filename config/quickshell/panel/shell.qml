@@ -1691,6 +1691,13 @@ PanelWindow {
             }
         }
 
+        // Captura los clics dentro de la tarjeta para que solo se cierre al pulsar fuera
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton
+            onClicked: {}
+        }
+
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 28

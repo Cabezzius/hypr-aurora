@@ -1,0 +1,246 @@
+# Uso paso a paso de hypr-aurora
+
+Guía práctica para el día a día. Si acabas de instalar el escritorio, empieza por [`instalacion.md`](instalacion.md). La referencia técnica completa está en [`guia-uso.md`](guia-uso.md).
+
+## 1. Primer contacto: qué tienes en pantalla
+
+Al entrar en Hyprland verás:
+
+- **Waybar** arriba: logo/menú, espacios, ventana activa, reproductor, y a la derecha bandeja, Bluetooth, CPU, RAM, temperatura, brillo, GPU, red, volumen, micrófono, inhibidor de inactividad, grabación, notificaciones, No molestar, reloj y apagado.
+- **Fondo de pantalla** gestionado por `hyprpaper` y colores generados con **matugen** a partir del fondo.
+- **Tres paneles Quickshell**:
+  - `overview` (`SUPER + Tab`): vista general de espacios y ventanas.
+  - `panel` (`SUPER + ALT + D`): panel de control completo.
+  - `ayuda` (`F1` o `SUPER + F1`): chuleta y consejos dentro del escritorio.
+
+Si algo no aparece, prueba a reiniciar los servicios:
+
+```bash
+hypr-panel --restart
+hypr-overview --restart
+hypr-ayuda --restart
+systemctl --user restart waybar mako hypridle hyprpaper
+```
+
+## 2. Abrir aplicaciones
+
+1. Pulsa **`SUPER + ALT + R`** (o haz clic en el logo Arch de Waybar).
+2. Se abre wofi con las categorías: Recientes, **Configuración**, Desarrollo, Juegos, Gráficos, Multimedia, Oficina, Internet, Sistema, Utilidades, Otros y Todas las aplicaciones.
+3. Escribe para filtrar o usa la rueda del ratón para mover la selección.
+4. Pulsa `Enter` o haz clic dentro del menú para abrir la selección; `Esc` o clic fuera para cerrar.
+
+Atajos directos útiles:
+
+- `SUPER + Q`: abrir `kitty`.
+- `SUPER + E`: abrir Dolphin.
+- `SUPER + R`: lanzador rápido `hyprlauncher`.
+- `ALT + Tab`: selector de ventanas abiertas con iconos.
+
+### Atajos desde el menú de aplicaciones
+
+Dentro de la categoría **Configuración** tienes accesos directos a:
+
+- **Panel de control de Hyprland** (`SUPER + ALT + D`)
+- **Atajos de teclado**
+- **Ajustes del escritorio**
+- **Temas y fondos**
+- **Red y Bluetooth**
+- **Notificaciones**
+
+## 3. El panel de control (`SUPER + ALT + D`)
+
+Se abre a pantalla completa con una tarjeta central. **Solo se cierra al pulsar `Esc`, al hacer clic fuera de la tarjeta o al pulsar de nuevo `SUPER + ALT + D`**; los clics en zonas vacías dentro de la tarjeta no lo cierran.
+
+### Vista principal
+
+- **Audio:**
+  - **Salidas de audio:** chips horizontales con todas las salidas detectadas (`pactl list sinks`). La salida actual aparece marcada con `●`. Pulsa otra para cambiar la salida por defecto y mover las reproducciones activas a ella.
+  - **Salida maestra:** icono para silenciar/activar y deslizador de volumen (0–150 %).
+  - **Micrófono:** aparece si hay un micrófono real; deslizador y mute.
+  - **Aplicaciones:** lista de apps reproduciendo sonido, con volumen independiente y mute por aplicación.
+- **Pantalla:** deslizador de brillo DDC/CI (5–100 %) y datos del monitor.
+- **Acciones:** No molestar, inhibir inactividad, grabar pantalla/región, bloquear, overview, fondo de pantalla, sesión, recargar Hyprland, reiniciar Waybar y «Ver historial de notificaciones».
+- **Sistema:** tarjetas de CPU, RAM, GPU, red, monitor y sesión.
+
+### Atajos de teclado
+
+1. En la cabecera pulsa **Atajos**.
+2. Verás las 138 acciones agrupadas por categoría. Filtra con los chips de grupo o entra en **Personalizados**.
+3. Los atajos que **ya tienen combinación asignada** aparecen resaltados con fondo/borde de acento, una franja lateral y la tecla en color primario; los que no tienen asignación se ven oscuros con «Sin asignar».
+4. Para cambiar una combinación pulsa **Cambiar** (o **Asignar** si no tiene), pulsa la nueva combinación de teclas y listo. `Esc` cancela la captura.
+5. Para crear un atajo nuevo pulsa **+ Nuevo atajo**:
+   - pestaña **Aplicaciones**: elige una app instalada con su icono;
+   - pestaña **Acciones**: elige una acción del escritorio (ventanas, espacios, sistema…); si ya tenía atajo añade una combinación extra y si no, se la asigna.
+6. Los cambios se aplican al instante y se guardan en `~/.config/hypr/atajos_usuario.lua` y `~/.config/hypr/atajos_custom.lua`. Puedes borrar un atajo personalizado con **Borrar** o restablecer los predefinidos con **Reset** / **Restablecer predefinidos**.
+
+### Ajustes del escritorio
+
+Botón **Ajustes** en la cabecera. Permite cambiar y guardar al instante:
+
+- márgenes, borde, redondeo, opacidades, blur, sombras y animaciones;
+- smart gaps, redimensionar desde el borde y conservar división;
+- layout del espacio (dwindle/master/scrolling), ancho de columna en scrolling y `force_split`;
+- distribución del teclado y opciones XKB;
+- fuente de la interfaz y escala de fuente (se aplica al panel, Waybar, wofi, mako y hyprlock).
+
+Cada cambio se guarda en `~/.config/hypr/ajustes_usuario.lua` y se aplica con `hyprctl reload`, revirtiendo si Hyprland devuelve errores.
+
+### Temas y fondos
+
+Botón **Temas** en la cabecera. La vista **TEMAS Y COLORES** tiene:
+
+1. **Miniaturas de fondos** de `~/Imágenes/fondos`: pulsa uno para seleccionarlo.
+2. **Importar fondos:** pulsa el botón, el panel se oculta y se abre el selector de archivos de zenity; elige una o varias imágenes (PNG, JPG, JPEG, WEBP o BMP). Se copian a la carpeta de fondos sin sobrescribir (si repites nombre añade `-2`, `-3`…) y el panel vuelve a la vista Temas con el primer fondo importado seleccionado.
+3. **Rotación automática:**
+   - botón **Activada / Desactivada** para pausar o reanudar;
+   - chips de intervalo `5m`, `15m`, `30m`, `1h`, `2h`, `6h`, `24h` o escribe un número de minutos (1–43200) en el campo «Cada [] min»;
+   - si la rotación está desactivada, elegir un intervalo o editar los minutos la activa automáticamente;
+   - cada ciclo pasa al siguiente fondo en orden alfabético.
+4. **Tipo de paleta:**
+   - **Automática (fondo)** + esquema de matugen, modo oscuro/claro/automático y contraste: los colores del escritorio cambian al cambiar de fondo (o de tema).
+   - **Temas famosos** (Catppuccin, Tokyo Night, Gruvbox, Nord, Rosé Pine, Dracula, Everforest, Kanagawa, One Dark, Solarized Dark, Monokai): paleta fija; el fondo cambia, pero los colores se mantienen.
+5. Pulsa **Aplicar tema**. Se actualiza hyprpaper, hyprlock, Waybar, wofi, mako, bordes de Hyprland y los paneles Quickshell; el panel se reinicia para cargar la paleta nueva.
+
+Consejo: si quieres que la rotación automática también cambie los colores cada vez, usa paleta **Automática**; con un tema famoso solo rotará el fondo.
+
+### Red y Bluetooth
+
+Botón **Red/BT** (o `hypr-panel red`):
+
+- activa/desactiva Wi-Fi, busca redes, conéctate a una red escribiendo la contraseña en el diálogo integrado o desconéctate;
+- activa/desactiva Bluetooth, busca dispositivos, empareja/conecta/desconecta, o abre «Añadir dispositivo» (`bluedevil-wizard`);
+- revisa conexiones (Ethernet/VPN) y actívalas/desactívalas, o abre «Conexiones de red…» (`nm-connection-editor`).
+
+Sin adaptador Wi-Fi o Bluetooth la vista lo indica y desactiva los botones que no se pueden usar; las conexiones por cable siguen disponibles.
+
+### Notificaciones
+
+- Las notificaciones aparecen con **mako** debajo de la barra, caducan solas y se guardan en un historial de hasta 100.
+- En Waybar, el icono `󰋚` junto a la campana muestra el contador total:
+  - clic izquierdo: abre la vista **Notificaciones** del panel;
+  - clic derecho: descarta las visibles.
+- En la vista Notificaciones puedes copiar una notificación, actualizar la lista o descartar las visibles.
+- `SUPER + ALT + N` o la campana de Waybar activan/desactivan **No molestar**.
+
+## 4. Mover y organizar ventanas
+
+| Quiero… | Atajo |
+|---|---|
+| Mover el foco a otra ventana | `ALT + ←/→/↑/↓` |
+| Mover la ventana activa en esa dirección (intercambia o agrupa en mosaico) | `SUPER + ←/→/↑/↓` |
+| Mover/intercambiar en mosaico; si está sola, colocarla en una mitad flotante | `SUPER + SHIFT + ←/→/↑/↓` |
+| Cerrar la ventana activa | `SUPER + C` |
+| Alternar flotante/mosaico | `SUPER + V` |
+| Maximizar/restaurar (respeta barra y huecos) | `SUPER + F` |
+| Pantalla completa real | `SUPER + CTRL + F` |
+| Agrandar / encoger ventana | `SUPER + +` / `SUPER + -` |
+| Mover/redimensionar con el ratón | `SUPER` + arrastrar botón izquierdo/derecho |
+| Ir a los espacios 1–10 | `SUPER + 1…0` |
+| Mover la ventana a los espacios 1–10 | `SUPER + SHIFT + 1…0` |
+| Espacio anterior/siguiente | `SUPER + CTRL + ←/→/↑/↓` o `SUPER` + rueda |
+| Ir al espacio 11 (master) / 12 (scrolling) | `SUPER + ALT + 1` / `SUPER + ALT + 2` |
+| Mostrar/ocultar workspace especial `magic` | `SUPER + S` |
+| Alternar el layout del espacio activo entre scrolling y dwindle | `SUPER + ALT + S` |
+
+Además:
+
+- **Overview:** `SUPER + Tab` muestra tarjetas por espacio con ventanas clicables.
+- **Scrolling:** `SUPER + ALT + ←/→` navega columnas; `SUPER + ALT + F` ajusta la columna activa a todo el ancho; `SUPER + ALT + M` promueve la ventana a columna propia.
+- **Master:** `SUPER + ALT + M` intercambia con la maestra; `SUPER + ALT + C` centra la orientación; `+/-` ajusta la proporción maestra/esclavas.
+
+## 5. Capturas, grabación y portapapeles
+
+- `Impr Pant`: captura de región con `slurp` → se abre **swappy** para anotar/guardar.
+- `SUPER + Impr Pant`: captura de la ventana activa → swappy.
+- `SUPER + SHIFT + Impr Pant`: captura de la pantalla completa → swappy.
+- `SUPER + SHIFT + R`: empezar/detener grabación del monitor completo (`wf-recorder`).
+- `SUPER + ALT + SHIFT + R`: grabar/detener una región.
+- Durante la grabación aparece un indicador rojo en Waybar; clic para detener.
+- `SUPER + SHIFT + V`: historial del portapapeles (`cliphist`) estilizado.
+- `SUPER + SHIFT + E`: selector de emojis; al elegir copia al portapapeles.
+- `SUPER + SHIFT + C`: cuentagotas (`hyprpicker`); copia el color hex y avisa.
+
+Las capturas se guardan en `~/Imágenes/Capturas` y las grabaciones en `~/Vídeos/Grabaciones`.
+
+## 6. Pantalla de bloqueo, inactividad y sesión
+
+- `SUPER + L` bloquea la pantalla con **hyprlock** (fondo desenfocado, reloj, fecha y cuadro de contraseña con los colores del tema).
+- `hypridle` atenúa la pantalla a los 4 min, baja más a los 4,5 min, bloquea a los 5 min y apaga la pantalla a los 6 min.
+- El ojo de Waybar o «Inhibir inactividad» en el panel evitan el bloqueo mientras lo necesites (también se activa solo mientras grabas).
+- `SUPER + M`: menú de apagado/sesión (`hyprshutdown`); el botón ⏻ de Waybar hace lo mismo y su clic derecho abre `hypr-session-menu`.
+
+## 7. Waybar: clics rápidos
+
+- **Logo Arch:** clic izquierdo → menú por categorías; clic derecho → `hyprlauncher`.
+- **Espacios:** clic para ir.
+- **Reproductor:** clic play/pausa; rueda siguiente/anterior.
+- **CPU:** clic → `kitty -e htop`.
+- **Red:** clic → panel Red/BT; clic derecho → menú de red; clic central → `nm-connection-editor`.
+- **Bluetooth:** clic → encender/apagar; clic derecho → asistente Bluetooth; clic central → panel Red/BT.
+- **Volumen:** rueda ±5 %, clic silenciar, clic derecho → mezclador de audio (`hypr-mixer`).
+- **Micrófono:** clic silenciar/activar, clic derecho → mezclador.
+- **Brillo:** rueda o clic ±5 %, clic derecho → 100 %.
+- **Notificaciones (`󰋚`):** clic → vista Notificaciones; clic derecho → descartar visibles.
+- **No molestar (campana):** clic → activar/desactivar.
+- **Inhibidor:** clic → activar/desactivar.
+- **Grabación:** clic → detener.
+- **Reloj:** tooltip con calendario; clic → notificación con la fecha.
+- **Apagado (⏻):** clic → `hyprshutdown`; clic derecho → menú de sesión.
+
+## 8. Comandos útiles por consola
+
+```bash
+# Fondos y temas
+hypr-wallpaper --list
+hypr-wallpaper --set ~/Imágenes/fondos/fondo-aurora.png --paleta auto --modo dark
+hypr-wallpaper --import foto1.png foto2.jpg
+hypr-wallpaper --rotacion on 30      # activar cada 30 min
+hypr-wallpaper --rotacion minutos 60
+hypr-wallpaper --rotacion off
+hypr-wallpaper --rotacion estado
+hypr-wallpaper --siguiente           # aplicar el siguiente fondo ahora
+
+# Audio
+hypr-mixer --list
+hypr-mixer --set-sink NOMBRE_DE_SALIDA
+
+# Atajos y ajustes
+hypr-atajos --list
+hypr-atajos --set ID "SUPER + ALT + K"
+hypr-ajustes --list
+hypr-ajustes --set gaps_in 8
+
+# Panel y vistas
+hypr-panel open
+hypr-panel atajos
+hypr-panel ajustes
+hypr-panel temas
+hypr-panel red
+hypr-panel notificaciones
+hypr-panel status
+```
+
+## 9. Dónde están tus cosas
+
+- Configuración de Hyprland: `~/.config/hypr/hyprland.lua`
+- Atajos personalizados: `~/.config/hypr/atajos_usuario.lua` y `atajos_custom.lua`
+- Ajustes visuales: `~/.config/hypr/ajustes_usuario.lua`
+- Tema y rotación: `~/.config/hypr/tema_usuario.json` y `rotacion_fondo.json`
+- Colores de hyprlock: `~/.config/hypr/hyprlock-colores.conf` (generado por matugen)
+- Fondos: `~/Imágenes/fondos/`
+- Capturas: `~/Imágenes/Capturas/`
+- Grabaciones: `~/Vídeos/Grabaciones/`
+- Logs de Quickshell: `/run/user/1000/quickshell/by-id/*/log.log`
+- Logs de servicios: `journalctl --user -u waybar -n 30` (o `mako`, `hyprpaper`…)
+
+## 10. Si algo no responde
+
+- **La ayuda no sale:** `hypr-ayuda --restart`; comprueba que `F1` está en `hyprctl binds -j`.
+- **El panel no sale:** `hypr-panel --restart`; `qs list --all` debe mostrar `overview`, `panel` y `ayuda`.
+- **Un menú wofi no sale:** `rm -f /run/user/1000/hyprlauncher-menu.lock; pkill -x wofi`.
+- **El fondo no cambia:** `systemctl --user restart hyprpaper` y revisa `~/.config/hypr/hyprpaper.conf`.
+- **No cambian los colores al cambiar de fondo:** estás en un tema famoso (paleta fija); elige **Automática (fondo)** en Temas y pulsa «Aplicar tema».
+- **La rotación no cambia el fondo:** `hypr-wallpaper --rotacion estado` y `systemctl --user status hypr-wallpaper-rotate.service`; recuerda que debe haber al menos dos fondos en `~/Imágenes/fondos/`.
+- **El brillo no cambia:** `ddcutil detect --brief` y `hypr-brightness --status`.
+- **Sin sonido en apps:** `systemctl --user is-active pipewire pipewire-pulse wireplumber` y prueba a elegir otra salida en el panel.
+- **Más ayuda:** pulsa `F1` dentro del escritorio o revisa [`guia-uso.md`](guia-uso.md).

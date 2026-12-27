@@ -4,6 +4,8 @@ Fecha: 27-dic-2026 · Hyprland 0.57.2 (config en Lua) · Arch Linux · guía del
 
 Esta guía documenta todo lo que se ha configurado en el escritorio, dónde está cada archivo, cómo se ha hecho y cómo mantenerlo o cambiarlo.
 
+> Si es tu primera vez, empieza por [`instalacion.md`](instalacion.md) y [`uso-paso-a-paso.md`](uso-paso-a-paso.md); esta guía es la referencia completa.
+
 ---
 
 ## 1. Mapa rápido de archivos
