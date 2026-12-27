@@ -67,7 +67,7 @@ end
 -- See https://wiki.hypr.land/configuring/core/monitors/
 hl.monitor({
     output   = "",
-    mode     = "1920x1080@100",
+    mode     = "@MODE@",
     position = "auto",
     scale    = "auto",
 })
@@ -316,12 +316,8 @@ hl.gesture({
     action = "workspace"
 })
 
--- Example per-device config
--- See https://wiki.hypr.land/configuring/core/devices/ for more
-hl.device({
-    name        = "epic-mouse-v1",
-    sensitivity = -0.5,
-})
+-- Ejemplo de configuración por dispositivo (descomenta y ajusta a tu ratón/teclado):
+-- hl.device({ name = "nombre-del-dispositivo", sensitivity = 0 })
 
 
 ---------------------

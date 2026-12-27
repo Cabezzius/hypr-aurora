@@ -7,6 +7,7 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 DRY_RUN=0
 IGNORE_MISSING=0
 MONITOR_ARG=""
+MODE_ARG=""
 
 log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*"; }
@@ -21,6 +22,8 @@ Opciones:
   --ignore-missing   Continúa aunque falten dependencias (se avisa).
   --monitor NOMBRE   Nombre del monitor para hyprpaper/hyprlock (p. ej. HDMI-A-1, DP-1).
                      Si no se indica, se intenta detectar con hyprctl.
+  --mode MODO        Modo del monitor para hyprland.lua (p. ej. 1920x1080@100 o preferred).
+                     Si no se indica, se detecta el modo activo o se usa preferred.
   -h, --help         Muestra esta ayuda.
 
 Variables útiles:
@@ -35,6 +38,8 @@ while [[ $# -gt 0 ]]; do
         --ignore-missing) IGNORE_MISSING=1; shift ;;
         --monitor) MONITOR_ARG="${2:-}"; [[ -n "$MONITOR_ARG" ]] || { err "Falta el nombre del monitor"; exit 2; }; shift 2 ;;
         --monitor=*) MONITOR_ARG="${1#*=}"; shift ;;
+        --mode) MODE_ARG="${2:-}"; [[ -n "$MODE_ARG" ]] || { err "Falta el modo del monitor"; exit 2; }; shift 2 ;;
+        --mode=*) MODE_ARG="${1#*=}"; shift ;;
         -h|--help) usage; exit 0 ;;
         *) err "Opción desconocida: $1"; usage; exit 2 ;;
     esac
@@ -121,6 +126,22 @@ except Exception:
     MONITOR="${MONITOR:-HDMI-A-1}"
 fi
 log "Monitor para hyprpaper/hyprlock: $MONITOR"
+MODE="${MODE_ARG:-${MODE:-}}"
+if [[ -z "$MODE" ]]; then
+    if command -v hyprctl >/dev/null 2>&1 && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
+        MODE="$(hyprctl -j monitors 2>/dev/null | python3 -c 'import json,sys
+try:
+    m=json.load(sys.stdin)
+    x=next((x for x in m if x.get("focused")), m[0] if m else None)
+    if x and x.get("width") and x.get("height"):
+        hz=round(float(x.get("refresh",60)))
+        print(str(x["width"]) + "x" + str(x["height"]) + "@" + str(hz))
+except Exception:
+    pass' 2>/dev/null || true)"
+    fi
+    MODE="${MODE:-preferred}"
+fi
+log "Modo de monitor para hyprland.lua: $MODE"
 log "Carpeta de imágenes: $PICS_DIR"
 if [[ -z "$MONITOR_ARG" && -z "${MONITOR:-}" && "$MONITOR" == "HDMI-A-1" ]] && [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
     warn "No se pudo detectar el monitor (Hyprland no está en ejecución); se usa HDMI-A-1. Usa --monitor si no coincide."
@@ -154,11 +175,11 @@ render_file() {
         return 0
     fi
     mkdir -p "$(dirname "$dst")"
-    python3 - "$src" "$dst" "$HOME" "$PICS_DIR" "$MONITOR" <<'PY'
+    python3 - "$src" "$dst" "$HOME" "$PICS_DIR" "$MONITOR" "$MODE" <<'PY'
 import sys
-src, dst, home, pics, monitor = sys.argv[1:6]
+src, dst, home, pics, monitor, mode = sys.argv[1:7]
 txt = open(src, encoding="utf-8").read()
-txt = txt.replace("@HOME@", home).replace("@PICTURES@", pics).replace("@MONITOR@", monitor)
+txt = txt.replace("@HOME@", home).replace("@PICTURES@", pics).replace("@MONITOR@", monitor).replace("@MODE@", mode)
 open(dst, "w", encoding="utf-8").write(txt)
 PY
     chmod "$mode" "$dst"

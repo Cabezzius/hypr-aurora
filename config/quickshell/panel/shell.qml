@@ -2070,7 +2070,7 @@ PanelWindow {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Text {
-                                    text: (raiz.monData.name || "HDMI-A-1") + "  ·  " + (raiz.monData.mode || "—")
+                                    text: (raiz.monData.name || "Monitor") + "  ·  " + (raiz.monData.mode || "—")
                                     color: Paleta.onSurfaceVariant
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 10

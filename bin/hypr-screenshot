@@ -7,12 +7,13 @@ Uso: hypr-screenshot <region|ventana|pantalla>
 - ventana:  captura la ventana activa y la abre en swappy.
 - pantalla: captura el monitor completo y lo abre en swappy.
 
-Al guardar desde swappy (Ctrl+S) se guarda en ~/Imágenes/Capturas.
+Al guardar desde swappy (Ctrl+S) se guarda en la carpeta de imágenes del usuario (Capturas).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -23,7 +24,26 @@ HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
 GRIM = shutil.which("grim") or "/usr/bin/grim"
 SLURP = shutil.which("slurp") or "/usr/bin/slurp"
 SWAPPY = shutil.which("swappy")
-CAPTURAS = Path.home() / "Imágenes" / "Capturas"
+
+
+def _dir_pictures() -> Path:
+    valor = os.environ.get("XDG_PICTURES_DIR", "").strip()
+    if not valor:
+        try:
+            r = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True, timeout=2)
+            if r.returncode == 0 and r.stdout.strip():
+                valor = r.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if valor and valor != str(Path.home()):
+        return Path(valor)
+    for nombre in ("Imágenes", "Pictures"):
+        if (Path.home() / nombre).is_dir():
+            return Path.home() / nombre
+    return Path.home() / "Pictures"
+
+
+CAPTURAS = _dir_pictures() / "Capturas"
 
 
 def notificar(mensaje: str) -> None:

@@ -277,6 +277,13 @@ def _monitor() -> str:
                     return str(m["name"])
         except ValueError:
             pass
+    try:
+        txt = HYPRPAPER_CONF.read_text(encoding="utf-8")
+        m = re.search(r"(?m)^\s*monitor\s*=\s*(.+?)\s*$", txt)
+        if m and m.group(1) and m.group(1) != "@MONITOR@":
+            return m.group(1)
+    except OSError:
+        pass
     return "HDMI-A-1"
 
 

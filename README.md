@@ -8,14 +8,16 @@ brillo DDC/CI, fondos con matugen, mezclador de red/sesión, bloqueo con atenuad
 progresivo y más.
 
 > Probado con: **Hyprland 0.57.2** (configuración Lua), **hyprpaper 0.8.5**,
-> **Waybar 0.16**, **matugen 4.2**, **Quickshell 0.3.2**, Arch Linux y NVIDIA
-> RTX 3060. La configuración de Hyprland usa la API Lua de 0.57+.
+> **Waybar 0.16**, **matugen 4.2**, **Quickshell 0.3.2** y Arch Linux en un equipo
+> con GPU NVIDIA (el módulo GPU es opcional). La configuración de Hyprland usa la API
+> Lua de 0.57+.
 
 ## Características
 
 - **Hyprland**: `hyprland.lua` con layouts master/scrolling de prueba (espacios 11/12),
   smart gaps, `dwindle.force_split`, atajos tipo KDE (`hypr-window-manager`), reglas de
-  ventanas, blur/sombras/animaciones y monitor a 1920×1080@100 Hz (ajústalo a tu panel).
+  ventanas, blur/sombras/animaciones y modo de monitor detectado al instalar (o
+  `preferred`; ajústalo con `--mode` o en `hyprland.lua`).
 - **Waybar**: workspaces con iconos por aplicación, CPU/RAM/temperatura, brillo DDC,
   GPU NVIDIA, red, volumen, micrófono, inhibidor de inactividad, grabación, No molestar,
   idioma, reloj y apagado. Tooltips detallados y menús al clic derecho.
@@ -119,7 +121,7 @@ chmod +x install.sh uninstall.sh
 7. Genera los estilos y colores con **matugen**.
 8. Imprime los siguientes pasos.
 
-Opciones: `--dry-run`, `--ignore-missing`, `--monitor NOMBRE`, `-h`.
+Opciones: `--dry-run`, `--ignore-missing`, `--monitor NOMBRE`, `--mode MODO`, `-h`.
 
 Después:
 
@@ -185,7 +187,7 @@ Los archivos **generados** (`waybar/style.css`, `wofi/hypr-menu.css`,
 
 - **Fondo/tema**: panel «Temas», `SUPER+ALT+W` (`hypr-wallpaper`) o `hypr-wallpaper --set <imagen> --paleta auto|catppuccin-mocha|... --esquema scheme-tonal-spot --modo dark --contraste 0`.
 - **Plantillas visuales**: edita `~/.config/matugen/templates/*` y vuelve a ejecutar matugen (no edites los archivos generados).
-- **Monitor/Hz**: `hl.monitor({...})` en `~/.config/hypr/hyprland.lua`.
+- **Monitor/Hz**: `install.sh` detecta el monitor y el modo activo (o usa `--monitor`/`--mode`); también se puede editar `hl.monitor({...})` en `~/.config/hypr/hyprland.lua`.
 - **Rutas**: si quieres tu propio fork, los `@HOME@`/`@PICTURES@`/`@MONITOR@` solo se
   sustituyen en la instalación; no los cambies en tus configs instaladas.
 
