@@ -5233,7 +5233,7 @@ PanelWindow {
                         Text {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            text: "Pulsa «Cambiar» para modificar un atajo o «+ Nuevo atajo» para crear uno eligiendo una aplicación de la lista, sin comandos. Esc cancela la captura; desde la lista, Esc vuelve al panel. Los atajos se aplican al instante."
+                            text: "Pulsa «Cambiar» para modificar un atajo o «+ Nuevo atajo» para crear uno eligiendo una aplicación de la lista, sin comandos. Esc cancela la captura; desde la lista, Esc vuelve al panel. Los atajos se aplican al instante; los que ya tienen combinación asignada aparecen resaltados en color."
                             color: Paleta.onSurfaceVariant
                             font.family: raiz.fuenteUI
                             font.pixelSize: raiz.fs(11)
@@ -5373,13 +5373,29 @@ PanelWindow {
                                         id: filaAtajo
                                         property var atajo: modelData
                                         property bool capturando: raiz.capturandoId === atajo.id
+                                        property bool asignado: atajo.tecla !== ""
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         Layout.preferredHeight: 48
                                         radius: 11
-                                        color: Paleta.surfaceContainer
+                                        clip: true
+                                        color: capturando ? Paleta.acentoSuave : (asignado ? Paleta.acentoSuave : Paleta.surfaceContainer)
                                         border.width: 1
-                                        border.color: capturando ? Paleta.primary : (atajo.personalizado ? Paleta.borde : Paleta.outlineVariant)
+                                        border.color: capturando
+                                                     ? Paleta.primary
+                                                     : (asignado
+                                                        ? ((atajo.personalizado || atajo.custom) ? Paleta.tertiary : Paleta.borde)
+                                                        : Paleta.outlineVariant)
+
+                                        Rectangle {
+                                            visible: filaAtajo.asignado
+                                            anchors.left: parent.left
+                                            anchors.top: parent.top
+                                            anchors.bottom: parent.bottom
+                                            width: 3
+                                            color: (filaAtajo.atajo.personalizado || filaAtajo.atajo.custom)
+                                                   ? Paleta.tertiary : Paleta.primary
+                                        }
 
                                         RowLayout {
                                             anchors.fill: parent
@@ -5455,9 +5471,13 @@ PanelWindow {
                                                 Layout.preferredWidth: 172
                                                 Layout.preferredHeight: 28
                                                 radius: 8
-                                                color: filaAtajo.capturando ? Paleta.acentoSuave : Paleta.panel
+                                                color: filaAtajo.capturando
+                                                       ? Paleta.acentoSuave
+                                                       : (filaAtajo.asignado ? Paleta.primary : Paleta.panel)
                                                 border.width: 1
-                                                border.color: filaAtajo.capturando ? Paleta.primary : Paleta.outlineVariant
+                                                border.color: filaAtajo.capturando
+                                                              ? Paleta.primary
+                                                              : (filaAtajo.asignado ? Paleta.primary : Paleta.outlineVariant)
 
                                                 Text {
                                                     anchors.centerIn: parent
@@ -5466,10 +5486,10 @@ PanelWindow {
                                                     elide: Text.ElideRight
                                                     text: filaAtajo.capturando
                                                           ? "Pulsa teclas…"
-                                                          : (filaAtajo.atajo.tecla !== "" ? filaAtajo.atajo.tecla : "Sin asignar")
+                                                          : (filaAtajo.asignado ? filaAtajo.atajo.tecla : "Sin asignar")
                                                     color: filaAtajo.capturando
                                                            ? Paleta.primary
-                                                           : (filaAtajo.atajo.tecla !== "" ? Paleta.onSurface : Paleta.onSurfaceVariant)
+                                                           : (filaAtajo.asignado ? Paleta.onPrimary : Paleta.onSurfaceVariant)
                                                     font.family: raiz.fuenteUI
                                                     font.pixelSize: raiz.fs(10)
                                                     font.bold: true
@@ -6101,6 +6121,7 @@ PanelWindow {
                                                 id: tarjetaApp
                                                 property var app: modelData
                                                 property bool esAccion: raiz.pestanaNuevo === "acciones"
+                                                property bool conTecla: esAccion && app.tecla !== ""
                                                 property bool seleccionada: esAccion
                                                                            ? raiz.accionSeleccionadaId === app.id
                                                                            : (raiz.nuevoAppId === app.id && !raiz.modoComandoAvanzado)
@@ -6117,7 +6138,9 @@ PanelWindow {
                                                 border.width: 1
                                                 border.color: seleccionada
                                                              ? Paleta.primary
-                                                             : (areaApp.containsMouse ? Paleta.borde : Paleta.outlineVariant)
+                                                             : (tarjetaApp.conTecla
+                                                                ? Paleta.borde
+                                                                : (areaApp.containsMouse ? Paleta.primary : Paleta.outlineVariant))
 
                                                 RowLayout {
                                                     anchors.fill: parent
@@ -6183,9 +6206,10 @@ PanelWindow {
                                                             text: tarjetaApp.subItem
                                                             color: tarjetaApp.esAccion && tarjetaApp.app.personalizado
                                                                    ? Paleta.primary
-                                                                   : Paleta.onSurfaceVariant
+                                                                   : (tarjetaApp.conTecla ? Paleta.primary : Paleta.onSurfaceVariant)
                                                             font.family: raiz.fuenteUI
                                                             font.pixelSize: raiz.fs(9)
+                                                            font.bold: tarjetaApp.conTecla
                                                             elide: Text.ElideRight
                                                         }
                                                     }

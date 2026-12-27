@@ -21,6 +21,10 @@ input_path = "@HOME@/.config/matugen/templates/hypr-colores.lua"
 output_path = "@HOME@/.config/hypr/colores.lua"
 post_hook = "hyprctl reload || true"
 
+[templates.hyprlock]
+input_path = "@HOME@/.config/matugen/templates/hyprlock-colores.conf"
+output_path = "@HOME@/.config/hypr/hyprlock-colores.conf"
+
 [templates.quickshell]
 input_path = "@HOME@/.config/matugen/templates/quickshell-colores.js"
 output_path = "@HOME@/.config/quickshell/overview/Colores.js"

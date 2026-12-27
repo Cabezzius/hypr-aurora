@@ -38,7 +38,8 @@ progresivo y más.
     automática con 10 esquemas de matugen o 12 temas famosos, modo
     oscuro/claro/automático y contraste; se guarda en
     `~/.config/hypr/tema_usuario.json` y la rotación en
-    `~/.config/hypr/rotacion_fondo.json`) y **red/Bluetooth** (botón «Red/BT»: buscar
+    `~/.config/hypr/rotacion_fondo.json`), **atajos resaltados** (los que tienen
+    combinación asignada se marcan con color de acento) y **red/Bluetooth** (botón «Red/BT»: buscar
     y conectar Wi-Fi con diálogo de contraseña, activar/desactivar conexiones y
     Bluetooth, emparejar/conectar dispositivos y abrir Conexiones de red o el
     asistente Bluetooth), **notificaciones** (botón «Ver historial de
@@ -46,7 +47,7 @@ progresivo y más.
     actualizar y descartar visibles). Todo se aplica al instante y se guarda en
     `~/.config/hypr/{atajos_usuario,atajos_custom,ajustes_usuario}.lua`).
   - `ayuda` (`F1` / `SUPER+F1`): atajos y guía de uso con scroll.
-- **matugen 4 + temas famosos**: paleta Material You generada desde el fondo (10 esquemas, modo oscuro/claro/automático y contraste) o paletas fijas de **Catppuccin Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest, Kanagawa Wave, One Dark, Solarized Dark y Monokai**; colorea Waybar, wofi, mako, bordes de Hyprland y los tres paneles de Quickshell.
+- **matugen 4 + temas famosos**: paleta Material You generada desde el fondo (10 esquemas, modo oscuro/claro/automático y contraste) o paletas fijas de **Catppuccin Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest, Kanagawa Wave, One Dark, Solarized Dark y Monokai**; colorea Waybar, wofi, mako, bordes de Hyprland, la pantalla de bloqueo (hyprlock) y los tres paneles de Quickshell.
 - **Scripts** en `~/.local/bin/hypr*`: brillo (`hypr-brightness`), mezclador
   (`hypr-mixer`, con `--set-sink`), micrófono (`hypr-mic-status`), GPU (`hypr-gpu-info`), grabar
   (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), ajustes
