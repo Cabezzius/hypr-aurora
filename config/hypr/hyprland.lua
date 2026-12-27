@@ -340,11 +340,11 @@ vincular("launcher", atajo("launcher", mainMod .. " + R"), hl.dsp.exec_cmd(menu)
 vincular("pseudo", atajo("pseudo", mainMod .. " + P"), hl.dsp.window.pseudo())
 vincular("layout_toggle_split", atajo("layout_toggle_split", mainMod .. " + J"), hl.dsp.layout("togglesplit"))    -- dwindle only
 
--- Move focus with mainMod + arrow keys
-vincular("focus_left", atajo("focus_left",  mainMod .. " + left"),  hl.dsp.focus({ direction = "left" }))
-vincular("focus_right", atajo("focus_right", mainMod .. " + right"), hl.dsp.focus({ direction = "right" }))
-vincular("focus_up", atajo("focus_up",    mainMod .. " + up"),    hl.dsp.focus({ direction = "up" }))
-vincular("focus_down", atajo("focus_down",  mainMod .. " + down"),  hl.dsp.focus({ direction = "down" }))
+-- Mover el foco con ALT + flechas (SUPER + flechas mueve la ventana)
+vincular("focus_left", atajo("focus_left",  "ALT + left"),  hl.dsp.focus({ direction = "left" }))
+vincular("focus_right", atajo("focus_right", "ALT + right"), hl.dsp.focus({ direction = "right" }))
+vincular("focus_up", atajo("focus_up",    "ALT + up"),    hl.dsp.focus({ direction = "up" }))
+vincular("focus_down", atajo("focus_down",  "ALT + down"),  hl.dsp.focus({ direction = "down" }))
 
 -- Switch workspaces with mainMod + [0-9]
 -- Move active window to a workspace with mainMod + SHIFT + [0-9]
@@ -643,10 +643,10 @@ accionDisponible("window_swap_left", hl.dsp.window.swap({ direction = "l" }))
 accionDisponible("window_swap_right", hl.dsp.window.swap({ direction = "r" }))
 accionDisponible("window_swap_up", hl.dsp.window.swap({ direction = "u" }))
 accionDisponible("window_swap_down", hl.dsp.window.swap({ direction = "d" }))
-accionDisponible("window_move_left", hl.dsp.window.move({ direction = "l" }))
-accionDisponible("window_move_right", hl.dsp.window.move({ direction = "r" }))
-accionDisponible("window_move_up", hl.dsp.window.move({ direction = "u" }))
-accionDisponible("window_move_down", hl.dsp.window.move({ direction = "d" }))
+vincular("window_move_left", atajo("window_move_left", mainMod .. " + left"), hl.dsp.window.move({ direction = "l" }))
+vincular("window_move_right", atajo("window_move_right", mainMod .. " + right"), hl.dsp.window.move({ direction = "r" }))
+vincular("window_move_up", atajo("window_move_up", mainMod .. " + up"), hl.dsp.window.move({ direction = "u" }))
+vincular("window_move_down", atajo("window_move_down", mainMod .. " + down"), hl.dsp.window.move({ direction = "d" }))
 accionDisponible("window_fakefullscreen", hl.dsp.window.fullscreen_state({ internal = 2, client = 0, action = "toggle" }))
 accionDisponible("focus_monitor_next", hl.dsp.focus({ monitor = "+1" }))
 accionDisponible("focus_monitor_prev", hl.dsp.focus({ monitor = "-1" }))

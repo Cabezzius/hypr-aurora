@@ -58,7 +58,7 @@ progresivo y más.
   actual aunque no caiga sobre el elemento; las listas del panel y la ayuda también se
   desplazan con la rueda.
 - **Atajos editables:** 138 acciones predefinidas (aplicaciones, ventanas, espacios,
-  layout, grupos/pestañas, paneles, escritorio, sistema y capturas; 64 extra sin
+  layout, grupos/pestañas, paneles, escritorio, sistema y capturas; 60 extra sin
   combinación por defecto basadas en dispatchers de Hyprland) más **atajos nuevos**
   desde un selector gráfico con pestañas: aplicaciones instaladas (buscador, iconos,
   sin saber comandos) y acciones del escritorio para asignar o añadir combinaciones

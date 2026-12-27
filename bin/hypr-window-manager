@@ -4,9 +4,9 @@
 Uso: hypr-window-manager <izquierda|derecha|arriba|abajo|pantalla-nueva|crecer|encoger>
 
 - izquierda/derecha/arriba/abajo:
-  * Si hay más ventanas en mosaico en el espacio, reorganiza el árbol dwindle
-    para dejar la ventana activa en esa mitad y el resto en la otra (respeta la
-    división, igual que colocar con el ratón).
+  * Si hay más ventanas en mosaico, mueve la ventana activa en esa dirección
+    con el movimiento nativo de Hyprland (intercambia con la vecina o se agrupa
+    sin reorganizar el resto).
   * Si está sola, la coloca flotante en esa mitad; repetir la misma mitad la
     devuelve al modo ventana (tamaño completo).
 - pantalla-nueva: mueve la ventana activa a un espacio de trabajo nuevo y la
@@ -350,6 +350,33 @@ def accion_snap(lado: str) -> None:
     layout = layout_ws(ws_id)
     if layout == "scrolling":
         return  # en scrolling no se usan mitades
+
+    otros = clientes_tiled_ws(ws_id, w.get("address"))
+    if otros:
+        # Con más ventanas en mosaico, mover en la dirección del layout nativo:
+        # en dwindle intercambia con la vecina (dejando la otra intacta) o se
+        # agrupa en el lado de la ventana grande, que pasa a ocupar el hueco.
+        if w.get("fullscreen", 0):
+            quitar_fullscreen()
+            esperar_estable(ws_id)
+            w = ventana_activa() or w
+        if w.get("floating", False):
+            hyprctl_eval('hl.dispatch(hl.dsp.window.float({action = "disable"}))')
+            esperar_estable(ws_id)
+            w = ventana_activa() or w
+        direccion = {
+            "izquierda": "l",
+            "derecha": "r",
+            "arriba": "u",
+            "abajo": "d",
+        }[lado]
+        addr = w.get("address")
+        selector = f'window = "address:{addr}", ' if addr else ""
+        hyprctl_eval(
+            f'hl.dispatch(hl.dsp.window.move({{{selector}direction = "{direccion}"}}))'
+        )
+        return
+
     if layout == "master":
         if snap_en_master(w, lado):
             return
