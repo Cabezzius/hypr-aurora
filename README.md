@@ -26,9 +26,13 @@ progresivo y más.
     «Atajos»: 137 acciones, apps instaladas y combinaciones extra) y **ajustes
     visuales y de teclado** (botón «Ajustes»: márgenes, borde, redondeo, opacidades,
     blur, sombras, animaciones, smart gaps, layout, force split, idioma del teclado y
-    opciones XKB) y **temas** (botón «Temas»: miniaturas de los fondos, 10 esquemas
-    de matugen, modo oscuro/claro/automático y contraste; se guarda en
-    `~/.config/hypr/tema_usuario.json`). Todo se aplica al instante y se guarda en
+    opciones XKB), **temas** (botón «Temas»: miniaturas de los fondos, paleta
+    automática con 10 esquemas de matugen o 12 temas famosos, modo
+    oscuro/claro/automático y contraste; se guarda en
+    `~/.config/hypr/tema_usuario.json`) y **red/Bluetooth** (botón «Red/BT»: buscar
+    y conectar Wi-Fi con diálogo de contraseña, activar/desactivar conexiones y
+    Bluetooth, emparejar/conectar dispositivos y abrir Conexiones de red o el
+    asistente Bluetooth). Todo se aplica al instante y se guarda en
     `~/.config/hypr/{atajos_usuario,atajos_custom,ajustes_usuario}.lua`).
   - `ayuda` (`F1` / `SUPER+F1`): atajos y guía de uso con scroll.
 - **matugen 4 + temas famosos**: paleta Material You generada desde el fondo (10 esquemas, modo oscuro/claro/automático y contraste) o paletas fijas de **Catppuccin Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest, Kanagawa Wave, One Dark, Solarized Dark y Monokai**; colorea Waybar, wofi, mako, bordes de Hyprland y los tres paneles de Quickshell.
@@ -36,7 +40,7 @@ progresivo y más.
   (`hypr-mixer`), micrófono (`hypr-mic-status`), GPU (`hypr-gpu-info`), grabar
   (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), ajustes
   (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`), capturas con swappy
-  (`hypr-screenshot`), red (`hypr-network-menu`),
+  (`hypr-screenshot`), red y Bluetooth (`hypr-network-menu`, `hypr-red-bt`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), inhibidor (`hypr-idle`),
   overview/panel/ayuda, gestor de ventanas (`hypr-window-manager`) y menú de
   apps/emojis/portapapeles (`hyprlauncher-menu`).
@@ -50,6 +54,7 @@ progresivo y más.
   ETIQUETA ID_ACCION TECLA|--add-custom ETIQUETA COMANDO TECLA|--del-custom ID`). Las
   personalizaciones viven en `~/.config/hypr/atajos_usuario.lua` y los atajos nuevos en
   `~/.config/hypr/atajos_custom.lua`; ninguno se sobrescribe al reinstalar.
+- **Red y Bluetooth:** panel «Red/BT» + `hypr-red-bt` (NetworkManager/BlueZ), con búsqueda y conexión Wi-Fi, contraseña, conexiones Ethernet/VPN y emparejamiento Bluetooth; Waybar enlaza red y Bluetooth con el panel y los menús/asistentes del sistema.
 - **Ajustes visuales y de teclado:** panel «Ajustes» (sliders, interruptores y chips)
   respaldado por `hypr-ajustes` y `~/.config/hypr/ajustes_usuario.lua`; incluye gaps,
   borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, layout,

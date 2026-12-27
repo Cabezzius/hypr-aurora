@@ -1,0 +1,541 @@
+#!/usr/bin/env python3
+"""Gestor de Wi-Fi, conexiones y Bluetooth para el panel de control.
+
+Usa NetworkManager (nmcli) y BlueZ (bluetoothctl). Todas las órdenes devuelven
+JSON; las acciones incluyen el estado actualizado en `datos` para refrescar el panel.
+
+Uso:
+  hypr-red-bt --list
+  hypr-red-bt --wifi-toggle | --wifi-escanear | --wifi-desconectar
+  hypr-red-bt --wifi-conectar SSID [--password CONTRASEÑA]
+  hypr-red-bt --bt-toggle | --bt-escanear
+  hypr-red-bt --bt-emparejar MAC | --bt-conectar MAC | --bt-desconectar MAC
+  hypr-red-bt --conexion-activar NOMBRE | --conexion-desactivar NOMBRE
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+NMCLI = shutil.which("nmcli") or "/usr/bin/nmcli"
+BTCTL = shutil.which("bluetoothctl") or "/usr/bin/bluetoothctl"
+SYSTEMCTL = shutil.which("systemctl") or "/usr/bin/systemctl"
+ENV = dict(os.environ, LC_ALL="C")
+
+ETIQUETAS_TIPO = {
+    "802-3-ethernet": "Ethernet",
+    "802-11-wireless": "Wi-Fi",
+    "tun": "VPN/TUN",
+    "wireguard": "WireGuard",
+    "bridge": "Puente",
+    "bond": "Bond",
+    "vlan": "VLAN",
+    "loopback": "Local",
+}
+
+
+def _run(args: list[str], timeout: float = 8.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=ENV)
+    except (OSError, subprocess.SubprocessError, subprocess.TimeoutExpired):
+        return None
+
+
+def _split_t(linea: str) -> list[str]:
+    """Separa una línea de nmcli -t respetando los ':' escapados con '\\'."""
+    salida: list[str] = []
+    actual: list[str] = []
+    escape = False
+    for ch in linea:
+        if escape:
+            actual.append(ch)
+            escape = False
+        elif ch == "\\":
+            escape = True
+        elif ch == ":":
+            salida.append("".join(actual))
+            actual = []
+        else:
+            actual.append(ch)
+    salida.append("".join(actual))
+    return salida
+
+
+def _ultima_linea(texto: str) -> str:
+    lineas = [l.strip() for l in (texto or "").splitlines() if l.strip()]
+    return lineas[-1] if lineas else ""
+
+
+def _error_nm(r, defecto: str) -> str:
+    texto = ""
+    if r is not None:
+        texto = ((r.stderr or "") + "\n" + (r.stdout or "")).strip()
+    low = texto.lower()
+    if "no wi-fi device" in low or "no wifi device" in low:
+        return "No hay adaptador Wi-Fi disponible."
+    if "networkmanager is not running" in low:
+        return "NetworkManager no está en ejecución."
+    if "not authorized" in low:
+        return "NetworkManager no autorizó la operación."
+    if "no network with ssid" in low:
+        return "No se encontró la red indicada. Acerca el Wi-Fi y vuelve a buscar."
+    if "secrets were required" in low or "802-1x" in low or "password" in low:
+        return "Contraseña incorrecta o la red requiere otra configuración."
+    if "ip configuration" in low:
+        return "Se asoció a la red, pero no se pudo obtener una IP."
+    if "already scanning" in low or "scanning not allowed" in low:
+        return "Ya se está buscando redes; espera un momento."
+    return _ultima_linea(texto) or defecto
+
+
+def _error_bt(r, defecto: str) -> str:
+    texto = ""
+    if r is not None:
+        texto = ((r.stderr or "") + "\n" + (r.stdout or "")).strip()
+    low = texto.lower()
+    if "no default controller" in low or "not available" in low and "controller" in low:
+        return "No hay adaptador Bluetooth disponible."
+    if "no default controller" in low:
+        return "No hay adaptador Bluetooth disponible."
+    if "failed to pair" in low or "authentication" in low or "authenticationfailed" in low:
+        return "No se pudo emparejar. Prueba con «Añadir dispositivo» (asistente Bluetooth)."
+    if "not available" in low:
+        return "El dispositivo no está disponible o no está emparejado."
+    if "not connected" in low:
+        return "El dispositivo no estaba conectado."
+    return _ultima_linea(texto) or defecto
+
+
+def _wifi_dispositivo() -> str:
+    r = _run([NMCLI, "-t", "-f", "DEVICE,TYPE", "device"], timeout=4)
+    if not r or r.returncode != 0:
+        return ""
+    for linea in r.stdout.splitlines():
+        p = _split_t(linea)
+        if len(p) >= 2 and p[1] == "wifi":
+            return p[0]
+    return ""
+
+
+def _wifi_habilitado() -> bool:
+    r = _run([NMCLI, "radio", "wifi"], timeout=4)
+    if not r or r.returncode != 0:
+        return False
+    return r.stdout.strip().lower().startswith("enabled")
+
+
+def _wifi_guardadas() -> set[str]:
+    r = _run([NMCLI, "-t", "-f", "NAME,TYPE", "connection", "show"], timeout=5)
+    salida: set[str] = set()
+    if not r or r.returncode != 0:
+        return salida
+    for linea in r.stdout.splitlines():
+        p = _split_t(linea)
+        if len(p) >= 2 and p[1] == "802-11-wireless":
+            salida.add(p[0])
+    return salida
+
+
+def _estado_dispositivos_nm() -> tuple[str, str, str]:
+    r = _run([NMCLI, "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"], timeout=4)
+    wifi_dev = ""
+    wifi_conn = ""
+    wifi_estado = ""
+    if not r or r.returncode != 0:
+        return wifi_dev, wifi_conn, wifi_estado
+    for linea in r.stdout.splitlines():
+        p = _split_t(linea)
+        if len(p) >= 4 and p[1] == "wifi" and not wifi_dev:
+            wifi_dev = p[0]
+            wifi_estado = p[2]
+            if p[2].startswith("connected") and p[3]:
+                wifi_conn = p[3]
+    return wifi_dev, wifi_conn, wifi_estado
+
+
+def _wifi_redes(dispositivo: str, guardadas: set[str], conectado: str) -> list[dict]:
+    r = _run([NMCLI, "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,FREQ",
+              "device", "wifi", "list", "--rescan", "no"], timeout=10)
+    if not r or r.returncode != 0:
+        return []
+    por_ssid: dict[str, dict] = {}
+    for linea in r.stdout.splitlines():
+        p = _split_t(linea)
+        if len(p) < 5:
+            continue
+        ssid = p[1]
+        if not ssid:
+            continue
+        try:
+            senal = int(p[2])
+        except ValueError:
+            senal = 0
+        actual = p[0].strip() == "*" or (conectado != "" and ssid == conectado)
+        red = {
+            "ssid": ssid,
+            "senal": senal,
+            "seguridad": p[3].strip(),
+            "frecuencia": p[4].strip(),
+            "actual": actual,
+            "guardada": ssid in guardadas,
+        }
+        previa = por_ssid.get(ssid)
+        if previa is None or (actual and not previa["actual"]) or (actual == previa["actual"] and senal > previa["senal"]):
+            por_ssid[ssid] = red
+    redes = list(por_ssid.values())
+    redes.sort(key=lambda x: (not x["actual"], -x["senal"], x["ssid"].casefold()))
+    return redes
+
+
+def _conexiones() -> list[dict]:
+    r = _run([NMCLI, "-t", "-f", "NAME,TYPE,ACTIVE,DEVICE", "connection", "show"], timeout=5)
+    salida: list[dict] = []
+    if not r or r.returncode != 0:
+        return salida
+    for linea in r.stdout.splitlines():
+        p = _split_t(linea)
+        if len(p) < 4:
+            continue
+        nombre, tipo, activo, dispositivo = p[0], p[1], p[2], p[3]
+        if not nombre or tipo == "loopback":
+            continue
+        salida.append({
+            "nombre": nombre,
+            "tipo": tipo,
+            "etiqueta": ETIQUETAS_TIPO.get(tipo, tipo),
+            "activo": activo == "yes",
+            "dispositivo": dispositivo,
+        })
+    salida.sort(key=lambda x: (not x["activo"], x["nombre"].casefold()))
+    return salida
+
+
+def _wifi_snapshot() -> dict:
+    dispositivo, conectado, _estado = _estado_dispositivos_nm()
+    if not dispositivo:
+        dispositivo = _wifi_dispositivo()
+    habilitado = _wifi_habilitado()
+    guardadas = _wifi_guardadas()
+    redes: list[dict] = []
+    if dispositivo and habilitado:
+        redes = _wifi_redes(dispositivo, guardadas, conectado)
+    return {
+        "disponible": bool(dispositivo),
+        "habilitado": habilitado,
+        "dispositivo": dispositivo,
+        "conectado": conectado,
+        "redes": redes,
+        "guardadas": sorted(guardadas),
+    }
+
+
+def _bt_info_controlador() -> dict:
+    # Si el servicio BlueZ está parado no merece la pena esperar a bluetoothctl
+    srv = _run([SYSTEMCTL, "is-active", "bluetooth"], timeout=2)
+    if not srv or srv.stdout.strip() != "active":
+        return {"disponible": False, "encendido": False, "nombre": ""}
+    r = _run([BTCTL, "show"], timeout=2.5)
+    texto = (r.stdout or "") if r is not None else ""
+    err = (r.stderr or "") if r is not None else ""
+    if not r or r.returncode != 0 and "Controller" not in texto:
+        return {"disponible": False, "encendido": False, "nombre": ""}
+    if "No default controller" in texto or "No default controller" in err:
+        return {"disponible": False, "encendido": False, "nombre": ""}
+    if "Controller " not in texto and "Powered:" not in texto:
+        return {"disponible": False, "encendido": False, "nombre": ""}
+    encendido = bool(re.search(r"(?m)^\s*Powered:\s*yes\s*$", texto))
+    nombre = ""
+    m = re.search(r"(?m)^\s*(?:Alias|Name):\s*(.+?)\s*$", texto)
+    if m:
+        nombre = m.group(1)
+    return {"disponible": True, "encendido": encendido, "nombre": nombre}
+
+
+def _bt_dispositivos() -> list[dict]:
+    r = _run([BTCTL, "devices"], timeout=4)
+    if not r or r.returncode != 0:
+        return []
+    salida: list[dict] = []
+    for linea in r.stdout.splitlines():
+        m = re.match(r"^Device\s+([0-9A-Fa-f:]{17})\s+(.*)$", linea.strip())
+        if not m:
+            continue
+        mac, nombre = m.group(1).upper(), m.group(2).strip()
+        info = _run([BTCTL, "info", mac], timeout=2)
+        texto = (info.stdout or "") if info is not None else ""
+        alias = re.search(r"(?m)^\s*Alias:\s*(.+?)\s*$", texto)
+        if alias and alias.group(1).strip():
+            nombre = alias.group(1).strip()
+        emparejado = bool(re.search(r"(?m)^\s*Paired:\s*yes\s*$", texto))
+        conectado = bool(re.search(r"(?m)^\s*Connected:\s*yes\s*$", texto))
+        confianza = bool(re.search(r"(?m)^\s*Trusted:\s*yes\s*$", texto))
+        salida.append({
+            "mac": mac,
+            "nombre": nombre or mac,
+            "emparejado": emparejado,
+            "conectado": conectado,
+            "confianza": confianza,
+        })
+    salida.sort(key=lambda x: (not x["conectado"], not x["emparejado"], x["nombre"].casefold()))
+    return salida
+
+
+def _bluetooth_snapshot() -> dict:
+    info = _bt_info_controlador()
+    if not info["disponible"]:
+        return {"disponible": False, "encendido": False, "nombre": "", "dispositivos": []}
+    return {
+        "disponible": True,
+        "encendido": info["encendido"],
+        "nombre": info["nombre"],
+        "dispositivos": _bt_dispositivos(),
+    }
+
+
+def snapshot() -> dict:
+    return {
+        "ok": True,
+        "wifi": _wifi_snapshot(),
+        "bluetooth": _bluetooth_snapshot(),
+        "conexiones": _conexiones(),
+    }
+
+
+def _emitir(ok: bool, mensaje: str = "", datos: dict | None = None) -> int:
+    if datos is None:
+        datos = snapshot()
+    if ok:
+        print(json.dumps({"ok": True, "mensaje": mensaje, "datos": datos}, ensure_ascii=False))
+        return 0
+    print(json.dumps({"ok": False, "error": mensaje, "mensaje": mensaje, "datos": datos},
+                     ensure_ascii=False))
+    return 1
+
+
+def _escanear_wifi() -> int:
+    dispositivo = _wifi_dispositivo()
+    if not dispositivo:
+        return _emitir(False, "No hay adaptador Wi-Fi disponible.")
+    if not _wifi_habilitado():
+        return _emitir(False, "El Wi-Fi está desactivado. Actívalo para buscar redes.")
+    r = _run([NMCLI, "device", "wifi", "rescan"], timeout=8)
+    if r and r.returncode != 0:
+        texto = ((r.stderr or "") + (r.stdout or "")).lower()
+        if "already scanning" not in texto and "scanning not allowed" not in texto:
+            return _emitir(False, _error_nm(r, "No se pudo buscar redes Wi-Fi."))
+    time.sleep(2.0)
+    return _emitir(True, "Búsqueda de redes completada.")
+
+
+def _conectar_wifi(ssid: str, password: str) -> int:
+    if not ssid.strip():
+        return _emitir(False, "Falta el nombre de la red Wi-Fi.")
+    dispositivo = _wifi_dispositivo()
+    if not dispositivo:
+        return _emitir(False, "No hay adaptador Wi-Fi disponible.")
+    if not _wifi_habilitado():
+        r = _run([NMCLI, "radio", "wifi", "on"], timeout=6)
+        if not r or r.returncode != 0:
+            return _emitir(False, _error_nm(r, "No se pudo activar el Wi-Fi."))
+        time.sleep(0.6)
+    r = None
+    if password:
+        r = _run([NMCLI, "device", "wifi", "connect", ssid, "password", password], timeout=25)
+    elif ssid in _wifi_guardadas():
+        r = _run([NMCLI, "connection", "up", "id", ssid], timeout=20)
+        if not r or r.returncode != 0:
+            r = _run([NMCLI, "device", "wifi", "connect", ssid], timeout=20)
+    else:
+        r = _run([NMCLI, "device", "wifi", "connect", ssid], timeout=20)
+    if not r or r.returncode != 0:
+        return _emitir(False, _error_nm(r, f"No se pudo conectar a «{ssid}»."))
+    time.sleep(0.8)
+    return _emitir(True, f"Conectado a «{ssid}».")
+
+
+def _desconectar_wifi() -> int:
+    r = _run([NMCLI, "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"], timeout=4)
+    dispositivo = ""
+    conexion = ""
+    if r and r.returncode == 0:
+        for linea in r.stdout.splitlines():
+            p = _split_t(linea)
+            if len(p) >= 4 and p[1] == "wifi" and p[2].startswith("connected") and p[3]:
+                dispositivo = p[0]
+                conexion = p[3]
+                break
+    if not conexion:
+        return _emitir(False, "No hay ninguna red Wi-Fi conectada.")
+    r = _run([NMCLI, "connection", "down", "id", conexion], timeout=15)
+    if r and r.returncode == 0:
+        time.sleep(0.6)
+        return _emitir(True, f"Desconectado de «{conexion}».")
+    if dispositivo:
+        r2 = _run([NMCLI, "device", "disconnect", dispositivo], timeout=12)
+        if r2 and r2.returncode == 0:
+            time.sleep(0.6)
+            return _emitir(True, f"Desconectado de «{conexion}».")
+        r = r2 or r
+    return _emitir(False, _error_nm(r, f"No se pudo desconectar de «{conexion}»."))
+
+
+def _toggle_wifi() -> int:
+    if not _wifi_dispositivo():
+        return _emitir(False, "No hay adaptador Wi-Fi disponible.")
+    actual = _wifi_habilitado()
+    r = _run([NMCLI, "radio", "wifi", "off" if actual else "on"], timeout=6)
+    if not r or r.returncode != 0:
+        return _emitir(False, _error_nm(r, "No se pudo cambiar el estado del Wi-Fi."))
+    time.sleep(0.6)
+    return _emitir(True, "Wi-Fi desactivado." if actual else "Wi-Fi activado.")
+
+
+def _toggle_bluetooth() -> int:
+    info = _bt_info_controlador()
+    if not info["disponible"]:
+        return _emitir(False, "No hay adaptador Bluetooth disponible.")
+    nuevo = not info["encendido"]
+    r = _run([BTCTL, "power", "on" if nuevo else "off"], timeout=6)
+    if not r or r.returncode != 0:
+        return _emitir(False, _error_bt(r, "No se pudo cambiar el estado del Bluetooth."))
+    time.sleep(0.7)
+    return _emitir(True, "Bluetooth encendido." if nuevo else "Bluetooth apagado.")
+
+
+def _escanear_bt() -> int:
+    info = _bt_info_controlador()
+    if not info["disponible"]:
+        return _emitir(False, "No hay adaptador Bluetooth disponible.")
+    if not info["encendido"]:
+        return _emitir(False, "El Bluetooth está desactivado. Actívalo para buscar dispositivos.")
+    try:
+        p = subprocess.Popen([BTCTL], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, text=True, env=ENV)
+        if p.stdin is not None:
+            p.stdin.write("scan on\n")
+            p.stdin.flush()
+        time.sleep(4.0)
+        if p.stdin is not None:
+            try:
+                p.stdin.write("scan off\nquit\n")
+                p.stdin.flush()
+            except OSError:
+                pass
+        try:
+            p.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            p.kill()
+    except (OSError, subprocess.SubprocessError):
+        return _emitir(False, "No se pudo iniciar la búsqueda Bluetooth.")
+    time.sleep(0.5)
+    return _emitir(True, "Búsqueda de dispositivos Bluetooth completada.")
+
+
+def _encender_bt_si_hace_falta() -> bool:
+    info = _bt_info_controlador()
+    if not info["disponible"]:
+        return False
+    if info["encendido"]:
+        return True
+    r = _run([BTCTL, "power", "on"], timeout=6)
+    time.sleep(0.7)
+    return bool(r and r.returncode == 0)
+
+
+def _emparejar_bt(mac: str) -> int:
+    if not re.fullmatch(r"[0-9A-Fa-f:]{17}", mac or ""):
+        return _emitir(False, "Dirección Bluetooth no válida.")
+    if not _encender_bt_si_hace_falta():
+        return _emitir(False, "No hay adaptador Bluetooth disponible o no se pudo encender.")
+    r = _run([BTCTL, "pair", mac], timeout=20)
+    fallo = (not r or r.returncode != 0)
+    if fallo:
+        texto = ((r.stderr or "") + (r.stdout or "")).lower() if r is not None else ""
+        if "alreadyexists" not in texto and "already exists" not in texto:
+            return _emitir(False, _error_bt(r, "No se pudo emparejar. Prueba con «Añadir dispositivo»."))
+    _run([BTCTL, "trust", mac], timeout=5)
+    r2 = _run([BTCTL, "connect", mac], timeout=15)
+    time.sleep(0.8)
+    if r2 and r2.returncode == 0:
+        return _emitir(True, "Dispositivo emparejado y conectado.")
+    return _emitir(True, "Dispositivo emparejado. Pulsa «Conectar» si no se conectó solo.")
+
+
+def _conectar_bt(mac: str) -> int:
+    if not _encender_bt_si_hace_falta():
+        return _emitir(False, "No hay adaptador Bluetooth disponible o no se pudo encender.")
+    r = _run([BTCTL, "connect", mac], timeout=15)
+    if not r or r.returncode != 0:
+        return _emitir(False, _error_bt(r, "No se pudo conectar el dispositivo Bluetooth."))
+    time.sleep(0.7)
+    return _emitir(True, "Dispositivo Bluetooth conectado.")
+
+
+def _desconectar_bt(mac: str) -> int:
+    r = _run([BTCTL, "disconnect", mac], timeout=10)
+    if not r or r.returncode != 0:
+        return _emitir(False, _error_bt(r, "No se pudo desconectar el dispositivo Bluetooth."))
+    time.sleep(0.6)
+    return _emitir(True, "Dispositivo Bluetooth desconectado.")
+
+
+def _conexion_accion(nombre: str, activar: bool) -> int:
+    if not nombre:
+        return _emitir(False, "Falta el nombre de la conexión.")
+    r = _run([NMCLI, "connection", "up" if activar else "down", "id", nombre], timeout=20)
+    if not r or r.returncode != 0:
+        return _emitir(False, _error_nm(r, "No se pudo cambiar la conexión."))
+    time.sleep(0.7)
+    return _emitir(True, f"Conexión {'activada' if activar else 'desactivada'}: {nombre}")
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    cmd = args[0]
+    if cmd == "--list":
+        print(json.dumps(snapshot(), ensure_ascii=False))
+        return 0
+    if cmd == "--wifi-toggle":
+        return _toggle_wifi()
+    if cmd == "--wifi-escanear":
+        return _escanear_wifi()
+    if cmd == "--wifi-desconectar":
+        return _desconectar_wifi()
+    if cmd == "--wifi-conectar":
+        if len(args) < 2:
+            return _emitir(False, "Uso: hypr-red-bt --wifi-conectar SSID [--password CONTRASEÑA]")
+        ssid = args[1]
+        password = ""
+        if "--password" in args:
+            i = args.index("--password")
+            if i + 1 < len(args):
+                password = args[i + 1]
+        return _conectar_wifi(ssid, password)
+    if cmd == "--bt-toggle":
+        return _toggle_bluetooth()
+    if cmd == "--bt-escanear":
+        return _escanear_bt()
+    if cmd == "--bt-emparejar" and len(args) >= 2:
+        return _emparejar_bt(args[1])
+    if cmd == "--bt-conectar" and len(args) >= 2:
+        return _conectar_bt(args[1])
+    if cmd == "--bt-desconectar" and len(args) >= 2:
+        return _desconectar_bt(args[1])
+    if cmd == "--conexion-activar" and len(args) >= 2:
+        return _conexion_accion(args[1], True)
+    if cmd == "--conexion-desactivar" and len(args) >= 2:
+        return _conexion_accion(args[1], False)
+    return _emitir(False, f"Opción desconocida: {cmd}")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

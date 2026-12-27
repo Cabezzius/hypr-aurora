@@ -61,6 +61,17 @@ PanelWindow {
     property string mensajeTema: ""
     property bool aplicandoTema: false
     property bool cargandoTemas: false
+    property var redWifi: ({ disponible: false, habilitado: false, dispositivo: "", conectado: "", redes: [], guardadas: [] })
+    property var redBluetooth: ({ disponible: false, encendido: false, nombre: "", dispositivos: [] })
+    property var redConexiones: []
+    property string mensajeRed: ""
+    property bool cargandoRed: false
+    property bool redEscaneada: false
+    property bool dialogoWifi: false
+    property string wifiSsid: ""
+    property string wifiPassword: ""
+    property string wifiError: ""
+    property bool wifiConectando: false
     property string teclaAccionSeleccionada: ""
     property bool dialogoNuevo: false
     property string nuevaEtiqueta: ""
@@ -159,6 +170,7 @@ PanelWindow {
     function cerrar() {
         raiz.capturandoId = ""
         raiz.dialogoNuevo = false
+        raiz.dialogoWifi = false
         raiz.abierto = false
         raiz.visible = false
     }
@@ -414,6 +426,233 @@ PanelWindow {
         raiz.cargarTemas()
     }
 
+    function iconoWifi(senal) {
+        var n = Number(senal || 0)
+        if (n >= 75) return "󰤨"
+        if (n >= 50) return "󰤢"
+        if (n >= 25) return "󰤟"
+        return "󰤯"
+    }
+
+    function abrirRed() {
+        raiz.vista = "red"
+        raiz.capturandoId = ""
+        raiz.dialogoNuevo = false
+        raiz.dialogoWifi = false
+        raiz.mensajeRed = ""
+        raiz.redEscaneada = false
+        raiz.cargandoRed = true
+        raiz.cargarRed()
+        focoEscape.forceActiveFocus()
+    }
+
+    function cargarRed() {
+        procRedList.running = false
+        procRedList.running = true
+    }
+
+    function aplicarDatosRed(d) {
+        if (!d)
+            return
+        raiz.redWifi = d.wifi || ({ disponible: false, habilitado: false, dispositivo: "", conectado: "", redes: [], guardadas: [] })
+        raiz.redBluetooth = d.bluetooth || ({ disponible: false, encendido: false, nombre: "", dispositivos: [] })
+        raiz.redConexiones = d.conexiones || []
+    }
+
+    function procesarRed(texto) {
+        try {
+            var d = JSON.parse(texto)
+            if (d && d.ok)
+                raiz.aplicarDatosRed(d)
+        } catch (e) {
+        }
+        raiz.cargandoRed = false
+        if (raiz.vista === "red" && !raiz.redEscaneada && raiz.redWifi.disponible
+                && raiz.redWifi.habilitado && raiz.redWifi.redes.length === 0) {
+            raiz.redEscaneada = true
+            raiz.buscarRedesWifi()
+        }
+    }
+
+    function accionRed(argumentos) {
+        procRedOp.running = false
+        procRedOp.command = ["@HOME@/.local/bin/hypr-red-bt"].concat(argumentos)
+        procRedOp.running = true
+    }
+
+    function alternarWifi() {
+        if (!raiz.redWifi.disponible) {
+            raiz.mensajeRed = "Error: no hay adaptador Wi-Fi disponible"
+            return
+        }
+        raiz.mensajeRed = raiz.redWifi.habilitado ? "Desactivando Wi-Fi…" : "Activando Wi-Fi…"
+        raiz.accionRed(["--wifi-toggle"])
+    }
+
+    function buscarRedesWifi() {
+        if (!raiz.redWifi.disponible) {
+            raiz.mensajeRed = "Error: no hay adaptador Wi-Fi disponible"
+            return
+        }
+        if (!raiz.redWifi.habilitado) {
+            raiz.mensajeRed = "Error: el Wi-Fi está desactivado"
+            return
+        }
+        raiz.mensajeRed = "Buscando redes Wi-Fi…"
+        raiz.accionRed(["--wifi-escanear"])
+    }
+
+    function desconectarWifi() {
+        raiz.mensajeRed = "Desconectando Wi-Fi…"
+        raiz.accionRed(["--wifi-desconectar"])
+    }
+
+    function conectarWifi(red) {
+        if (!raiz.redWifi.disponible) {
+            raiz.mensajeRed = "Error: no hay adaptador Wi-Fi disponible"
+            return
+        }
+        if (red.actual)
+            return
+        if (red.seguridad !== "" && !red.guardada) {
+            raiz.wifiSsid = red.ssid || ""
+            raiz.wifiPassword = ""
+            raiz.wifiError = ""
+            raiz.wifiConectando = false
+            raiz.dialogoWifi = true
+            focoWifiDialogo.restart()
+            return
+        }
+        raiz.mensajeRed = "Conectando a «" + red.ssid + "»…"
+        raiz.accionRed(["--wifi-conectar", red.ssid])
+    }
+
+    function abrirDialogoWifiPorSsid(ssid) {
+        raiz.wifiSsid = ssid || ""
+        raiz.wifiPassword = ""
+        raiz.wifiError = ""
+        raiz.wifiConectando = false
+        raiz.dialogoWifi = true
+        focoWifiDialogo.restart()
+    }
+
+    function cerrarDialogoWifi() {
+        raiz.dialogoWifi = false
+        raiz.wifiPassword = ""
+        raiz.wifiError = ""
+        raiz.wifiConectando = false
+        focoEscape.forceActiveFocus()
+    }
+
+    function conectarWifiConPassword() {
+        if (raiz.wifiConectando)
+            return
+        if (raiz.wifiPassword === "") {
+            raiz.wifiError = "Escribe la contraseña de la red"
+            focoWifiDialogo.restart()
+            return
+        }
+        raiz.wifiConectando = true
+        raiz.wifiError = ""
+        procRedOp.running = false
+        procRedOp.command = ["@HOME@/.local/bin/hypr-red-bt", "--wifi-conectar",
+                             raiz.wifiSsid, "--password", raiz.wifiPassword]
+        procRedOp.running = true
+    }
+
+    function procesarRespuestaRed(texto) {
+        var ok = false
+        var msg = ""
+        var err = ""
+        try {
+            var r = JSON.parse(texto)
+            if (r && r.ok) {
+                ok = true
+                msg = r.mensaje || "Hecho"
+                if (r.datos)
+                    raiz.aplicarDatosRed(r.datos)
+            } else if (r) {
+                err = r.error || r.mensaje || "Error desconocido"
+                if (r.datos)
+                    raiz.aplicarDatosRed(r.datos)
+            }
+        } catch (e) {
+            err = "Error al procesar la respuesta"
+        }
+        raiz.wifiConectando = false
+        if (ok) {
+            raiz.mensajeRed = msg
+            if (raiz.dialogoWifi) {
+                raiz.dialogoWifi = false
+                raiz.wifiPassword = ""
+                focoEscape.forceActiveFocus()
+            }
+        } else {
+            raiz.mensajeRed = "Error: " + err
+            if (raiz.dialogoWifi)
+                raiz.wifiError = err
+        }
+        raiz.cargarRed()
+    }
+
+    function alternarBluetooth() {
+        if (!raiz.redBluetooth.disponible) {
+            raiz.mensajeRed = "Error: no hay adaptador Bluetooth disponible"
+            return
+        }
+        raiz.mensajeRed = raiz.redBluetooth.encendido ? "Apagando Bluetooth…" : "Encendiendo Bluetooth…"
+        raiz.accionRed(["--bt-toggle"])
+    }
+
+    function buscarBluetooth() {
+        if (!raiz.redBluetooth.disponible) {
+            raiz.mensajeRed = "Error: no hay adaptador Bluetooth disponible"
+            return
+        }
+        if (!raiz.redBluetooth.encendido) {
+            raiz.mensajeRed = "Error: enciende el Bluetooth para buscar dispositivos"
+            return
+        }
+        raiz.mensajeRed = "Buscando dispositivos Bluetooth…"
+        raiz.accionRed(["--bt-escanear"])
+    }
+
+    function accionBluetooth(accion, dispositivo) {
+        if (!raiz.redBluetooth.disponible) {
+            raiz.mensajeRed = "Error: no hay adaptador Bluetooth disponible"
+            return
+        }
+        if (accion === "emparejar") {
+            raiz.mensajeRed = "Emparejando «" + dispositivo.nombre + "»…"
+            raiz.accionRed(["--bt-emparejar", dispositivo.mac])
+        } else if (accion === "conectar") {
+            raiz.mensajeRed = "Conectando «" + dispositivo.nombre + "»…"
+            raiz.accionRed(["--bt-conectar", dispositivo.mac])
+        } else if (accion === "desconectar") {
+            raiz.mensajeRed = "Desconectando «" + dispositivo.nombre + "»…"
+            raiz.accionRed(["--bt-desconectar", dispositivo.mac])
+        }
+    }
+
+    function accionConexion(conexion, activar) {
+        raiz.mensajeRed = (activar ? "Activando " : "Desactivando ") + conexion.nombre + "…"
+        raiz.accionRed([acento(activar), conexion.nombre])
+    }
+
+    function acento(activar) {
+        return activar ? "--conexion-activar" : "--conexion-desactivar"
+    }
+
+    function abrirConexionesRed() {
+        raiz.cerrar()
+        raiz.lanzar(["nm-connection-editor"])
+    }
+
+    function abrirAsistenteBluetooth() {
+        raiz.cerrar()
+        raiz.lanzar(["bluedevil-wizard"])
+    }
+
     function abrirAtajos() {
         raiz.vista = "atajos"
         raiz.capturandoId = ""
@@ -427,6 +666,7 @@ PanelWindow {
     function volverPrincipal() {
         raiz.capturandoId = ""
         raiz.dialogoNuevo = false
+        raiz.dialogoWifi = false
         raiz.vista = "principal"
         raiz.mensajeAtajos = ""
         focoEscape.forceActiveFocus()
@@ -961,6 +1201,32 @@ PanelWindow {
         }
     }
 
+    Process {
+        id: procRedList
+        command: ["@HOME@/.local/bin/hypr-red-bt", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRed(this.text)
+        }
+    }
+
+    Process {
+        id: procRedOp
+        command: ["@HOME@/.local/bin/hypr-red-bt", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRespuestaRed(this.text)
+        }
+    }
+
+    Timer {
+        id: focoWifiDialogo
+        interval: 90
+        repeat: false
+        onTriggered: {
+            if (raiz.dialogoWifi)
+                wifiPasswordInput.forceActiveFocus()
+        }
+    }
+
     Timer {
         id: focoNombreDialogo
         interval: 80
@@ -1062,9 +1328,12 @@ PanelWindow {
                 return
             }
             if (event.key === Qt.Key_Escape) {
-                if (raiz.dialogoNuevo)
+                if (raiz.dialogoWifi)
+                    raiz.cerrarDialogoWifi()
+                else if (raiz.dialogoNuevo)
                     raiz.cerrarDialogoNuevo()
-                else if (raiz.vista === "atajos" || raiz.vista === "ajustes" || raiz.vista === "temas")
+                else if (raiz.vista === "atajos" || raiz.vista === "ajustes"
+                         || raiz.vista === "temas" || raiz.vista === "red")
                     raiz.volverPrincipal()
                 else
                     raiz.cerrar()
@@ -1114,6 +1383,21 @@ PanelWindow {
         function selectThemePalette(valor: string): void { raiz.seleccionarTemaPaleta(valor) }
         function setThemeContrast(valor: string): void { raiz.fijarContrasteTema(valor) }
         function applyTheme(): void { raiz.aplicarTema() }
+        function openRed(): void { raiz.abrirRed() }
+        function closeRed(): void { raiz.volverPrincipal() }
+        function reloadRed(): void { raiz.cargarRed() }
+        function wifiToggle(): void { raiz.alternarWifi() }
+        function wifiScan(): void { raiz.buscarRedesWifi() }
+        function wifiDisconnect(): void { raiz.desconectarWifi() }
+        function wifiConnect(ssid: string, password: string): void {
+            raiz.abrirDialogoWifiPorSsid(ssid)
+            raiz.wifiPassword = password
+            raiz.conectarWifiConPassword()
+        }
+        function bluetoothToggle(): void { raiz.alternarBluetooth() }
+        function bluetoothScan(): void { raiz.buscarBluetooth() }
+        function openWifiDialog(ssid: string): void { raiz.abrirDialogoWifiPorSsid(ssid) }
+        function closeWifiDialog(): void { raiz.cerrarDialogoWifi() }
         function isOpen(): bool { return raiz.abierto }
     }
 
@@ -1171,10 +1455,11 @@ PanelWindow {
                     Text {
                         text: raiz.vista === "atajos" ? "ATAJOS DE TECLADO"
                               : (raiz.vista === "ajustes" ? "AJUSTES DEL ESCRITORIO"
-                                 : (raiz.vista === "temas" ? "TEMAS Y COLORES" : "PANEL DE CONTROL"))
+                                 : (raiz.vista === "temas" ? "TEMAS Y COLORES"
+                                    : (raiz.vista === "red" ? "RED Y BLUETOOTH" : "PANEL DE CONTROL")))
                         color: Paleta.primary
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 28
+                        font.pixelSize: 24
                         font.bold: true
                         font.letterSpacing: 2
                     }
@@ -1185,7 +1470,9 @@ PanelWindow {
                                  ? "Apariencia, distribución y teclado · se aplican al instante"
                                  : (raiz.vista === "temas"
                                     ? "Fondo, esquema de color, modo y contraste · matugen"
-                                    : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—")))
+                                    : (raiz.vista === "red"
+                                       ? "Wi-Fi, conexiones y Bluetooth · NetworkManager / BlueZ"
+                                       : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—"))))
                         color: Paleta.onSurfaceVariant
                         font.family: "JetBrainsMono Nerd Font"
                         font.pixelSize: 12
@@ -1203,7 +1490,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 100
+                    width: 92
                     height: 34
                     radius: 10
                     color: areaAtajos.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -1214,7 +1501,7 @@ PanelWindow {
                         text: raiz.vista === "atajos" ? "← Volver" : "󰌌  Atajos"
                         color: raiz.vista === "atajos" ? Paleta.primary : Paleta.onSurface
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 12
+                        font.pixelSize: 11
                         font.bold: true
                     }
                     MouseArea {
@@ -1231,7 +1518,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 104
+                    width: 96
                     height: 34
                     radius: 10
                     color: areaAjustes.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -1242,7 +1529,7 @@ PanelWindow {
                         text: raiz.vista === "ajustes" ? "← Volver" : "󰒓  Ajustes"
                         color: raiz.vista === "ajustes" ? Paleta.primary : Paleta.onSurface
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 12
+                        font.pixelSize: 11
                         font.bold: true
                     }
                     MouseArea {
@@ -1259,7 +1546,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 98
+                    width: 90
                     height: 34
                     radius: 10
                     color: areaTemas.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -1270,7 +1557,7 @@ PanelWindow {
                         text: raiz.vista === "temas" ? "← Volver" : "󰏘  Temas"
                         color: raiz.vista === "temas" ? Paleta.primary : Paleta.onSurface
                         font.family: "JetBrainsMono Nerd Font"
-                        font.pixelSize: 12
+                        font.pixelSize: 11
                         font.bold: true
                     }
                     MouseArea {
@@ -1287,7 +1574,35 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 94
+                    width: 96
+                    height: 34
+                    radius: 10
+                    color: areaRed.containsMouse ? Paleta.panelAlto : Paleta.panel
+                    border.width: 1
+                    border.color: (areaRed.containsMouse || raiz.vista === "red") ? Paleta.primary : Paleta.outlineVariant
+                    Text {
+                        anchors.centerIn: parent
+                        text: raiz.vista === "red" ? "← Volver" : "󰤨  Red/BT"
+                        color: raiz.vista === "red" ? Paleta.primary : Paleta.onSurface
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                    MouseArea {
+                        id: areaRed
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            if (raiz.vista === "red")
+                                raiz.volverPrincipal()
+                            else
+                                raiz.abrirRed()
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 86
                     height: 34
                     radius: 10
                     color: areaAyuda.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -1903,6 +2218,823 @@ PanelWindow {
                     }
 
                     Item { Layout.fillHeight: true }
+                }
+            }
+
+            // ---------- Vista de red y Bluetooth ----------
+            Rectangle {
+                visible: raiz.vista === "red"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 16
+                color: Paleta.panel
+                border.width: 1
+                border.color: Paleta.outlineVariant
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Busca y conecta redes Wi-Fi, activa o desactiva conexiones y empareja dispositivos Bluetooth. Para redes ocultas, VPN o configuración avanzada usa «Conexiones de red»."
+                            color: Paleta.onSurfaceVariant
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Rectangle {
+                            width: 122
+                            height: 32
+                            radius: 9
+                            color: areaRefrescarRed.containsMouse ? Paleta.panelAlto : "transparent"
+                            border.width: 1
+                            border.color: areaRefrescarRed.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: raiz.cargandoRed ? "Cargando…" : "Actualizar"
+                                color: Paleta.onSurface
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaRefrescarRed
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.cargarRed()
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: raiz.mensajeRed !== ""
+                        text: raiz.mensajeRed
+                        color: raiz.mensajeRed.indexOf("Error") === 0 ? Paleta.error : Paleta.primary
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 11
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 14
+
+                        // ----- Columna izquierda: Wi-Fi -----
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 600
+                            spacing: 8
+
+                            Text {
+                                text: "WI-FI"
+                                color: Paleta.primary
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.letterSpacing: 1.4
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 76
+                                radius: 12
+                                color: Paleta.surfaceContainer
+                                border.width: 1
+                                border.color: (raiz.redWifi.disponible && raiz.redWifi.habilitado)
+                                              ? (raiz.redWifi.conectado !== "" ? Paleta.primary : Paleta.outlineVariant)
+                                              : Paleta.outlineVariant
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    spacing: 12
+
+                                    Text {
+                                        text: !raiz.redWifi.disponible
+                                              ? "󰤮"
+                                              : (raiz.redWifi.habilitado
+                                                 ? (raiz.redWifi.conectado !== "" ? "󰤨" : "󰤫")
+                                                 : "󰤮")
+                                        color: (raiz.redWifi.disponible && raiz.redWifi.habilitado) ? Paleta.primary : Paleta.onSurfaceVariant
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 26
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: !raiz.redWifi.disponible
+                                                  ? "Sin adaptador Wi-Fi"
+                                                  : (!raiz.redWifi.habilitado
+                                                     ? "Wi-Fi desactivado"
+                                                     : (raiz.redWifi.conectado !== ""
+                                                        ? "Conectado a " + raiz.redWifi.conectado
+                                                        : "Wi-Fi activado · sin conexión"))
+                                            color: Paleta.onSurface
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: raiz.redWifi.disponible
+                                                  ? ("Interfaz: " + raiz.redWifi.dispositivo)
+                                                  : "NetworkManager no detecta un dispositivo Wi-Fi"
+                                            color: Paleta.onSurfaceVariant
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 9
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 40
+                                        Layout.preferredHeight: 22
+                                        radius: 11
+                                        opacity: raiz.redWifi.disponible ? 1.0 : 0.45
+                                        color: (raiz.redWifi.disponible && raiz.redWifi.habilitado)
+                                               ? Paleta.primary
+                                               : Paleta.panel
+                                        border.width: 1
+                                        border.color: (raiz.redWifi.disponible && raiz.redWifi.habilitado)
+                                                      ? Paleta.primary
+                                                      : Paleta.outlineVariant
+
+                                        Rectangle {
+                                            width: 16
+                                            height: 16
+                                            radius: 8
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: (raiz.redWifi.disponible && raiz.redWifi.habilitado) ? parent.width - width - 3 : 3
+                                            color: (raiz.redWifi.disponible && raiz.redWifi.habilitado)
+                                                   ? Paleta.onPrimary
+                                                   : Paleta.onSurfaceVariant
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            enabled: raiz.redWifi.disponible
+                                            onClicked: raiz.alternarWifi()
+                                        }
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Text {
+                                    text: "REDES DISPONIBLES"
+                                    color: Paleta.primary
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Rectangle {
+                                    width: 120
+                                    height: 30
+                                    radius: 9
+                                    opacity: (raiz.redWifi.disponible && raiz.redWifi.habilitado) ? 1.0 : 0.45
+                                    color: areaBuscarWifi.containsMouse ? Paleta.acentoSuave : "transparent"
+                                    border.width: 1
+                                    border.color: areaBuscarWifi.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰍉  Buscar redes"
+                                        color: Paleta.onSurface
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+                                    MouseArea {
+                                        id: areaBuscarWifi
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: raiz.redWifi.disponible && raiz.redWifi.habilitado
+                                        onClicked: raiz.buscarRedesWifi()
+                                    }
+                                }
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+
+                                Flickable {
+                                    id: flickWifi
+                                    anchors.fill: parent
+                                    anchors.rightMargin: 10
+                                    contentWidth: width
+                                    contentHeight: columnaWifi.height + 4
+                                    clip: true
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    flickableDirection: Flickable.VerticalFlick
+
+                                    ColumnLayout {
+                                        id: columnaWifi
+                                        width: flickWifi.width
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: raiz.redWifi.redes
+                                            delegate: Rectangle {
+                                                id: filaRed
+                                                property var red: modelData
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 50
+                                                radius: 10
+                                                color: red.actual ? Paleta.acentoSuave : Paleta.surfaceContainer
+                                                border.width: 1
+                                                border.color: red.actual ? Paleta.primary : Paleta.outlineVariant
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 8
+                                                    spacing: 9
+
+                                                    Text {
+                                                        text: raiz.iconoWifi(filaRed.red.senal)
+                                                        color: Paleta.primary
+                                                        font.family: "JetBrainsMono Nerd Font"
+                                                        font.pixelSize: 19
+                                                    }
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 0
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: filaRed.red.ssid
+                                                            color: Paleta.onSurface
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 11
+                                                            font.bold: true
+                                                            elide: Text.ElideRight
+                                                        }
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: (filaRed.red.seguridad !== "" ? filaRed.red.seguridad : "Abierta")
+                                                                  + " · " + filaRed.red.senal + "%"
+                                                                  + (filaRed.red.guardada ? " · guardada" : "")
+                                                                  + (filaRed.red.actual ? " · conectada" : "")
+                                                            color: filaRed.red.actual ? Paleta.primary : Paleta.onSurfaceVariant
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 9
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+
+                                                    Rectangle {
+                                                        width: filaRed.red.actual ? 98 : 82
+                                                        height: 28
+                                                        radius: 8
+                                                        color: areaBotonWifi.containsMouse ? Paleta.panelAlto : Paleta.panel
+                                                        border.width: 1
+                                                        border.color: areaBotonWifi.containsMouse
+                                                                      ? (filaRed.red.actual ? Paleta.error : Paleta.primary)
+                                                                      : Paleta.outlineVariant
+
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: filaRed.red.actual ? "Desconectar" : "Conectar"
+                                                            color: areaBotonWifi.containsMouse && filaRed.red.actual ? Paleta.error : Paleta.onSurface
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                        }
+
+                                                        MouseArea {
+                                                            id: areaBotonWifi
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            onClicked: {
+                                                                if (filaRed.red.actual)
+                                                                    raiz.desconectarWifi()
+                                                                else
+                                                                    raiz.conectarWifi(filaRed.red)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    z: 2
+                                    width: parent.width - 36
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.WordWrap
+                                    visible: raiz.redWifi.redes.length === 0
+                                    text: !raiz.redWifi.disponible
+                                          ? "No hay adaptador Wi-Fi en este equipo"
+                                          : (!raiz.redWifi.habilitado
+                                             ? "El Wi-Fi está desactivado. Actívalo para buscar redes"
+                                             : "No hay redes visibles. Pulsa «Buscar redes»")
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 11
+                                }
+
+                                Rectangle {
+                                    visible: flickWifi.contentHeight > flickWifi.height + 2
+                                    anchors {
+                                        top: parent.top
+                                        bottom: parent.bottom
+                                        right: parent.right
+                                    }
+                                    width: 6
+                                    radius: 3
+                                    color: Paleta.outlineVariant
+                                    opacity: 0.35
+                                    z: 6
+
+                                    Rectangle {
+                                        width: parent.width
+                                        radius: 3
+                                        color: Paleta.primary
+                                        opacity: 0.9
+                                        height: Math.max(36, parent.height * flickWifi.visibleArea.heightRatio)
+                                        y: Math.max(0, Math.min(parent.height - height, flickWifi.visibleArea.yPosition * flickWifi.height))
+                                    }
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Pulsa «Conectar» en una red protegida e introduce la contraseña. Las redes guardadas y las abiertas se conectan directamente. Para redes ocultas, VPN o Ethernet usa «Abrir Conexiones de red»."
+                                color: Paleta.onSurfaceVariant
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 9
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        // ----- Columna derecha: Bluetooth y conexiones -----
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 430
+                            spacing: 8
+
+                            Text {
+                                text: "BLUETOOTH"
+                                color: Paleta.primary
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.letterSpacing: 1.4
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 72
+                                radius: 12
+                                color: Paleta.surfaceContainer
+                                border.width: 1
+                                border.color: (raiz.redBluetooth.disponible && raiz.redBluetooth.encendido)
+                                              ? Paleta.primary
+                                              : Paleta.outlineVariant
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    spacing: 12
+
+                                    Text {
+                                        text: (raiz.redBluetooth.disponible && raiz.redBluetooth.encendido) ? "󰂯" : "󰂲"
+                                        color: (raiz.redBluetooth.disponible && raiz.redBluetooth.encendido) ? Paleta.primary : Paleta.onSurfaceVariant
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 24
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: !raiz.redBluetooth.disponible
+                                                  ? "Sin adaptador Bluetooth"
+                                                  : (raiz.redBluetooth.encendido ? "Bluetooth encendido" : "Bluetooth apagado")
+                                            color: Paleta.onSurface
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: !raiz.redBluetooth.disponible
+                                                  ? "Activa el servicio Bluetooth o conecta un adaptador"
+                                                  : (raiz.redBluetooth.nombre !== "" ? raiz.redBluetooth.nombre : "Adaptador Bluetooth")
+                                            color: Paleta.onSurfaceVariant
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: 9
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 40
+                                        Layout.preferredHeight: 22
+                                        radius: 11
+                                        opacity: raiz.redBluetooth.disponible ? 1.0 : 0.45
+                                        color: (raiz.redBluetooth.disponible && raiz.redBluetooth.encendido)
+                                               ? Paleta.primary
+                                               : Paleta.panel
+                                        border.width: 1
+                                        border.color: (raiz.redBluetooth.disponible && raiz.redBluetooth.encendido)
+                                                      ? Paleta.primary
+                                                      : Paleta.outlineVariant
+
+                                        Rectangle {
+                                            width: 16
+                                            height: 16
+                                            radius: 8
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: (raiz.redBluetooth.disponible && raiz.redBluetooth.encendido) ? parent.width - width - 3 : 3
+                                            color: (raiz.redBluetooth.disponible && raiz.redBluetooth.encendido)
+                                                   ? Paleta.onPrimary
+                                                   : Paleta.onSurfaceVariant
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            enabled: raiz.redBluetooth.disponible
+                                            onClicked: raiz.alternarBluetooth()
+                                        }
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Rectangle {
+                                    width: 96
+                                    height: 30
+                                    radius: 9
+                                    opacity: (raiz.redBluetooth.disponible && raiz.redBluetooth.encendido) ? 1.0 : 0.45
+                                    color: areaBuscarBt.containsMouse ? Paleta.acentoSuave : "transparent"
+                                    border.width: 1
+                                    border.color: areaBuscarBt.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰍉  Buscar"
+                                        color: Paleta.onSurface
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+                                    MouseArea {
+                                        id: areaBuscarBt
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: raiz.redBluetooth.disponible && raiz.redBluetooth.encendido
+                                        onClicked: raiz.buscarBluetooth()
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 30
+                                    radius: 9
+                                    opacity: raiz.redBluetooth.disponible ? 1.0 : 0.45
+                                    color: areaAnadirBt.containsMouse ? Paleta.acentoSuave : "transparent"
+                                    border.width: 1
+                                    border.color: areaAnadirBt.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰐕  Añadir dispositivo"
+                                        color: areaAnadirBt.containsMouse ? Paleta.primary : Paleta.onSurface
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+                                    MouseArea {
+                                        id: areaAnadirBt
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: raiz.redBluetooth.disponible
+                                        onClicked: raiz.abrirAsistenteBluetooth()
+                                    }
+                                }
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+
+                                Flickable {
+                                    id: flickBt
+                                    anchors.fill: parent
+                                    anchors.rightMargin: 10
+                                    contentWidth: width
+                                    contentHeight: columnaBt.height + 4
+                                    clip: true
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    flickableDirection: Flickable.VerticalFlick
+
+                                    ColumnLayout {
+                                        id: columnaBt
+                                        width: flickBt.width
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: raiz.redBluetooth.dispositivos
+                                            delegate: Rectangle {
+                                                id: filaBt
+                                                property var dev: modelData
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 52
+                                                radius: 10
+                                                color: dev.conectado ? Paleta.acentoSuave : Paleta.surfaceContainer
+                                                border.width: 1
+                                                border.color: dev.conectado ? Paleta.primary : Paleta.outlineVariant
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 8
+                                                    spacing: 8
+
+                                                    Text {
+                                                        text: "󰂯"
+                                                        color: Paleta.primary
+                                                        font.family: "JetBrainsMono Nerd Font"
+                                                        font.pixelSize: 17
+                                                    }
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 0
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: filaBt.dev.nombre
+                                                            color: Paleta.onSurface
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 11
+                                                            font.bold: true
+                                                            elide: Text.ElideRight
+                                                        }
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: filaBt.dev.mac
+                                                                  + (filaBt.dev.conectado ? " · conectado" : (filaBt.dev.emparejado ? " · emparejado" : " · disponible"))
+                                                            color: filaBt.dev.conectado ? Paleta.primary : Paleta.onSurfaceVariant
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 9
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+
+                                                    Rectangle {
+                                                        width: filaBt.dev.conectado ? 96 : 80
+                                                        height: 28
+                                                        radius: 8
+                                                        color: areaBotonBt.containsMouse ? Paleta.panelAlto : Paleta.panel
+                                                        border.width: 1
+                                                        border.color: areaBotonBt.containsMouse
+                                                                      ? (filaBt.dev.conectado ? Paleta.error : Paleta.primary)
+                                                                      : Paleta.outlineVariant
+
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: filaBt.dev.conectado ? "Desconectar" : (filaBt.dev.emparejado ? "Conectar" : "Emparejar")
+                                                            color: areaBotonBt.containsMouse && filaBt.dev.conectado ? Paleta.error : Paleta.onSurface
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                        }
+
+                                                        MouseArea {
+                                                            id: areaBotonBt
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            onClicked: raiz.accionBluetooth(
+                                                                filaBt.dev.conectado ? "desconectar"
+                                                                                     : (filaBt.dev.emparejado ? "conectar" : "emparejar"),
+                                                                filaBt.dev)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    z: 2
+                                    width: parent.width - 30
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.WordWrap
+                                    visible: raiz.redBluetooth.dispositivos.length === 0
+                                    text: !raiz.redBluetooth.disponible
+                                          ? "No hay adaptador Bluetooth. Conecta uno y activa el servicio bluetooth."
+                                          : (!raiz.redBluetooth.encendido
+                                             ? "Enciende el Bluetooth para ver dispositivos"
+                                             : "No hay dispositivos. Pulsa «Buscar» o «Añadir dispositivo».")
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 10
+                                }
+
+                                Rectangle {
+                                    visible: flickBt.contentHeight > flickBt.height + 2
+                                    anchors {
+                                        top: parent.top
+                                        bottom: parent.bottom
+                                        right: parent.right
+                                    }
+                                    width: 6
+                                    radius: 3
+                                    color: Paleta.outlineVariant
+                                    opacity: 0.35
+                                    z: 6
+
+                                    Rectangle {
+                                        width: parent.width
+                                        radius: 3
+                                        color: Paleta.primary
+                                        opacity: 0.9
+                                        height: Math.max(36, parent.height * flickBt.visibleArea.heightRatio)
+                                        y: Math.max(0, Math.min(parent.height - height, flickBt.visibleArea.yPosition * flickBt.height))
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: Paleta.borde
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Text {
+                                    text: "CONEXIONES"
+                                    color: Paleta.primary
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Rectangle {
+                                    width: 170
+                                    height: 28
+                                    radius: 8
+                                    color: areaConexionesEditor.containsMouse ? Paleta.acentoSuave : "transparent"
+                                    border.width: 1
+                                    border.color: areaConexionesEditor.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰒓  Abrir Conexiones de red…"
+                                        color: areaConexionesEditor.containsMouse ? Paleta.primary : Paleta.onSurface
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                    }
+                                    MouseArea {
+                                        id: areaConexionesEditor
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onClicked: raiz.abrirConexionesRed()
+                                    }
+                                }
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 96
+                                clip: true
+
+                                Flickable {
+                                    id: flickConexiones
+                                    anchors.fill: parent
+                                    contentWidth: width
+                                    contentHeight: columnaConexiones.height + 2
+                                    clip: true
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    flickableDirection: Flickable.VerticalFlick
+
+                                    ColumnLayout {
+                                        id: columnaConexiones
+                                        width: flickConexiones.width
+                                        spacing: 4
+
+                                        Repeater {
+                                            model: raiz.redConexiones
+                                            delegate: Rectangle {
+                                                property var conexion: modelData
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 30
+                                                radius: 7
+                                                color: Paleta.surfaceContainer
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 8
+                                                    anchors.rightMargin: 8
+                                                    spacing: 6
+
+                                                    Rectangle {
+                                                        width: 8
+                                                        height: 8
+                                                        radius: 4
+                                                        color: conexion.activo ? Paleta.primary : Paleta.outlineVariant
+                                                    }
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 0
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: conexion.nombre
+                                                            color: Paleta.onSurface
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                            elide: Text.ElideRight
+                                                        }
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            text: conexion.etiqueta + (conexion.dispositivo !== "" ? " · " + conexion.dispositivo : "")
+                                                            color: Paleta.onSurfaceVariant
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 8
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+
+                                                    Rectangle {
+                                                        width: 70
+                                                        height: 22
+                                                        radius: 7
+                                                        color: areaConexionBtn.containsMouse ? Paleta.panelAlto : "transparent"
+                                                        border.width: 1
+                                                        border.color: areaConexionBtn.containsMouse
+                                                                      ? (conexion.activo ? Paleta.error : Paleta.primary)
+                                                                      : Paleta.outlineVariant
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: conexion.activo ? "Desactivar" : "Activar"
+                                                            color: areaConexionBtn.containsMouse && conexion.activo ? Paleta.error : Paleta.onSurface
+                                                            font.family: "JetBrainsMono Nerd Font"
+                                                            font.pixelSize: 8
+                                                            font.bold: true
+                                                        }
+                                                        MouseArea {
+                                                            id: areaConexionBtn
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            onClicked: raiz.accionConexion(conexion, !conexion.activo)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -3355,7 +4487,9 @@ PanelWindow {
                              ? "Ajustes guardados en ~/.config/hypr/ajustes_usuario.lua · Esc vuelve al panel · clic en el fondo cierra"
                              : (raiz.vista === "temas"
                                 ? "Tema guardado en ~/.config/hypr/tema_usuario.json · Esc vuelve al panel · clic en el fondo cierra"
-                                : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel"))
+                                : (raiz.vista === "red"
+                                   ? "Red: NetworkManager · Bluetooth: BlueZ · Esc vuelve al panel · clic en el fondo cierra"
+                                   : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel")))
                     color: Paleta.onSurfaceVariant
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 11
@@ -3367,6 +4501,188 @@ PanelWindow {
                     opacity: 0.7
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 10
+                }
+            }
+        }
+
+        // ---------- Diálogo: contraseña Wi-Fi ----------
+        Rectangle {
+            id: dialogoWifiOverlay
+            visible: raiz.dialogoWifi
+            anchors.fill: parent
+            radius: 22
+            color: "#c0000000"
+            z: 60
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {}
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(480, parent.width - 80)
+                height: 285
+                radius: 18
+                color: Paleta.surfaceContainer
+                border.width: 1
+                border.color: Paleta.borde
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 22
+                    spacing: 12
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "CONECTAR A WI-FI"
+                            color: Paleta.primary
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 16
+                            font.bold: true
+                            font.letterSpacing: 1.5
+                        }
+
+                        Rectangle {
+                            width: 78
+                            height: 28
+                            radius: 8
+                            color: areaCerrarWifi.containsMouse ? Paleta.panelAlto : "transparent"
+                            border.width: 1
+                            border.color: areaCerrarWifi.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Cancelar"
+                                color: Paleta.onSurface
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaCerrarWifi
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.cerrarDialogoWifi()
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Red: " + raiz.wifiSsid
+                        color: Paleta.onSurface
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 13
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Introduce la contraseña de la red Wi-Fi para conectarte."
+                        color: Paleta.onSurfaceVariant
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 40
+                        radius: 9
+                        color: Paleta.panel
+                        border.width: 1
+                        border.color: wifiPasswordInput.activeFocus ? Paleta.primary : Paleta.outlineVariant
+
+                        TextInput {
+                            id: wifiPasswordInput
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            verticalAlignment: TextInput.AlignVCenter
+                            color: Paleta.onSurface
+                            selectionColor: Paleta.primary
+                            selectedTextColor: Paleta.surface
+                            echoMode: TextInput.Password
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 12
+                            text: raiz.wifiPassword
+                            onTextChanged: if (raiz.wifiPassword !== text) raiz.wifiPassword = text
+                            Keys.onReturnPressed: raiz.conectarWifiConPassword()
+                            Keys.onEscapePressed: raiz.cerrarDialogoWifi()
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: raiz.wifiError !== ""
+                        text: raiz.wifiError
+                        color: Paleta.error
+                        font.family: "JetBrainsMono Nerd Font"
+                        font.pixelSize: 10
+                        font.bold: true
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Item { Layout.fillHeight: true }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Item { Layout.fillWidth: true }
+
+                        Rectangle {
+                            width: 96
+                            height: 34
+                            radius: 9
+                            color: areaCancelarWifi.containsMouse ? Paleta.panelAlto : "transparent"
+                            border.width: 1
+                            border.color: areaCancelarWifi.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Cancelar"
+                                color: Paleta.onSurface
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaCancelarWifi
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.cerrarDialogoWifi()
+                            }
+                        }
+
+                        Rectangle {
+                            width: 118
+                            height: 34
+                            radius: 9
+                            opacity: raiz.wifiConectando ? 0.65 : 1.0
+                            color: areaGuardarWifi.containsMouse ? Paleta.acentoSuave : Paleta.panelAlto
+                            border.width: 1
+                            border.color: (areaGuardarWifi.containsMouse || !raiz.wifiConectando) ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: raiz.wifiConectando ? "Conectando…" : "Conectar"
+                                color: Paleta.primary
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaGuardarWifi
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                enabled: !raiz.wifiConectando
+                                onClicked: raiz.conectarWifiConPassword()
+                            }
+                        }
+                    }
                 }
             }
         }

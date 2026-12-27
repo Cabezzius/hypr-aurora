@@ -107,16 +107,17 @@
         "format-connected-battery": "󰂱 {device_alias} {device_battery_percentage}%",
         "format-no-controller": "󰂲",
         "tooltip": true,
-        "tooltip-format": "{controller_alias} ({controller_address})",
-        "tooltip-format-disabled": "Bluetooth desactivado",
-        "tooltip-format-off": "Bluetooth apagado",
-        "tooltip-format-on": "Bluetooth encendido\nSin dispositivos conectados",
-        "tooltip-format-connected": "{controller_alias} ({controller_address})\n{num_connections} conectado(s)\n\n{device_enumerate}",
+        "tooltip-format": "{controller_alias} ({controller_address})\n\nClic: encender/apagar · Clic derecho: Añadir dispositivo · Clic central: panel Red y Bluetooth",
+        "tooltip-format-disabled": "Bluetooth desactivado\n\nClic: encender · Clic derecho: Añadir dispositivo · Clic central: panel Red y Bluetooth",
+        "tooltip-format-off": "Bluetooth apagado\n\nClic: encender · Clic derecho: Añadir dispositivo · Clic central: panel Red y Bluetooth",
+        "tooltip-format-on": "Bluetooth encendido\nSin dispositivos conectados\n\nClic: apagar · Clic derecho: Añadir dispositivo · Clic central: panel Red y Bluetooth",
+        "tooltip-format-connected": "{controller_alias} ({controller_address})\n{num_connections} conectado(s)\n\n{device_enumerate}\n\nClic: encender/apagar · Clic derecho: Añadir dispositivo · Clic central: panel Red y Bluetooth",
         "tooltip-format-enumerate-connected": "  • {device_alias} ({device_address})",
         "tooltip-format-enumerate-connected-battery": "  • {device_alias} ({device_address}) · {device_battery_percentage}%",
-        "tooltip-format-no-controller": "Sin adaptador Bluetooth",
+        "tooltip-format-no-controller": "Sin adaptador Bluetooth\nConecta un adaptador y activa el servicio bluetooth",
         "on-click": "bluetoothctl power toggle",
-        "on-click-right": "bluedevil-wizard"
+        "on-click-right": "bluedevil-wizard",
+        "on-click-middle": "@HOME@/.local/bin/hypr-panel red"
     },
 
     "cpu": {
@@ -172,11 +173,12 @@
         "format-linked": "󰈀 {ifname}",
         "format-disconnected": "󰤮 Sin red",
         "tooltip": true,
-        "tooltip-format-wifi": "Wi-Fi: {essid}\nInterfaz: {ifname} · {ipaddr}/{cidr}\nSeñal: {signalStrength}% · {frequency} GHz\nPuerta de enlace: {gwaddr}\nVelocidad: {linkSpeed}\nTráfico: ↓{bandwidthDownBits} ↑{bandwidthUpBits}\n\nClic derecho: menú de red",
-        "tooltip-format-ethernet": "Ethernet: {ifname}\nIP: {ipaddr}/{cidr}\nPuerta de enlace: {gwaddr}\nEnlace: {linkSpeed}\nTráfico: ↓{bandwidthDownBits} ↑{bandwidthUpBits}\n\nClic derecho: menú de red",
-        "tooltip-format-disconnected": "Sin conexión\n\nClic derecho: menú de red",
-        "on-click": "nm-connection-editor",
-        "on-click-right": "@HOME@/.local/bin/hypr-network-menu"
+        "tooltip-format-wifi": "Wi-Fi: {essid}\nInterfaz: {ifname} · {ipaddr}/{cidr}\nSeñal: {signalStrength}% · {frequency} GHz\nPuerta de enlace: {gwaddr}\nVelocidad: {linkSpeed}\nTráfico: ↓{bandwidthDownBits} ↑{bandwidthUpBits}\n\nClic: panel Red y Bluetooth · Clic derecho: menú de red · Clic central: Conexiones de red",
+        "tooltip-format-ethernet": "Ethernet: {ifname}\nIP: {ipaddr}/{cidr}\nPuerta de enlace: {gwaddr}\nEnlace: {linkSpeed}\nTráfico: ↓{bandwidthDownBits} ↑{bandwidthUpBits}\n\nClic: panel Red y Bluetooth · Clic derecho: menú de red · Clic central: Conexiones de red",
+        "tooltip-format-disconnected": "Sin conexión\n\nClic: panel Red y Bluetooth · Clic derecho: menú de red · Clic central: Conexiones de red",
+        "on-click": "@HOME@/.local/bin/hypr-panel red",
+        "on-click-right": "@HOME@/.local/bin/hypr-network-menu",
+        "on-click-middle": "nm-connection-editor"
     },
 
     "wireplumber": {

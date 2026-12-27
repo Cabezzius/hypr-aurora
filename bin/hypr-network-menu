@@ -14,6 +14,8 @@ import hypr_ui
 NMCLI = shutil.which("nmcli") or "/usr/bin/nmcli"
 EDITOR = shutil.which("nm-connection-editor")
 KITTY = shutil.which("kitty")
+HOME = Path.home()
+HYPR_PANEL = HOME / ".local" / "bin" / "hypr-panel"
 
 ETIQUETAS_TIPO = {
     "802-3-ethernet": "Ethernet",
@@ -99,6 +101,7 @@ def main() -> int:
         for c in conexiones:
             if c["activo"] and c["tipo"] not in ("loopback",):
                 añadir(f"✕ Desactivar: {c['nombre']}", "desactivar", c)
+        añadir("󰤨 Buscar redes Wi-Fi y Bluetooth (panel)", "panel_red", None)
         añadir("⚙ Editar conexiones… (nm-connection-editor)", "editor", None)
         añadir("Cerrar", "cerrar", None)
 
@@ -132,6 +135,13 @@ def main() -> int:
                 error = (r.stderr.strip().splitlines()[-1] if r and r.stderr.strip() else "error desconocido")
                 hypr_ui.notificar("Red", f"No se pudo cambiar {datos['nombre']}: {error}", app="Red", expirar=4500)
             continue
+        if accion == "panel_red":
+            try:
+                subprocess.Popen([str(HYPR_PANEL), "red"], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+            except OSError:
+                pass
+            return 0
         if accion == "editor":
             if EDITOR:
                 subprocess.Popen([EDITOR], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
