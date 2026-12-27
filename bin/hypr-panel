@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Abre/cierra el panel de control (Quickshell) o arranca su instancia.
 
-Uso: hypr-panel [toggle|open|close|status|red|--start|--restart]
+Uso: hypr-panel [toggle|open|close|status|red|notificaciones|--start|--restart]
 """
 
 from __future__ import annotations
@@ -48,12 +48,20 @@ def main() -> int:
             return 0
         print("false")
         return 0
-    if arg in ("red", "redes", "red-bt"):
+    vistas = {
+        "red": "openRed",
+        "redes": "openRed",
+        "red-bt": "openRed",
+        "notificaciones": "openNotificaciones",
+        "notif": "openNotificaciones",
+        "notificacion": "openNotificaciones",
+    }
+    if arg in vistas:
         _arrancar()
         for _ in range(40):
             r = _qs(["ipc", "-c", CONFIG, "call", TARGET, "open"])
             if r and r.returncode == 0:
-                r2 = _qs(["ipc", "-c", CONFIG, "call", TARGET, "openRed"])
+                r2 = _qs(["ipc", "-c", CONFIG, "call", TARGET, vistas[arg]])
                 return 0 if r2 and r2.returncode == 0 else 1
             time.sleep(0.15)
         return 1

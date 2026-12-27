@@ -167,6 +167,18 @@ window#waybar {
     to { opacity: 0.35; }
 }
 
+#custom-notif {
+    color: @on_surface_variant;
+    padding: 2px 9px;
+    margin: 0 1px;
+    border-radius: 9px;
+}
+#custom-notif.has {
+    color: @primary;
+}
+#custom-notif.active {
+    color: @tertiary;
+}
 #custom-dnd {
     color: @on_surface_variant;
     padding: 2px 9px;
@@ -210,6 +222,7 @@ window#waybar {
 #wireplumber:hover,
 #custom-mic:hover,
 #custom-idle:hover,
+#custom-notif:hover,
 #custom-dnd:hover,
 #clock:hover {
     background: alpha(@on_surface, 0.07);

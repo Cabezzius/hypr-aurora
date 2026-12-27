@@ -28,6 +28,7 @@ Esta guía documenta todo lo que se ha configurado en el escritorio, dónde est�
 | `hypr-window-manager` | Mover ventana a mitades, pantalla nueva, maximizar/redimensionar según layout (`izquierda`, `derecha`, `arriba`, `abajo`, `pantalla-nueva`, `crecer`, `encoger`). |
 | `hypr-screenshot` | Capturas con swappy: `region`, `ventana`, `pantalla`. |
 | `hypr-dnd` | Modo No molestar de mako e integración con Waybar (`--toggle`, `--status`). |
+| `hypr-notificaciones` | Historial de notificaciones de mako: `--status` (Waybar), `--list` (panel), `--copy ID` y `--dismiss-all`. |
 | `hypr-record` | Grabación con wf-recorder: `pantalla`, `region`, `--stop`, `--status` (indicador en Waybar). |
 
 Otros archivos de `~/.local/bin/`: `godot` (enlace a `Godot_v4.8-stable_linux.x86_64`), `godot-ai`.
@@ -73,7 +74,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
    systemctl --user enable --now waybar.service hyprpaper.service hypridle.service hyprpolkitagent.service mako.service
    ```
    y se movieron sus enlaces de `graphical-session.target.wants` a `hyprland-session.target.wants`.
-5. **Menú de apps:** se comprobó que `hyprlauncher -m` (modo dmenu) no muestra iconos, así que se pasó el menú a **wofi en modo dmenu** con CSS propio. Wofi va en modo ventana normal (`normal_window=true`) para que un clic fuera le quite el foco; un bind temporal de ratón no consumible detecta el clic fuera y cierra el menú. Los SVG de iconos se convierten a PNG con `rsvg-convert` porque el gdk-pixbuf del sistema no trae cargador SVG.
+5. **Menú de apps:** se comprobó que `hyprlauncher -m` (modo dmenu) no muestra iconos, así que se pasó el menú a **wofi en modo dmenu** con CSS propio. Wofi va en modo ventana normal (`normal_window=true`) para que un clic fuera le quite el foco; un bind temporal de ratón no consumible detecta el clic fuera y cierra el menú. Se selecciona con un **clic único** (`single_click=true`) y se desplaza con la **rueda del ratón** o el teclado. Los SVG de iconos se convierten a PNG con `rsvg-convert` porque el gdk-pixbuf del sistema no trae cargador SVG.
 6. **Scripts:** están en Python 3 con docstrings; se probaron con `--dump` (menú), espacios de trabajo temporales con ventanas `kitty --class wm-test` (gestor de ventanas), y capturas reales con `grim` (swappy).
 7. **Iconos de categoría:** `hyprlauncher-menu` los dibuja automáticamente con cairo + PangoCairo a 64×64 usando la paleta actual de matugen (`~/.config/quickshell/panel/Colores.js`): fondo redondeado `surfaceContainer`, borde y glifo `primary`, y glifo Nerd Font centrado por su caja de tinta real. Un sello `.tema-iconos` detecta cambios de tema y los regenera al abrir el menú.
 
@@ -192,6 +193,11 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 - `~/.local/bin/hypr-dnd --toggle` ejecuta `makoctl mode -t do-not-disturb` y manda la señal 8 a Waybar para refrescar el módulo al instante; `--status` devuelve JSON (`text`, `tooltip`, `class`) para `custom/dnd`.
 - En Waybar aparece una campana: `󰂚` gris cuando está desactivado y `󰂛` ámbar cuando está activo; clic para alternar. La variable `MODO = "do-not-disturb"` está en el script.
 
+### Historial de notificaciones
+- En `~/.config/mako/config` (y su plantilla `mako.conf`): `default-timeout=5000`, `ignore-timeout=1` y `max-history=100`. `ignore-timeout=1` hace que incluso las notificaciones que piden no caducar (timeout 0, acciones, etc.) desaparezcan a los 5 s y pasen al historial.
+- Waybar muestra junto a la campana el módulo `custom/notif`: icono de historial `󰋚` con el número total (visible + historial), actualizado cada 2 s y con la señal `SIGRTMIN+13`. Clic izquierdo → vista **Notificaciones** del panel (`hypr-panel notificaciones`); clic derecho → descartar las visibles.
+- En el panel principal está el botón **«Ver historial de notificaciones»** y la vista **NOTIFICACIONES** (`openNotificaciones|closeNotificaciones|reloadNotifications`): lista visibles e historial de la más reciente a la más antigua, marca visibles/críticas/bajas, permite **Copiar** el texto al portapapeles, **Actualizar** y **Descartar visibles**. `hypr-notificaciones --list` devuelve el JSON; `--copy ID` copia; `--dismiss-all` descarta visibles; `--status` alimenta Waybar.
+
 ### Grabación de pantalla (`SUPER+SHIFT+R` / `SUPER+ALT+SHIFT+R`)
 - Requiere `wf-recorder` (instalado) + `slurp`; los vídeos van a `~/Vídeos/Grabaciones/grabacion-AAAAMMDD-HHMMSS.mp4`.
 - `~/.local/bin/hypr-record pantalla` graba el monitor enfocado; `region` pide selección con `slurp`; cualquier atajo detiene si ya hay una grabación en curso. `--stop` detiene (clic en el indicador de Waybar) y `--status` devuelve JSON para `custom/rec`.
@@ -221,7 +227,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 ### Barra Waybar
 - **Izquierda:** logo Arch, workspaces 1–5 (+11/12) con **iconos por aplicación** (`window-rewrite`: kitty 󰆍, Godot 󰊗, Brave/Chromium 󰈹, Dolphin 󰉋, Steam/ClusterTruck 󰓓, Discover 󰏖, OpenCode 󰚩), título de la ventana activa e indicador de teclado (`hyprland/language`: 󰌌 ES).
 - **Centro:** reproductor MPRIS.
-- **Derecha:** bandeja, Bluetooth, CPU, RAM, temperatura, **brillo**, **GPU**, red, volumen (`wireplumber`), **micrófono** (`custom/mic`), **inhibidor de inactividad**, grabación, No molestar, reloj y apagado.
+- **Derecha:** bandeja, Bluetooth, CPU, RAM, temperatura, **brillo**, **GPU**, red, volumen (`wireplumber`), **micrófono** (`custom/mic`), **inhibidor de inactividad**, grabación, **historial de notificaciones** (`custom/notif`), No molestar, reloj y apagado.
 - **Tooltips ricos** en CPU (carga/frecuencia), RAM (usado/disponible/swap), red (IP, puerta de enlace, enlace y tráfico), audio (salida y dB), Bluetooth (controlador y dispositivos), GPU (VRAM, potencia, relojes, estado P) y reloj (calendario).
 - **Clic derecho:**
   - red → `~/.local/bin/hypr-network-menu` (estado, activar/desactivar conexiones `nmcli`, panel Red y Bluetooth, editor);
@@ -240,7 +246,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
   matugen image ~/Imágenes/fondos/fondo-aurora.png --prefer saturation --type scheme-tonal-spot --mode dark --contrast 0 --config ~/.config/matugen/config.toml
   systemctl --user restart waybar.service
   ```
-- Señales de refresco: grabación `SIGRTMIN+9`, No molestar `+8`, inhibidor `+10`, brillo `+11`, micrófono `+12`.
+- Señales de refresco: grabación `SIGRTMIN+9`, No molestar `+8`, inhibidor `+10`, brillo `+11`, micrófono `+12`, notificaciones `+13`.
 - Logs: `journalctl --user -u waybar -n 30`.
 
 ### Animaciones (transiciones de espacio, ventanas, capas)
@@ -258,7 +264,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
   ```bash
   hyprctl eval 'hl.clear_crashed_lockscreen()'
   ```
-- **mako:** notificaciones oscuras debajo de la barra (`margin=54,12,12`); colores generados por matugen desde `~/.config/matugen/templates/mako.conf`; recargar con `makoctl reload` o `systemctl --user restart mako`.
+- **mako:** notificaciones debajo de la barra (`margin=54,12,12`), con `default-timeout=5000`, `ignore-timeout=1` (caducan aunque la app pida timeout 0) y `max-history=100`; colores generados por matugen desde `~/.config/matugen/templates/mako.conf`; recargar con `makoctl reload` o `systemctl --user restart mako`.
 
 ### Lanzador hyprlauncher (`SUPER+R`)
 - `~/.config/hypr/hyprlauncher.conf` tiene `show_apps_on_open = 1`, `default_finder = desktop`, `desktop_icons = 1`.
@@ -382,7 +388,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 - **Red y Bluetooth:** botón «Red/BT» → vista **RED Y BLUETOOTH** con estado y conmutador de Wi-Fi, botón «Buscar redes», lista de redes con señal/seguridad/guardada y conectar/desconectar (diálogo de contraseña para redes nuevas protegidas), estado y conmutador de Bluetooth, «Buscar» y «Añadir dispositivo» (abre `bluedevil-wizard`), lista de dispositivos con Emparejar/Conectar/Desconectar y lista de conexiones (Ethernet/VPN) con Activar/Desactivar y botón «Abrir Conexiones de red…» (`nm-connection-editor`). IPC: `openRed|closeRed|reloadRed|wifiToggle|wifiScan|wifiConnect <ssid> <pass>|wifiDisconnect|openWifiDialog <ssid>|closeWifiDialog|bluetoothToggle|bluetoothScan`.
 - **Audio:** deslizador de salida maestra (0–150 %, botón de mute), micrófono real si existe (si no hay: «Sin micrófono conectado») y lista **por aplicaciones** con audio (`pactl -f json list sink-inputs`): nombre, media, deslizador 0–150 % y botón de mute por app. Los cambios se aplican con `pactl set-sink-volume @DEFAULT_SINK@`, `set-sink-input-volume <id>`, `set-source-volume @DEFAULT_SOURCE@` y sus `set-*-mute`; el refresco automático (1,8 s) se pausa mientras se arrastra un deslizador.
 - **Pantalla:** deslizador de brillo DDC/CI (5–100 %; lee con `hypr-brightness --status` al abrir y aplica con `hypr-brightness set N`), nombre del monitor, modo actual detectado (p. ej. `1920×1080 @ 100 Hz`) y etiqueta DDC/CI.
-- **Acciones:** botones con estado activo para **No molestar**, **Inhibir inactividad**, **Grabar pantalla** (*Detener grabación* mientras graba) y **Grabar región**; **Bloquear**, **Overview**, **Fondo de pantalla**, **Sesión** (cierran el panel y lanzan el script correspondiente), y mantenimiento **Recargar Hyprland** / **Reiniciar Waybar**.
+- **Acciones:** botones con estado activo para **No molestar**, **Inhibir inactividad**, **Grabar pantalla** (*Detener grabación* mientras graba) y **Grabar región**; **Bloquear**, **Overview**, **Fondo de pantalla**, **Sesión** (cierran el panel y lanzan el script correspondiente), **Ver historial de notificaciones** y mantenimiento **Recargar Hyprland** / **Reiniciar Waybar**. La vista **NOTIFICACIONES** muestra visibles e historial de mako con botones Copiar, Actualizar y Descartar visibles.
 - **Sistema:** tarjetas de CPU (uso, temperatura, carga), RAM (usado/total), GPU (uso, temp, VRAM, potencia, P-state), Red (interfaz, IP, velocidad), Monitor y Sesión (uptime y fondo actual).
 - **Atajos** de referencia en el panel y pie con ayuda.
 - `~/.local/bin/hypr-panel-data` genera el JSON de estado (PipeWire/PulseAudio, DND, grabación, inhibidor, CPU con delta en `/run/user/1000/hypr-panel-cpu`, RAM, `nvidia-smi`, red con `ip`, `hyprctl -j monitors`, fondo y uptime). No consulta DDC/CI para no meter latencia en el refresco.

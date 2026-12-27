@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Historial de notificaciones de mako para Waybar y el panel de control.
+
+Uso:
+  hypr-notificaciones --status        JSON para el módulo custom/notif de Waybar.
+  hypr-notificaciones --list          JSON con visibles e historial para el panel.
+  hypr-notificaciones --copy ID       Copia el texto completo de una notificación.
+  hypr-notificaciones --dismiss-all   Descarta las notificaciones visibles.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+
+MAKOCTL = shutil.which("makoctl") or "/usr/bin/makoctl"
+WL_COPY = shutil.which("wl-copy")
+PKILL = shutil.which("pkill")
+SENAL_WAYBAR = 13
+
+
+def _mako_json(*args: str):
+    """Ejecuta makoctl y devuelve el JSON parseado, o [] si falla."""
+    try:
+        r = subprocess.run([MAKOCTL, *args], capture_output=True, text=True, timeout=3)
+        if r.returncode != 0 or not r.stdout.strip():
+            return []
+        datos = json.loads(r.stdout)
+        return datos if isinstance(datos, list) else []
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+
+
+def _limpiar(datos: list, visible: bool) -> list[dict]:
+    """Normaliza las notificaciones de mako para mostrar y copiar."""
+    salida: list[dict] = []
+    for n in datos:
+        if not isinstance(n, dict):
+            continue
+        try:
+            ident = int(n.get("id", 0))
+        except (TypeError, ValueError):
+            ident = 0
+        salida.append({
+            "id": ident,
+            "app_name": str(n.get("app_name") or ""),
+            "summary": str(n.get("summary") or ""),
+            "body": str(n.get("body") or ""),
+            "urgency": str(n.get("urgency") or "normal"),
+            "visible": visible,
+        })
+    return salida
+
+
+def notificaciones() -> list[dict]:
+    """Devuelve visibles + historial, de la más reciente a la más antigua."""
+    visibles = _limpiar(_mako_json("list", "-j"), True)
+    historial = _limpiar(_mako_json("history", "-j"), False)
+    vistas: set[int] = set()
+    unidas: list[dict] = []
+    for n in visibles + historial:
+        if n["id"] in vistas:
+            continue
+        vistas.add(n["id"])
+        unidas.append(n)
+    unidas.sort(key=lambda n: n["id"], reverse=True)
+    return unidas
+
+
+def _refrescar_waybar() -> None:
+    if not PKILL:
+        return
+    try:
+        subprocess.run([PKILL, f"-RTMIN+{SENAL_WAYBAR}", "waybar"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def estado() -> int:
+    """Salida JSON para el módulo custom/notif de Waybar."""
+    visibles = _limpiar(_mako_json("list", "-j"), True)
+    historial = _limpiar(_mako_json("history", "-j"), False)
+    ids = {n["id"] for n in visibles}
+    total = len(visibles) + sum(1 for n in historial if n["id"] not in ids)
+    texto = f"󰋚 {total}" if total else "󰋚"
+    clases = []
+    if total:
+        clases.append("has")
+    if visibles:
+        clases.append("active")
+    lineas = [
+        "Notificaciones",
+        f"{total} en el historial" if total != 1 else "1 en el historial",
+    ]
+    if visibles:
+        lineas.append(f"{len(visibles)} visible(s) ahora")
+    lineas.extend(["", "Clic: ver todas las notificaciones", "Clic derecho: descartar las visibles"])
+    print(json.dumps({
+        "text": texto,
+        "tooltip": "\n".join(lineas),
+        "class": " ".join(clases) if clases else "empty",
+    }, ensure_ascii=False))
+    return 0
+
+
+def listar() -> int:
+    """Salida JSON con las notificaciones para la vista del panel."""
+    visibles = _limpiar(_mako_json("list", "-j"), True)
+    historial = _limpiar(_mako_json("history", "-j"), False)
+    vistas: set[int] = set()
+    unidas: list[dict] = []
+    for n in visibles + historial:
+        if n["id"] in vistas:
+            continue
+        vistas.add(n["id"])
+        unidas.append(n)
+    unidas.sort(key=lambda n: n["id"], reverse=True)
+    print(json.dumps({
+        "ok": True,
+        "historial": unidas,
+        "activas": len(visibles),
+    }, ensure_ascii=False))
+    return 0
+
+
+def copiar(ident_crudo: str) -> int:
+    """Copia al portapapeles el texto completo de una notificación."""
+    try:
+        ident = int(ident_crudo)
+    except (TypeError, ValueError):
+        print(json.dumps({"ok": False, "error": "ID de notificación no válido"}, ensure_ascii=False))
+        return 1
+    if not WL_COPY:
+        print(json.dumps({"ok": False, "error": "No se encontró wl-copy"}, ensure_ascii=False))
+        return 1
+    objetivo = next((n for n in notificaciones() if n["id"] == ident), None)
+    if objetivo is None:
+        print(json.dumps({"ok": False, "error": "La notificación ya no está en el historial"}, ensure_ascii=False))
+        return 1
+    partes = [p for p in (objetivo["summary"], objetivo["body"]) if p.strip()]
+    texto = "\n".join(partes) or "(notificación sin texto)"
+    try:
+        subprocess.run([WL_COPY], input=texto, text=True, timeout=3, check=True)
+    except (OSError, subprocess.SubprocessError):
+        print(json.dumps({"ok": False, "error": "No se pudo copiar al portapapeles"}, ensure_ascii=False))
+        return 1
+    print(json.dumps({"ok": True, "mensaje": "Notificación copiada al portapapeles"}, ensure_ascii=False))
+    return 0
+
+
+def descartar_todas() -> int:
+    """Descarta las notificaciones visibles (pasan al historial)."""
+    try:
+        r = subprocess.run([MAKOCTL, "dismiss", "-a"], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        print(json.dumps({"ok": False, "error": "No se pudo contactar con mako"}, ensure_ascii=False))
+        return 1
+    if r.returncode != 0:
+        detalle = (r.stderr or "makoctl falló").strip().splitlines()
+        print(json.dumps({"ok": False, "error": detalle[-1] if detalle else "makoctl falló"}, ensure_ascii=False))
+        return 1
+    _refrescar_waybar()
+    print(json.dumps({"ok": True, "mensaje": "Notificaciones visibles descartadas"}, ensure_ascii=False))
+    return 0
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    cmd = args[0]
+    if cmd in ("--status", "-s", "status"):
+        return estado()
+    if cmd in ("--list", "-l", "list"):
+        return listar()
+    if cmd in ("--copy", "-c", "copy"):
+        if len(args) < 2:
+            print(json.dumps({"ok": False, "error": "Uso: hypr-notificaciones --copy ID"}, ensure_ascii=False))
+            return 2
+        return copiar(args[1])
+    if cmd in ("--dismiss-all", "-d", "dismiss-all"):
+        return descartar_todas()
+    print(json.dumps({"ok": False, "error": f"Opción desconocida: {cmd}"}, ensure_ascii=False))
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

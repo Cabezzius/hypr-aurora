@@ -19,8 +19,10 @@ progresivo y más.
   ventanas, blur/sombras/animaciones y modo de monitor detectado al instalar (o
   `preferred`; ajústalo con `--mode` o en `hyprland.lua`).
 - **Waybar**: workspaces con iconos por aplicación, CPU/RAM/temperatura, brillo DDC,
-  GPU NVIDIA, red, volumen, micrófono, inhibidor de inactividad, grabación, No molestar,
-  idioma, reloj y apagado. Tooltips detallados y menús al clic derecho.
+  GPU NVIDIA, red, volumen, micrófono, inhibidor de inactividad, grabación, historial
+  de notificaciones (icono `󰋚` + contador; clic abre la vista Notificaciones del panel
+  y clic derecho descarta las visibles), No molestar, idioma, reloj y apagado.
+  Tooltips detallados y menús al clic derecho.
 - **Quickshell**:
   - `overview` (`SUPER+Tab`): tarjetas por espacio con ventanas clicables.
   - `panel` (`SUPER+ALT+D`): audio maestro y **por aplicación**, brillo, acciones
@@ -34,7 +36,9 @@ progresivo y más.
     `~/.config/hypr/tema_usuario.json`) y **red/Bluetooth** (botón «Red/BT»: buscar
     y conectar Wi-Fi con diálogo de contraseña, activar/desactivar conexiones y
     Bluetooth, emparejar/conectar dispositivos y abrir Conexiones de red o el
-    asistente Bluetooth). Todo se aplica al instante y se guarda en
+    asistente Bluetooth), **notificaciones** (botón «Ver historial de
+    notificaciones» y vista propia con visibles e historial de mako, copiar,
+    actualizar y descartar visibles). Todo se aplica al instante y se guarda en
     `~/.config/hypr/{atajos_usuario,atajos_custom,ajustes_usuario}.lua`).
   - `ayuda` (`F1` / `SUPER+F1`): atajos y guía de uso con scroll.
 - **matugen 4 + temas famosos**: paleta Material You generada desde el fondo (10 esquemas, modo oscuro/claro/automático y contraste) o paletas fijas de **Catppuccin Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest, Kanagawa Wave, One Dark, Solarized Dark y Monokai**; colorea Waybar, wofi, mako, bordes de Hyprland y los tres paneles de Quickshell.
@@ -43,9 +47,10 @@ progresivo y más.
   (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), ajustes
   (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`), capturas con swappy
   (`hypr-screenshot`), red y Bluetooth (`hypr-network-menu`, `hypr-red-bt`),
-  sesión (`hypr-session-menu`), DND (`hypr-dnd`), inhibidor (`hypr-idle`),
-  overview/panel/ayuda, gestor de ventanas (`hypr-window-manager`) y menú de
-  apps/emojis/portapapeles (`hyprlauncher-menu`).
+  sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
+  (`hypr-notificaciones`), inhibidor (`hypr-idle`), overview/panel/ayuda, gestor de
+  ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
+  (`hyprlauncher-menu`; selección con clic único y desplazamiento con rueda).
 - **Atajos editables:** 137 acciones predefinidas (aplicaciones, ventanas, espacios,
   layout, grupos/pestañas, paneles, escritorio, sistema y capturas; 64 extra sin
   combinación por defecto basadas en dispatchers de Hyprland) más **atajos nuevos**

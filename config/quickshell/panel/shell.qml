@@ -67,6 +67,10 @@ PanelWindow {
     property string mensajeRed: ""
     property bool cargandoRed: false
     property bool redEscaneada: false
+    property var notificaciones: []
+    property int notifActivas: 0
+    property string mensajeNotif: ""
+    property bool cargandoNotif: false
     property bool dialogoWifi: false
     property string wifiSsid: ""
     property string wifiPassword: ""
@@ -609,6 +613,63 @@ PanelWindow {
         raiz.cargarRed()
     }
 
+    function abrirNotificaciones() {
+        raiz.vista = "notificaciones"
+        raiz.capturandoId = ""
+        raiz.dialogoNuevo = false
+        raiz.dialogoWifi = false
+        raiz.mensajeNotif = ""
+        raiz.cargandoNotif = true
+        raiz.cargarNotificaciones()
+        focoEscape.forceActiveFocus()
+    }
+
+    function cargarNotificaciones() {
+        procNotifList.running = false
+        procNotifList.running = true
+    }
+
+    function procesarNotificaciones(texto) {
+        try {
+            var d = JSON.parse(texto)
+            if (d && d.ok) {
+                raiz.notificaciones = d.historial || []
+                raiz.notifActivas = Number(d.activas || 0)
+            }
+        } catch (e) {
+        }
+        raiz.cargandoNotif = false
+    }
+
+    function copiarNotificacion(id) {
+        raiz.mensajeNotif = "Copiando…"
+        procNotifOp.running = false
+        procNotifOp.command = ["@HOME@/.local/bin/hypr-notificaciones", "--copy", String(id)]
+        procNotifOp.running = true
+    }
+
+    function descartarNotificaciones() {
+        raiz.mensajeNotif = "Descartando…"
+        procNotifOp.running = false
+        procNotifOp.command = ["@HOME@/.local/bin/hypr-notificaciones", "--dismiss-all"]
+        procNotifOp.running = true
+    }
+
+    function procesarRespuestaNotif(texto) {
+        try {
+            var r = JSON.parse(texto)
+            if (r && r.ok)
+                raiz.mensajeNotif = r.mensaje || "Hecho"
+            else if (r && r.error)
+                raiz.mensajeNotif = "Error: " + r.error
+            else
+                raiz.mensajeNotif = "Respuesta inesperada"
+        } catch (e) {
+            raiz.mensajeNotif = "Error al procesar la respuesta"
+        }
+        raiz.cargarNotificaciones()
+    }
+
     function alternarBluetooth() {
         if (!raiz.redBluetooth.disponible) {
             raiz.mensajeRed = "Error: no hay adaptador Bluetooth disponible"
@@ -683,6 +744,7 @@ PanelWindow {
         raiz.dialogoWifi = false
         raiz.vista = "principal"
         raiz.mensajeAtajos = ""
+        raiz.mensajeNotif = ""
         focoEscape.forceActiveFocus()
     }
 
@@ -1231,6 +1293,22 @@ PanelWindow {
         }
     }
 
+    Process {
+        id: procNotifList
+        command: ["@HOME@/.local/bin/hypr-notificaciones", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarNotificaciones(this.text)
+        }
+    }
+
+    Process {
+        id: procNotifOp
+        command: ["@HOME@/.local/bin/hypr-notificaciones", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRespuestaNotif(this.text)
+        }
+    }
+
     Timer {
         id: focoWifiDialogo
         interval: 90
@@ -1347,7 +1425,8 @@ PanelWindow {
                 else if (raiz.dialogoNuevo)
                     raiz.cerrarDialogoNuevo()
                 else if (raiz.vista === "atajos" || raiz.vista === "ajustes"
-                         || raiz.vista === "temas" || raiz.vista === "red")
+                         || raiz.vista === "temas" || raiz.vista === "red"
+                         || raiz.vista === "notificaciones")
                     raiz.volverPrincipal()
                 else
                     raiz.cerrar()
@@ -1400,6 +1479,9 @@ PanelWindow {
         function openRed(): void { raiz.abrirRed() }
         function closeRed(): void { raiz.volverPrincipal() }
         function reloadRed(): void { raiz.cargarRed() }
+        function openNotificaciones(): void { raiz.abrirNotificaciones() }
+        function closeNotificaciones(): void { raiz.volverPrincipal() }
+        function reloadNotifications(): void { raiz.cargarNotificaciones() }
         function wifiToggle(): void { raiz.alternarWifi() }
         function wifiScan(): void { raiz.buscarRedesWifi() }
         function wifiDisconnect(): void { raiz.desconectarWifi() }
@@ -1477,7 +1559,8 @@ PanelWindow {
                         text: raiz.vista === "atajos" ? "ATAJOS DE TECLADO"
                               : (raiz.vista === "ajustes" ? "AJUSTES DEL ESCRITORIO"
                                  : (raiz.vista === "temas" ? "TEMAS Y COLORES"
-                                    : (raiz.vista === "red" ? "RED Y BLUETOOTH" : "PANEL DE CONTROL")))
+                                    : (raiz.vista === "red" ? "RED Y BLUETOOTH"
+                                       : (raiz.vista === "notificaciones" ? "NOTIFICACIONES" : "PANEL DE CONTROL"))))
                         color: Paleta.primary
                         font.family: raiz.fuenteUI
                         font.pixelSize: raiz.fs(22)
@@ -1496,7 +1579,9 @@ PanelWindow {
                                     ? "Fondo, esquema de color, modo y contraste · matugen"
                                     : (raiz.vista === "red"
                                        ? "Wi-Fi, conexiones y Bluetooth · NetworkManager / BlueZ"
-                                       : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—"))))
+                                       : (raiz.vista === "notificaciones"
+                                          ? "Historial de mako · pulsa Copiar para guardar el texto"
+                                          : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—")))))
                         color: Paleta.onSurfaceVariant
                         font.family: raiz.fuenteUI
                         font.pixelSize: raiz.fs(11)
@@ -2188,6 +2273,30 @@ PanelWindow {
                                     onClicked: raiz.ejecutarAccion(modelData.id)
                                 }
                             }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: 36
+                        radius: 11
+                        color: areaAbrirNotif.containsMouse ? Paleta.panelAlto : Paleta.panel
+                        border.width: 1
+                        border.color: areaAbrirNotif.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰋚  Ver historial de notificaciones"
+                            color: areaAbrirNotif.containsMouse ? Paleta.primary : Paleta.onSurface
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(11)
+                            font.bold: true
+                        }
+                        MouseArea {
+                            id: areaAbrirNotif
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: raiz.abrirNotificaciones()
                         }
                     }
 
@@ -3126,6 +3235,293 @@ PanelWindow {
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------- Vista de notificaciones (historial de mako) ----------
+            Rectangle {
+                visible: raiz.vista === "notificaciones"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.fillHeight: true
+                radius: 16
+                color: Paleta.panel
+                border.width: 1
+                border.color: Paleta.outlineVariant
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 12
+
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            wrapMode: Text.WordWrap
+                            text: raiz.cargandoNotif
+                                  ? "Cargando notificaciones…"
+                                  : (raiz.notificaciones.length === 0
+                                     ? "No hay notificaciones en el historial."
+                                     : (raiz.notificaciones.length + (raiz.notificaciones.length === 1 ? " notificación" : " notificaciones")
+                                        + " en el historial"
+                                        + (raiz.notifActivas > 0 ? " · " + raiz.notifActivas + " visible(s) ahora" : "")))
+                            color: Paleta.onSurfaceVariant
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(11)
+                        }
+
+                        Rectangle {
+                            width: 112
+                            height: 32
+                            radius: 9
+                            color: areaRefrescarNotif.containsMouse ? Paleta.panelAlto : "transparent"
+                            border.width: 1
+                            border.color: areaRefrescarNotif.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: raiz.cargandoNotif ? "Cargando…" : "Actualizar"
+                                color: Paleta.onSurface
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaRefrescarNotif
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.cargarNotificaciones()
+                            }
+                        }
+
+                        Rectangle {
+                            width: 142
+                            height: 32
+                            radius: 9
+                            opacity: raiz.notifActivas > 0 ? 1.0 : 0.55
+                            color: areaDescartarNotif.containsMouse ? Paleta.acentoSuave : "transparent"
+                            border.width: 1
+                            border.color: areaDescartarNotif.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Descartar visibles"
+                                color: areaDescartarNotif.containsMouse ? Paleta.primary : Paleta.onSurface
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaDescartarNotif
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.descartarNotificaciones()
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        visible: raiz.mensajeNotif !== ""
+                        text: raiz.mensajeNotif
+                        color: raiz.mensajeNotif.indexOf("Error") === 0 ? Paleta.error : Paleta.primary
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.fillHeight: true
+                        clip: true
+
+                        Flickable {
+                            id: flickNotif
+                            anchors.fill: parent
+                            anchors.rightMargin: 10
+                            contentWidth: width
+                            contentHeight: columnaNotif.height + 4
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            flickableDirection: Flickable.VerticalFlick
+
+                            ColumnLayout {
+                                id: columnaNotif
+                                width: flickNotif.width
+                                spacing: 8
+
+                                Repeater {
+                                    model: raiz.notificaciones
+                                    delegate: Rectangle {
+                                        id: tarjetaNotif
+                                        property var n: modelData
+                                        property bool esVisible: n.visible === true
+                                        property string cuerpo: n.body ? String(n.body) : ""
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredHeight: Math.max(64, colNotifTexto.implicitHeight + 24)
+                                        radius: 12
+                                        color: Paleta.surfaceContainer
+                                        border.width: 1
+                                        border.color: esVisible ? Paleta.primary : Paleta.outlineVariant
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.margins: 12
+                                            spacing: 12
+
+                                            ColumnLayout {
+                                                id: colNotifTexto
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                spacing: 3
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    spacing: 8
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        elide: Text.ElideRight
+                                                        text: (tarjetaNotif.esVisible ? "󰂚  " : "󰋚  ")
+                                                              + (tarjetaNotif.n.app_name !== "" ? tarjetaNotif.n.app_name : "Notificación")
+                                                        color: Paleta.primary
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(10)
+                                                        font.bold: true
+                                                    }
+
+                                                    Rectangle {
+                                                        visible: tarjetaNotif.esVisible
+                                                        Layout.preferredWidth: textoEstadoNotif.implicitWidth + 14
+                                                        Layout.preferredHeight: 19
+                                                        radius: 6
+                                                        color: Paleta.acentoSuave
+                                                        border.width: 1
+                                                        border.color: Paleta.primary
+                                                        Text {
+                                                            id: textoEstadoNotif
+                                                            anchors.centerIn: parent
+                                                            text: "visible"
+                                                            color: Paleta.primary
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(8)
+                                                            font.bold: true
+                                                        }
+                                                    }
+
+                                                    Rectangle {
+                                                        visible: tarjetaNotif.n.urgency === "critical" || tarjetaNotif.n.urgency === "low"
+                                                        Layout.preferredWidth: textoUrgenciaNotif.implicitWidth + 14
+                                                        Layout.preferredHeight: 19
+                                                        radius: 6
+                                                        color: "transparent"
+                                                        border.width: 1
+                                                        border.color: tarjetaNotif.n.urgency === "critical" ? Paleta.error : Paleta.outlineVariant
+                                                        Text {
+                                                            id: textoUrgenciaNotif
+                                                            anchors.centerIn: parent
+                                                            text: tarjetaNotif.n.urgency === "critical" ? "crítica" : "baja"
+                                                            color: tarjetaNotif.n.urgency === "critical" ? Paleta.error : Paleta.onSurfaceVariant
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(8)
+                                                            font.bold: true
+                                                        }
+                                                    }
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: tarjetaNotif.n.summary !== "" ? tarjetaNotif.n.summary : "(sin título)"
+                                                    color: Paleta.onSurface
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(12)
+                                                    font.bold: true
+                                                    wrapMode: Text.WordWrap
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    visible: tarjetaNotif.cuerpo !== ""
+                                                    text: tarjetaNotif.cuerpo
+                                                    color: Paleta.onSurfaceVariant
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(10)
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 72
+                                                Layout.preferredHeight: 28
+                                                Layout.alignment: Qt.AlignTop
+                                                radius: 8
+                                                color: areaCopiarNotif.containsMouse ? Paleta.panelAlto : "transparent"
+                                                border.width: 1
+                                                border.color: areaCopiarNotif.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: "Copiar"
+                                                    color: areaCopiarNotif.containsMouse ? Paleta.primary : Paleta.onSurface
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(9)
+                                                    font.bold: true
+                                                }
+                                                MouseArea {
+                                                    id: areaCopiarNotif
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    onClicked: raiz.copiarNotificacion(tarjetaNotif.n.id)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            z: 2
+                            visible: !raiz.cargandoNotif && raiz.notificaciones.length === 0
+                            text: "No hay notificaciones en el historial"
+                            color: Paleta.onSurfaceVariant
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(12)
+                        }
+
+                        Rectangle {
+                            visible: flickNotif.contentHeight > flickNotif.height + 2
+                            anchors {
+                                top: parent.top
+                                bottom: parent.bottom
+                                right: parent.right
+                            }
+                            width: 6
+                            radius: 3
+                            color: Paleta.outlineVariant
+                            opacity: 0.35
+
+                            Rectangle {
+                                width: parent.width
+                                radius: 3
+                                color: Paleta.primary
+                                opacity: 0.9
+                                height: Math.max(36, parent.height * flickNotif.visibleArea.heightRatio)
+                                y: Math.max(0, Math.min(parent.height - height, flickNotif.visibleArea.yPosition * flickNotif.height))
                             }
                         }
                     }
@@ -4708,7 +5104,9 @@ PanelWindow {
                                 ? "Tema guardado en ~/.config/hypr/tema_usuario.json · Esc vuelve al panel · clic en el fondo cierra"
                                 : (raiz.vista === "red"
                                    ? "Red: NetworkManager · Bluetooth: BlueZ · Esc vuelve al panel · clic en el fondo cierra"
-                                   : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel")))
+                                   : (raiz.vista === "notificaciones"
+                                      ? "Notificaciones de mako · clic en Copiar pasa el texto al portapapeles · Esc vuelve al panel"
+                                      : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel"))))
                     color: Paleta.onSurfaceVariant
                     font.family: raiz.fuenteUI
                     font.pixelSize: raiz.fs(11)
