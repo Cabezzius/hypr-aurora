@@ -1923,12 +1923,35 @@ PanelWindow {
             }
 
             // ---------- Contenido principal ----------
-            RowLayout {
+            Item {
                 visible: raiz.vista === "principal"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.fillHeight: true
-                spacing: 26
+                clip: true
+
+                Flickable {
+                    id: flickPrincipal
+                    anchors.fill: parent
+                    anchors.rightMargin: 10
+                    contentWidth: width
+                    contentHeight: filaPrincipal.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    flickableDirection: Flickable.VerticalFlick
+                    WheelHandler {
+                        onWheel: (event) => {
+                            var maxY = flickPrincipal.contentHeight - flickPrincipal.height
+                            if (maxY > 0)
+                                flickPrincipal.contentY = Math.max(0, Math.min(maxY, flickPrincipal.contentY - event.angleDelta.y * 0.5))
+                        }
+                    }
+
+                    RowLayout {
+                        id: filaPrincipal
+                        width: flickPrincipal.width
+                        height: implicitHeight
+                        spacing: 26
 
                 // ===== Columna izquierda: audio =====
                 ColumnLayout {
@@ -2643,6 +2666,40 @@ PanelWindow {
                     }
 
                     Item { Layout.fillHeight: true }
+                }
+                    }
+                }
+
+                Rectangle {
+                    visible: flickPrincipal.contentHeight > flickPrincipal.height + 2
+                    anchors {
+                        top: parent.top
+                        bottom: parent.bottom
+                        right: parent.right
+                    }
+                    width: 6
+                    radius: 3
+                    color: Paleta.outlineVariant
+                    opacity: 0.35
+                    z: 6
+
+                    Rectangle {
+                        width: parent.width
+                        radius: 3
+                        color: Paleta.primary
+                        opacity: 0.9
+                        height: Math.max(36, parent.height * flickPrincipal.visibleArea.heightRatio)
+                        y: Math.max(0, Math.min(parent.height - height, flickPrincipal.visibleArea.yPosition * flickPrincipal.height))
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: (mouse) => {
+                            var maxY = flickPrincipal.contentHeight - flickPrincipal.height
+                            if (maxY > 0)
+                                flickPrincipal.contentY = Math.max(0, Math.min(maxY, (mouse.y / parent.height) * maxY))
+                        }
+                    }
                 }
             }
 
@@ -3843,7 +3900,7 @@ PanelWindow {
                             Text {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
-                                text: "Elige un fondo de pantalla y cómo matugen genera la paleta. El tema se aplica a Waybar, wofi, mako, bordes de Hyprland y los tres paneles de Quickshell."
+                                text: "Elige un fondo de pantalla y cómo matugen genera la paleta. El tema se aplica a Waybar, wofi, mako, bordes de Hyprland, hyprlock y los tres paneles de Quickshell."
                                 color: Paleta.onSurfaceVariant
                                 font.family: raiz.fuenteUI
                                 font.pixelSize: raiz.fs(11)
@@ -4624,7 +4681,7 @@ PanelWindow {
                                 Text {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    text: "Al aplicar, hyprpaper cambia el fondo y matugen regenera Waybar, wofi, mako, bordes de Hyprland y los paneles. El panel se reiniciará para cargar la paleta nueva."
+                                    text: "Al aplicar, hyprpaper cambia el fondo y matugen regenera Waybar, wofi, mako, bordes de Hyprland, hyprlock y los paneles. El panel se reiniciará para cargar la paleta nueva."
                                     color: Paleta.onSurfaceVariant
                                     font.family: raiz.fuenteUI
                                     font.pixelSize: raiz.fs(9)

@@ -132,27 +132,24 @@ Si todavía no estás dentro de Hyprland, indica monitor y modo:
 
 ## 5. Aplicar los cambios
 
-Si ya estabas dentro de Hyprland:
+La forma recomendada es **cerrar sesión y volver a entrar en Hyprland**. Así se aplican todos los cambios y arrancan los servicios, los tres paneles y los procesos de autostart nuevos (`hyprlauncher`, `nm-applet`, el historial del portapapeles…).
+
+Si no quieres cerrar sesión, recarga Hyprland y reinicia los servicios a mano:
 
 ```bash
 hyprctl reload
 hyprctl configerrors
-systemctl --user restart waybar mako hypridle hyprpaper
-```
-
-`hyprctl configerrors` debe quedar vacío. Los paneles de Quickshell (`panel`, `overview`, `ayuda`) los arranca Hyprland según su configuración; si no aparecen, reinícialos:
-
-```bash
+systemctl --user restart waybar mako hypridle hyprpaper hyprpolkitagent
 hypr-panel --restart
 hypr-overview --restart
 hypr-ayuda --restart
 ```
 
-La forma más limpia de aplicar todo es **cerrar sesión y volver a entrar** en Hyprland.
+`hyprctl configerrors` debe quedar vacío. Ten en cuenta que hasta que no cierres sesión y vuelvas a entrar, algunos autostart (como `hyprlauncher`, `nm-applet` o el vigilante de `cliphist` para el portapapeles) no se habrán iniciado.
 
 ## 6. Comprobar que todo funciona
 
-Dentro de la sesión Hyprland:
+Después de volver a entrar en Hyprland (o tras ejecutar los comandos anteriores), comprueba dentro de la sesión:
 
 ```bash
 # Sin errores de configuración
@@ -236,3 +233,4 @@ El desinstalador:
 | El brillo no cambia | `ddcutil detect --brief` y `hypr-brightness --status`; revisa permisos de `/dev/i2c-*` |
 | Aviso de Quickshell por versión de Qt | Es conocido con Quickshell 0.3.2 y Qt 6.12; funciona, pero actualiza Quickshell cuando haya rebuild |
 | `matugen` no actualiza colores | Ejecuta `hyprctl reload`/reinicia Waybar y mira `journalctl --user -u waybar -n 30`; los CSS generados deben conservar `@define-color` y `alpha(...)` |
+| En una VM el fondo no se pinta o hyprpaper/hyprlock dan errores de DRM/GBM | Comprueba que existe `/dev/dri/renderD128`; sin nodo render (por ejemplo `virtio-gpu` sin virgl) hyprpaper y el fondo de hyprlock pueden fallar aunque el resto del escritorio y los colores funcionen. Activa aceleración gráfica virtual o prueba en hardware real |

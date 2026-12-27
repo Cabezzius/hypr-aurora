@@ -540,7 +540,7 @@ PanelWindow {
                 }
                 Item { Layout.fillWidth: true }
                 Text {
-                    text: "Guía completa: ~/Documentos/guia_uso_arch/hyprland-escritorio.md"
+                    text: "Guía completa: docs/guia-uso.md (repo hypr-aurora)"
                     color: Paleta.onSurfaceVariant
                     opacity: 0.8
                     font.family: "JetBrainsMono Nerd Font"

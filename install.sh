@@ -138,7 +138,7 @@ try:
     m=json.load(sys.stdin)
     x=next((x for x in m if x.get("focused")), m[0] if m else None)
     if x and x.get("width") and x.get("height"):
-        hz=round(float(x.get("refresh",60)))
+        hz=round(float(x.get("refreshRate") or x.get("refresh") or 60))
         print(str(x["width"]) + "x" + str(x["height"]) + "@" + str(hz))
 except Exception:
     pass' 2>/dev/null || true)"
@@ -303,6 +303,14 @@ shopt -u nullglob
 if [[ $WALLS_INSTALADOS -eq 0 ]]; then
     warn "No hay fondos en $REPO_DIR/assets/wallpapers; asegúrate de que existe el fondo indicado en hyprpaper.conf"
 fi
+# El tema inicial debe generarse desde el mismo fondo que muestra hyprpaper
+WP_ACTIVO="$WP_DIR/fondo-aurora.png"
+if [[ $DRY_RUN -eq 0 && -f "$CONFIG_DIR/hypr/hyprpaper.conf" ]]; then
+    ruta_conf="$(sed -n 's/^[[:space:]]*path[[:space:]]*=[[:space:]]*//p' "$CONFIG_DIR/hypr/hyprpaper.conf" 2>/dev/null | head -n1)"
+    if [[ -n "$ruta_conf" && -f "$ruta_conf" ]]; then
+        WP_ACTIVO="$ruta_conf"
+    fi
+fi
 
 # ---------- Servicios de usuario para la sesión Hyprland ----------
 log "Configurando servicios de usuario (hyprland-session.target.wants)..."
@@ -326,15 +334,15 @@ fi
 
 # ---------- Tema con matugen ----------
 if [[ $DRY_RUN -eq 1 ]]; then
-    if [[ -n "$WP_DST" ]]; then
-        log "(dry-run) Se generaría el tema con matugen a partir de $WP_DST"
+    if [[ -n "$WP_ACTIVO" ]]; then
+        log "(dry-run) Se generaría el tema con matugen a partir de $WP_ACTIVO"
     else
         warn "(dry-run) No hay fondos que instalar para ejecutar matugen"
     fi
 else
-    if command -v matugen >/dev/null 2>&1 && [[ -f "$WP_DST" ]]; then
-        log "Generando estilos con matugen desde $WP_DST..."
-        if ! matugen image "$WP_DST" --prefer saturation --mode dark --config "$CONFIG_DIR/matugen/config.toml" --quiet; then
+    if command -v matugen >/dev/null 2>&1 && [[ -f "$WP_ACTIVO" ]]; then
+        log "Generando estilos con matugen desde $WP_ACTIVO..."
+        if ! matugen image "$WP_ACTIVO" --prefer saturation --mode dark --config "$CONFIG_DIR/matugen/config.toml" --quiet; then
             warn "matugen falló; revisa la salida anterior y ejecútalo a mano."
         fi
     else
@@ -347,6 +355,7 @@ else
         "$CONFIG_DIR/wofi/hypr-menu.css" \
         "$CONFIG_DIR/mako/config" \
         "$CONFIG_DIR/hypr/colores.lua" \
+        "$CONFIG_DIR/hypr/hyprlock-colores.conf" \
         "$CONFIG_DIR/quickshell/overview/Colores.js" \
         "$CONFIG_DIR/quickshell/panel/Colores.js" \
         "$CONFIG_DIR/quickshell/ayuda/Colores.js"; do
@@ -370,12 +379,15 @@ else
     Backup:      $BACKUP
     Configs:     $CONFIG_DIR/{hypr,waybar,wofi,mako,matugen,quickshell}
     Scripts:     $BIN_DIR/hypr*
-    Fondo:       $WP_DST
+    Fondo:       $WP_ACTIVO
 
 Siguientes pasos:
-  1) Si estás dentro de Hyprland: recarga con 'hyprctl reload' y reinicia
-     'systemctl --user restart waybar mako hypridle hyprpaper' (o simplemente
-     cierra sesión y vuelve a entrar para aplicar todo).
+  1) Cierra sesión y vuelve a entrar en Hyprland (recomendado): así arrancan
+     todos los servicios, paneles y autostart nuevos. Si prefieres no salir,
+     ejecuta 'hyprctl reload' y:
+     'systemctl --user restart waybar mako hypridle hyprpaper hyprpolkitagent'
+     (hyprlauncher, nm-applet y el historial del portapapeles necesitan una
+     sesión nueva).
   2) Prueba: SUPER+Tab (overview), SUPER+ALT+D (panel), F1 o SUPER+F1 (ayuda).
   3) Si el brillo DDC/CI no funciona en tu monitor, indica el display con
      HYPR_BRIGHTNESS_DISPLAY=N (ver 'ddcutil detect --brief').
