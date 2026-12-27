@@ -68,7 +68,7 @@ chmod +x install.sh uninstall.sh
 El instalador muestra:
 
 - el monitor y el modo detectados,
-- la carpeta de imágenes (`~/Imágenes/fondos`),
+- la carpeta de imágenes (la que devuelve `xdg-user-dir PICTURES`; en un sistema en español suele ser `~/Imágenes/fondos` y en inglés `~/Pictures/fondos`),
 - qué configuraciones y scripts copiaría,
 - la ruta de la copia de seguridad que crearía.
 
@@ -118,7 +118,7 @@ Si todavía no estás dentro de Hyprland, indica monitor y modo:
    - `~/.config/hypr/tema_usuario.json`
 5. Instala todos los scripts `bin/*` en `~/.local/bin/`.
 6. Compila `src/wofi-scroll.c` en `~/.local/bin/hypr-wofi-scroll.so` (rueda y clic en wofi).
-7. Copia los 8 fondos libres CC0 en `~/Imágenes/fondos/` sin sobrescribir los que ya existan.
+7. Copia los 8 fondos libres CC0 en tu carpeta de fondos (`xdg-user-dir PICTURES` + `/fondos`, p. ej. `~/Imágenes/fondos/` o `~/Pictures/fondos/`) sin sobrescribir los que ya existan.
 8. Enlaza `waybar`, `mako`, `hyprpaper`, `hypridle` y `hyprpolkitagent` en `~/.config/systemd/user/hyprland-session.target.wants/`.
 9. Ejecuta `matugen` para generar los estilos y colores:
    - `~/.config/waybar/style.css`
@@ -197,7 +197,7 @@ hyprctl reload
 systemctl --user restart waybar mako hypridle hyprpaper
 ```
 
-`install.sh` crea una copia de seguridad nueva y respeta tus archivos de personalización (`atajos_usuario.lua`, `atajos_custom.lua`, `ajustes_usuario.lua`, `tema_usuario.json`). Si añades fondos propios a `~/Imágenes/fondos/`, tampoco se sobrescriben.
+`install.sh` crea una copia de seguridad nueva y respeta tus archivos de personalización (`atajos_usuario.lua`, `atajos_custom.lua`, `ajustes_usuario.lua`, `tema_usuario.json`). Si añades fondos propios a tu carpeta de fondos (`xdg-user-dir PICTURES` + `/fondos`), tampoco se sobrescriben.
 
 ## 9. Restaurar o desinstalar
 

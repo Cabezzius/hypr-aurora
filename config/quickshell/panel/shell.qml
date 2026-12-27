@@ -4096,7 +4096,7 @@ PanelWindow {
                                 Text {
                                     anchors.centerIn: parent
                                     visible: !raiz.cargandoTemas && raiz.temasFondos.length === 0
-                                    text: "No hay fondos en ~/Imágenes/fondos"
+                                    text: "No hay fondos en @PICTURES@/fondos"
                                     color: Paleta.onSurfaceVariant
                                     font.family: raiz.fuenteUI
                                     font.pixelSize: raiz.fs(12)
@@ -4138,7 +4138,7 @@ PanelWindow {
                             Text {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
-                                text: "Pulsa «Importar fondos» para copiar imágenes (PNG, JPG, WEBP o BMP) a tu carpeta de fondos (~/Imágenes/fondos); también puedes añadirlas a mano y aparecerán aquí."
+                                text: "Pulsa «Importar fondos» para copiar imágenes (PNG, JPG, WEBP o BMP) a tu carpeta de fondos (@PICTURES@/fondos); también puedes añadirlas a mano y aparecerán aquí."
                                 color: Paleta.onSurfaceVariant
                                 font.family: raiz.fuenteUI
                                 font.pixelSize: raiz.fs(9)

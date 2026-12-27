@@ -2,6 +2,8 @@
 
 Guía práctica para el día a día. Si acabas de instalar el escritorio, empieza por [`instalacion.md`](instalacion.md). La referencia técnica completa está en [`guia-uso.md`](guia-uso.md).
 
+> En esta guía usamos `~/Imágenes/fondos` como ejemplo; la carpeta real es la que devuelve `xdg-user-dir PICTURES` + `/fondos` (en un sistema en inglés suele ser `~/Pictures/fondos`). El instalador y el panel usan siempre la ruta real.
+
 ## 1. Primer contacto: qué tienes en pantalla
 
 Al entrar en Hyprland verás:

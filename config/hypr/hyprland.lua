@@ -681,7 +681,7 @@ accionDisponible("layout_scrolling_swap_right", hl.dsp.layout("swapcol r"))
 accionDisponible("group_toggle", hl.dsp.group.toggle())
 accionDisponible("group_next", hl.dsp.group.next())
 accionDisponible("group_prev", hl.dsp.group.prev())
-accionDisponible("group_lock", hl.dsp.group.lock_active())
+accionDisponible("group_lock", hl.dsp.group.lock())
 accionDisponible("group_move_forward", hl.dsp.group.move_window({ forward = true }))
 accionDisponible("group_move_backward", hl.dsp.group.move_window({ forward = false }))
 for i = 1, 5 do
