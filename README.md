@@ -27,12 +27,13 @@ progresivo y más.
   Tooltips detallados y menús al clic derecho.
 - **Quickshell**:
   - `overview` (`SUPER+Tab`): tarjetas por espacio con ventanas clicables.
-  - `panel` (`SUPER+ALT+D`): audio maestro y **por aplicación**, brillo, acciones
+  - `panel` (`SUPER+ALT+D`): audio maestro, **selección de salida de audio** y mezcla **por aplicación**, brillo, acciones
     rápidas, estado del sistema, **editor gráfico de atajos de teclado** (botón
     «Atajos»: 138 acciones, apps instaladas y combinaciones extra) y **ajustes
     visuales y de teclado** (botón «Ajustes»: márgenes, borde, redondeo, opacidades,
     blur, sombras, animaciones, smart gaps, layout, force split, idioma del teclado y
-    opciones XKB), **temas** (botón «Temas»: miniaturas de los fondos, paleta
+    opciones XKB), **temas** (botón «Temas»: miniaturas de los fondos, botón
+    «Importar fondos» para copiar imágenes propias, paleta
     automática con 10 esquemas de matugen o 12 temas famosos, modo
     oscuro/claro/automático y contraste; se guarda en
     `~/.config/hypr/tema_usuario.json`) y **red/Bluetooth** (botón «Red/BT»: buscar
@@ -45,9 +46,9 @@ progresivo y más.
   - `ayuda` (`F1` / `SUPER+F1`): atajos y guía de uso con scroll.
 - **matugen 4 + temas famosos**: paleta Material You generada desde el fondo (10 esquemas, modo oscuro/claro/automático y contraste) o paletas fijas de **Catppuccin Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest, Kanagawa Wave, One Dark, Solarized Dark y Monokai**; colorea Waybar, wofi, mako, bordes de Hyprland y los tres paneles de Quickshell.
 - **Scripts** en `~/.local/bin/hypr*`: brillo (`hypr-brightness`), mezclador
-  (`hypr-mixer`), micrófono (`hypr-mic-status`), GPU (`hypr-gpu-info`), grabar
+  (`hypr-mixer`, con `--set-sink`), micrófono (`hypr-mic-status`), GPU (`hypr-gpu-info`), grabar
   (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), ajustes
-  (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`), capturas con swappy
+  (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`, con `--import`), capturas con swappy
   (`hypr-screenshot`), red y Bluetooth (`hypr-network-menu`, `hypr-red-bt`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
   (`hypr-notificaciones`), inhibidor (`hypr-idle`), overview/panel/ayuda, gestor de
@@ -201,7 +202,7 @@ Los archivos **generados** (`waybar/style.css`, `wofi/hypr-menu.css`,
 
 ## Personalización
 
-- **Fondo/tema**: panel «Temas», `SUPER+ALT+W` (`hypr-wallpaper`) o `hypr-wallpaper --set <imagen> --paleta auto|catppuccin-mocha|... --esquema scheme-tonal-spot --modo dark --contraste 0`.
+- **Fondo/tema**: panel «Temas» (con «Importar fondos»), `SUPER+ALT+W` (`hypr-wallpaper`), `hypr-wallpaper --import [imagen...]` o `hypr-wallpaper --set <imagen> --paleta auto|catppuccin-mocha|... --esquema scheme-tonal-spot --modo dark --contraste 0`.
 - **Plantillas visuales**: edita `~/.config/matugen/templates/*` y vuelve a ejecutar matugen (no edites los archivos generados).
 - **Monitor/Hz**: `install.sh` detecta el monitor y el modo activo (o usa `--monitor`/`--mode`); también se puede editar `hl.monitor({...})` en `~/.config/hypr/hyprland.lua`.
 - **Rutas**: si quieres tu propio fork, los `@HOME@`/`@PICTURES@`/`@MONITOR@` solo se

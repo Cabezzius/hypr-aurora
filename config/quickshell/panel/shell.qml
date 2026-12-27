@@ -61,6 +61,8 @@ PanelWindow {
     property string mensajeTema: ""
     property bool aplicandoTema: false
     property bool cargandoTemas: false
+    property bool importandoTema: false
+    property string seleccionImportada: ""
     property var redWifi: ({ disponible: false, habilitado: false, dispositivo: "", conectado: "", redes: [], guardadas: [] })
     property var redBluetooth: ({ disponible: false, encendido: false, nombre: "", dispositivos: [] })
     property var redConexiones: []
@@ -109,6 +111,7 @@ PanelWindow {
 
     readonly property var audioData: (datos && datos.audio) ? datos.audio : ({ sink: null, sources: [], streams: [] })
     readonly property var sinkData: (audioData && audioData.sink) ? audioData.sink : ({ vol: 0, mute: false, desc: "Sin salida de audio" })
+    readonly property var sinksData: (audioData && audioData.sinks) ? audioData.sinks : []
     readonly property var sourcesData: (audioData && audioData.sources) ? audioData.sources : []
     readonly property var streamsData: (audioData && audioData.streams) ? audioData.streams : []
     readonly property var micInfo: sourcesData.length > 0 ? sourcesData[0] : ({ desc: "", vol: 0, mute: false })
@@ -213,6 +216,13 @@ PanelWindow {
 
     function alternarMuteMaster() {
         audioProc.exec(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"])
+        refrescoAccion.restart()
+    }
+
+    function cambiarSalidaAudio(nombre) {
+        if (!nombre || nombre === raiz.sinkData.name)
+            return
+        audioProc.exec(["@HOME@/.local/bin/hypr-mixer", "--set-sink", String(nombre)])
         refrescoAccion.restart()
     }
 
@@ -331,9 +341,54 @@ PanelWindow {
         raiz.capturandoId = ""
         raiz.dialogoNuevo = false
         raiz.mensajeTema = ""
+        raiz.seleccionImportada = ""
         raiz.cargandoTemas = true
         raiz.cargarTemas()
         focoEscape.forceActiveFocus()
+    }
+
+    function importarFondos() {
+        if (raiz.importandoTema)
+            return
+        raiz.importandoTema = true
+        raiz.mensajeTema = ""
+        raiz.cerrar()
+        procTemaImport.running = false
+        procTemaImport.running = true
+    }
+
+    function reabrirTemas() {
+        raiz.vista = "temas"
+        raiz.abierto = true
+        raiz.visible = true
+        raiz.cargandoTemas = true
+        raiz.cargarTemas()
+        focoEscape.forceActiveFocus()
+    }
+
+    function procesarImportacionTema(texto) {
+        raiz.importandoTema = false
+        var mensaje = ""
+        var importado = ""
+        try {
+            var r = JSON.parse(texto)
+            if (r && r.ok) {
+                if (!r.cancelado) {
+                    mensaje = r.mensaje || "Fondos importados"
+                    if (r.importados && r.importados.length > 0)
+                        importado = r.importados[0]
+                }
+            } else if (r && r.error) {
+                mensaje = "Error: " + r.error
+            } else {
+                mensaje = "Error: respuesta inesperada al importar"
+            }
+        } catch (e) {
+            mensaje = "Error al procesar la importación"
+        }
+        raiz.mensajeTema = mensaje
+        raiz.seleccionImportada = importado
+        raiz.reabrirTemas()
     }
 
     function cargarTemas() {
@@ -353,6 +408,10 @@ PanelWindow {
                 raiz.temaSeleccionado = raiz.temasActual !== ""
                         ? raiz.temasActual
                         : (raiz.temasFondos.length > 0 ? raiz.temasFondos[0] : "")
+                if (raiz.seleccionImportada !== "" && raiz.temasFondos.indexOf(raiz.seleccionImportada) >= 0) {
+                    raiz.temaSeleccionado = raiz.seleccionImportada
+                    raiz.seleccionImportada = ""
+                }
                 var t = d.tema || ({})
                 raiz.esquemaSeleccionado = t.esquema || "scheme-tonal-spot"
                 raiz.modoSeleccionado = t.modo || "dark"
@@ -1280,6 +1339,14 @@ PanelWindow {
     }
 
     Process {
+        id: procTemaImport
+        command: ["@HOME@/.local/bin/hypr-wallpaper", "--import", "--json"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarImportacionTema(this.text)
+        }
+    }
+
+    Process {
         id: procRedList
         command: ["@HOME@/.local/bin/hypr-red-bt", "--list"]
         stdout: StdioCollector {
@@ -1885,6 +1952,103 @@ PanelWindow {
                         }
                     }
 
+                    // Salidas de audio disponibles
+                    ColumnLayout {
+                        visible: raiz.sinksData.length > 0
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 6
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Text {
+                                text: "SALIDAS DE AUDIO"
+                                color: Paleta.primary
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
+                                font.bold: true
+                                font.letterSpacing: 1.2
+                            }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: raiz.sinksData.length + (raiz.sinksData.length === 1 ? " salida · elige cuál usar" : " salidas · elige cuál usar")
+                                color: Paleta.onSurfaceVariant
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
+                            }
+                        }
+
+                        ListView {
+                            id: listaSalidas
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 36
+                            orientation: ListView.Horizontal
+                            spacing: 8
+                            clip: true
+                            interactive: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: raiz.sinksData
+                            WheelHandler {
+                                onWheel: (event) => {
+                                    var maxX = listaSalidas.contentWidth - listaSalidas.width
+                                    if (maxX > 0)
+                                        listaSalidas.contentX = Math.max(0, Math.min(maxX, listaSalidas.contentX - event.angleDelta.y * 0.5))
+                                }
+                            }
+
+                            delegate: Rectangle {
+                                id: chipSalida
+                                property var salida: modelData
+                                property bool actual: raiz.sinkData.name === salida.name
+                                width: 270
+                                height: 34
+                                radius: 10
+                                color: actual ? Paleta.acentoSuave : (areaSalida.containsMouse ? Paleta.panelAlto : Paleta.panel)
+                                border.width: 1
+                                border.color: actual ? Paleta.primary : (areaSalida.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    spacing: 6
+
+                                    Text {
+                                        text: salida.mute ? "󰝟" : "󰕾"
+                                        color: salida.mute ? Paleta.secondary : Paleta.tertiary
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(13)
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: (actual ? "● " : "") + salida.desc
+                                        color: actual ? Paleta.primary : Paleta.onSurface
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: actual
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        text: Math.round(Number(salida.vol || 0)) + "%"
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(9)
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: areaSalida
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: raiz.cambiarSalidaAudio(chipSalida.salida.name)
+                                }
+                            }
+                        }
+                    }
+
                     // Micrófono
                     Rectangle {
                         Layout.fillWidth: true
@@ -2004,7 +2168,7 @@ PanelWindow {
                         id: listaApps
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        Layout.preferredHeight: raiz.streamsData.length > 0 ? Math.min(214, Math.max(58, contentHeight)) : 0
+                        Layout.preferredHeight: raiz.streamsData.length > 0 ? Math.min(190, Math.max(58, contentHeight)) : 0
                         clip: true
                         spacing: 8
                         model: raiz.streamsData
@@ -3634,13 +3798,48 @@ PanelWindow {
                             Layout.preferredWidth: 590
                             spacing: 8
 
-                            Text {
-                                text: "FONDO DE PANTALLA"
-                                color: Paleta.primary
-                                font.family: raiz.fuenteUI
-                                font.pixelSize: raiz.fs(12)
-                                font.bold: true
-                                font.letterSpacing: 1.4
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 8
+
+                                Text {
+                                    text: "FONDO DE PANTALLA"
+                                    color: Paleta.primary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Rectangle {
+                                    width: 148
+                                    height: 30
+                                    radius: 9
+                                    color: areaImportarFondos.containsMouse ? Paleta.acentoSuave : "transparent"
+                                    border.width: 1
+                                    border.color: areaImportarFondos.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                    opacity: raiz.importandoTema ? 0.6 : 1.0
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: raiz.importandoTema ? "Importando…" : "󰐕  Importar fondos"
+                                        color: areaImportarFondos.containsMouse ? Paleta.primary : Paleta.onSurface
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+
+                                    MouseArea {
+                                        id: areaImportarFondos
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: !raiz.importandoTema
+                                        onClicked: raiz.importarFondos()
+                                    }
+                                }
                             }
 
                             Item {
@@ -3802,7 +4001,7 @@ PanelWindow {
                             Text {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
-                                text: "Añade más imágenes a tu carpeta de fondos (~/Imágenes/fondos) y aparecerán aquí automáticamente."
+                                text: "Pulsa «Importar fondos» para copiar imágenes (PNG, JPG, WEBP o BMP) a tu carpeta de fondos (~/Imágenes/fondos); también puedes añadirlas a mano y aparecerán aquí."
                                 color: Paleta.onSurfaceVariant
                                 font.family: raiz.fuenteUI
                                 font.pixelSize: raiz.fs(9)

@@ -3,7 +3,7 @@
 
 Muestra la salida maestra, los micrófonos reales y cada aplicación que está
 reproduciendo sonido. Permite subir/bajar 5 %, silenciar o ajustar con un
-deslizador. Uso: hypr-mixer [--list]
+deslizador. Uso: hypr-mixer [--list] | --set-sink NOMBRE
 """
 
 from __future__ import annotations
@@ -171,7 +171,37 @@ def _accion(tipo: str, obj: dict) -> None:
         _cmd(mute_cmd)
 
 
+def _cambiar_salida(nombre: str) -> int:
+    """Cambia la salida por defecto y mueve las reproducciones activas a ella."""
+    if not any(s["name"] == nombre for s in _sinks()):
+        print(json.dumps({"ok": False, "error": f"No existe la salida de audio: {nombre}"},
+                         ensure_ascii=False))
+        return 1
+    r = _run([PACTL, "set-default-sink", nombre])
+    if not r or r.returncode != 0:
+        detalle = ((r.stderr if r else "") or (r.stdout if r else "")).strip()
+        print(json.dumps({"ok": False, "error": detalle or "pactl set-default-sink falló"},
+                         ensure_ascii=False))
+        return 1
+    movidos = 0
+    for s in _streams():
+        idx = s.get("index")
+        if idx is None:
+            continue
+        rm = _run([PACTL, "move-sink-input", str(idx), nombre])
+        if rm and rm.returncode == 0:
+            movidos += 1
+    print(json.dumps({"ok": True, "sink": nombre, "movidos": movidos}, ensure_ascii=False))
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "--set-sink":
+        if len(sys.argv) != 3 or not sys.argv[2].strip():
+            print(json.dumps({"ok": False, "error": "Falta el nombre de la salida de audio"},
+                             ensure_ascii=False))
+            return 2
+        return _cambiar_salida(sys.argv[2])
     if "--list" in sys.argv:
         print(json.dumps({
             "default_sink": _default_sink(),

@@ -10,6 +10,8 @@ Uso:
   hypr-wallpaper --set RUTA [--paleta auto|ID_TEMA] [--esquema TIPO]
                  [--modo dark|light|smart] [--contraste -1..1] [--json]
       Aplica un fondo y guarda/actualiza el tema (matugen automático o un tema famoso).
+  hypr-wallpaper --import [ARCHIVO...] [--json]
+      Copia imágenes a la carpeta de fondos; sin ARCHIVO abre el selector de zenity.
   hypr-wallpaper --list
       Lista fondos, tema actual, opciones de matugen y temas famosos en JSON.
 """
@@ -257,6 +259,84 @@ def _imagenes() -> list[Path]:
         return []
 
 
+def _elegir_archivos_importar() -> list[Path] | None:
+    """Abre el diálogo de zenity para elegir imágenes; None si se cancela."""
+    zenity = shutil.which("zenity")
+    if not zenity:
+        raise RuntimeError("Falta zenity para abrir el selector de archivos")
+    filtro = "Imágenes | " + " ".join(f"*{ext}" for ext in sorted(EXTENSIONES))
+    r = _run([
+        zenity, "--file-selection", "--multiple", "--separator=\n",
+        "--title=Importar fondos de pantalla",
+        f"--file-filter={filtro}",
+    ], timeout=300)
+    if r is None:
+        raise RuntimeError("No se pudo abrir el selector de archivos")
+    if r.returncode != 0:
+        return None
+    return [Path(linea) for linea in r.stdout.splitlines() if linea.strip()]
+
+
+def _importar_fondos(rutas: list[Path] | None) -> tuple[dict, int]:
+    """Copia las imágenes indicadas a FONDOS sin sobrescribir y devuelve el resultado."""
+    if rutas is None:
+        try:
+            seleccion = _elegir_archivos_importar()
+        except RuntimeError as exc:
+            return {"ok": False, "error": str(exc)}, 1
+        if seleccion is None:
+            return {"ok": True, "cancelado": True, "importados": [],
+                    "mensaje": "Importación cancelada"}, 0
+        rutas = seleccion
+    try:
+        FONDOS.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return {"ok": False, "error": f"No se pudo crear {FONDOS}: {exc}"}, 1
+
+    importados: list[str] = []
+    errores: list[str] = []
+    omitidos = 0
+    for ruta in rutas:
+        origen = Path(ruta).expanduser()
+        if not origen.is_file() or origen.suffix.lower() not in EXTENSIONES:
+            omitidos += 1
+            continue
+        try:
+            if origen.resolve().parent == FONDOS.resolve():
+                destino = origen.resolve()
+            else:
+                destino = FONDOS / origen.name
+                contador = 2
+                while destino.exists():
+                    if destino.resolve() == origen.resolve():
+                        break
+                    destino = FONDOS / f"{origen.stem}-{contador}{origen.suffix}"
+                    contador += 1
+                if not destino.exists():
+                    shutil.copy2(origen, destino)
+            if str(destino) not in importados:
+                importados.append(str(destino))
+        except OSError as exc:
+            errores.append(f"{origen.name}: {exc}")
+
+    if not importados:
+        if errores:
+            return {"ok": False, "error": "No se pudo importar: " + "; ".join(errores)}, 1
+        return {"ok": False, "error": "No se seleccionó ninguna imagen válida (PNG, JPG, WEBP o BMP)"}, 1
+
+    mensaje = f"{len(importados)} fondo{'s' if len(importados) != 1 else ''} importado{'s' if len(importados) != 1 else ''}"
+    if omitidos:
+        mensaje += f" · {omitidos} omitido{'s' if omitidos != 1 else ''} (no válido)"
+    if errores:
+        mensaje += f" · {len(errores)} con error"
+    return {
+        "ok": True,
+        "importados": importados,
+        "mensaje": mensaje,
+        "fondos": [str(p) for p in _imagenes()],
+    }, 0
+
+
 def _actual() -> str:
     try:
         txt = HYPRPAPER_CONF.read_text(encoding="utf-8")
@@ -403,6 +483,18 @@ def _parsear_set(argumentos: list[str]):
 
 
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] in ("--import", "--importar"):
+        resto = sys.argv[2:]
+        json_salida = "--json" in resto
+        rutas = [Path(a) for a in resto if a != "--json"]
+        resultado, codigo = _importar_fondos(rutas or None)
+        if json_salida:
+            print(json.dumps(resultado, ensure_ascii=False))
+        elif resultado.get("ok") and not resultado.get("cancelado"):
+            hypr_ui.notificar("Fondos de pantalla", resultado.get("mensaje", ""), app="Fondo")
+        elif not resultado.get("ok"):
+            print(resultado.get("error", "Error al importar"), file=sys.stderr)
+        return codigo
     if len(sys.argv) > 1 and sys.argv[1] == "--list":
         print(json.dumps({
             "actual": _actual(),

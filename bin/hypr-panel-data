@@ -53,7 +53,7 @@ def _vol_pct(vol) -> int:
 
 
 def audio() -> dict:
-    salida: dict = {"sink": None, "sources": [], "streams": []}
+    salida: dict = {"sink": None, "sinks": [], "sources": [], "streams": []}
     r = _run([PACTL, "get-default-sink"])
     nombre_defecto = r.stdout.strip() if r and r.returncode == 0 else ""
     sinks = _pactl_json("list", "sinks")
@@ -61,15 +61,19 @@ def audio() -> dict:
         for s in sinks:
             if not isinstance(s, dict):
                 continue
-            if not nombre_defecto or s.get("name") == nombre_defecto:
-                salida["sink"] = {
-                    "name": s.get("name", ""),
-                    "desc": s.get("description") or s.get("name", ""),
-                    "vol": _vol_pct(s.get("volume")),
-                    "mute": bool(s.get("mute")),
-                }
-                if nombre_defecto:
-                    break
+            nombre = s.get("name", "")
+            item = {
+                "name": nombre,
+                "desc": s.get("description") or nombre,
+                "vol": _vol_pct(s.get("volume")),
+                "mute": bool(s.get("mute")),
+                "default": bool(nombre_defecto and nombre == nombre_defecto),
+            }
+            salida["sinks"].append(item)
+            if nombre_defecto and nombre == nombre_defecto:
+                salida["sink"] = item
+        if salida["sink"] is None and salida["sinks"]:
+            salida["sink"] = salida["sinks"][0]
     fuentes = _pactl_json("list", "sources")
     if isinstance(fuentes, list):
         for s in fuentes:
