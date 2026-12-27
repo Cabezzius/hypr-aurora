@@ -31,6 +31,13 @@ local function atajo(id, por_defecto)
     return por_defecto
 end
 
+-- Registro de despachadores para permitir combinaciones extra de una acción
+local accionesRegistradas = {}
+local function vincular(id, clave, despachador)
+    accionesRegistradas[id] = despachador
+    return hl.bind(clave, despachador)
+end
+
 
 ------------------
 ---- MONITORS ----
@@ -302,33 +309,33 @@ hl.device({
 local mainMod = "SUPER" -- Sets "Windows" key as main modifier
 
 -- Example binds, see https://wiki.hypr.land/configuring/core/binds/ for more
-hl.bind(atajo("terminal", mainMod .. " + Q"), hl.dsp.exec_cmd(terminal))
-local closeWindowBind = hl.bind(atajo("close", mainMod .. " + C"), hl.dsp.window.close())
+vincular("terminal", atajo("terminal", mainMod .. " + Q"), hl.dsp.exec_cmd(terminal))
+local closeWindowBind = vincular("close", atajo("close", mainMod .. " + C"), hl.dsp.window.close())
 -- closeWindowBind:set_enabled(false)
-hl.bind(atajo("shutdown", mainMod .. " + M"), hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"))
-hl.bind(atajo("file_manager", mainMod .. " + E"), hl.dsp.exec_cmd(fileManager))
-hl.bind(atajo("float", mainMod .. " + V"), hl.dsp.window.float({ action = "toggle" }))
-hl.bind(atajo("launcher", mainMod .. " + R"), hl.dsp.exec_cmd(menu))
-hl.bind(atajo("pseudo", mainMod .. " + P"), hl.dsp.window.pseudo())
+vincular("shutdown", atajo("shutdown", mainMod .. " + M"), hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"))
+vincular("file_manager", atajo("file_manager", mainMod .. " + E"), hl.dsp.exec_cmd(fileManager))
+vincular("float", atajo("float", mainMod .. " + V"), hl.dsp.window.float({ action = "toggle" }))
+vincular("launcher", atajo("launcher", mainMod .. " + R"), hl.dsp.exec_cmd(menu))
+vincular("pseudo", atajo("pseudo", mainMod .. " + P"), hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
 
 -- Move focus with mainMod + arrow keys
-hl.bind(atajo("focus_left",  mainMod .. " + left"),  hl.dsp.focus({ direction = "left" }))
-hl.bind(atajo("focus_right", mainMod .. " + right"), hl.dsp.focus({ direction = "right" }))
-hl.bind(atajo("focus_up",    mainMod .. " + up"),    hl.dsp.focus({ direction = "up" }))
-hl.bind(atajo("focus_down",  mainMod .. " + down"),  hl.dsp.focus({ direction = "down" }))
+vincular("focus_left", atajo("focus_left",  mainMod .. " + left"),  hl.dsp.focus({ direction = "left" }))
+vincular("focus_right", atajo("focus_right", mainMod .. " + right"), hl.dsp.focus({ direction = "right" }))
+vincular("focus_up", atajo("focus_up",    mainMod .. " + up"),    hl.dsp.focus({ direction = "up" }))
+vincular("focus_down", atajo("focus_down",  mainMod .. " + down"),  hl.dsp.focus({ direction = "down" }))
 
 -- Switch workspaces with mainMod + [0-9]
 -- Move active window to a workspace with mainMod + SHIFT + [0-9]
 for i = 1, 10 do
     local key = i % 10 -- 10 maps to key 0
-    hl.bind(atajo("workspace_" .. i, mainMod .. " + " .. key),         hl.dsp.focus({ workspace = i}))
-    hl.bind(atajo("move_workspace_" .. i, mainMod .. " + SHIFT + " .. key), hl.dsp.window.move({ workspace = i }))
+    vincular("workspace_" .. i, atajo("workspace_" .. i, mainMod .. " + " .. key),         hl.dsp.focus({ workspace = i}))
+    vincular("move_workspace_" .. i, atajo("move_workspace_" .. i, mainMod .. " + SHIFT + " .. key), hl.dsp.window.move({ workspace = i }))
 end
 
 -- Example special workspace (scratchpad)
-hl.bind(atajo("scratchpad_toggle", mainMod .. " + S"),         hl.dsp.workspace.toggle_special("magic"))
-hl.bind(atajo("scratchpad_move", mainMod .. " + SHIFT + S"), hl.dsp.window.move({ workspace = "special:magic" }))
+vincular("scratchpad_toggle", atajo("scratchpad_toggle", mainMod .. " + S"),         hl.dsp.workspace.toggle_special("magic"))
+vincular("scratchpad_move", atajo("scratchpad_move", mainMod .. " + SHIFT + S"), hl.dsp.window.move({ workspace = "special:magic" }))
 
 -- Scroll through existing workspaces with mainMod + scroll
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
@@ -359,28 +366,28 @@ hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause"), { locked = tr
 hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
 
 -- Menú de aplicaciones por categorías (misma interfaz de hyprlauncher)
-hl.bind(atajo("app_menu", mainMod .. " + ALT + R"), hl.dsp.exec_cmd("@HOME@/.local/bin/hyprlauncher-menu"))
+vincular("app_menu", atajo("app_menu", mainMod .. " + ALT + R"), hl.dsp.exec_cmd("@HOME@/.local/bin/hyprlauncher-menu"))
 
 -- Gestión de ventanas tipo KDE Plasma
 local gestorVentanas = "@HOME@/.local/bin/hypr-window-manager"
-hl.bind(atajo("half_left",  mainMod .. " + SHIFT + left"),  hl.dsp.exec_cmd(gestorVentanas .. " izquierda"))
-hl.bind(atajo("half_right", mainMod .. " + SHIFT + right"), hl.dsp.exec_cmd(gestorVentanas .. " derecha"))
-hl.bind(atajo("half_up",    mainMod .. " + SHIFT + up"),    hl.dsp.exec_cmd(gestorVentanas .. " arriba"))
-hl.bind(atajo("half_down",  mainMod .. " + SHIFT + down"),  hl.dsp.exec_cmd(gestorVentanas .. " abajo"))
-hl.bind(atajo("new_workspace_fullscreen", mainMod .. " + SHIFT + F"),     hl.dsp.exec_cmd(gestorVentanas .. " pantalla-nueva"))
+vincular("half_left", atajo("half_left",  mainMod .. " + SHIFT + left"),  hl.dsp.exec_cmd(gestorVentanas .. " izquierda"))
+vincular("half_right", atajo("half_right", mainMod .. " + SHIFT + right"), hl.dsp.exec_cmd(gestorVentanas .. " derecha"))
+vincular("half_up", atajo("half_up",    mainMod .. " + SHIFT + up"),    hl.dsp.exec_cmd(gestorVentanas .. " arriba"))
+vincular("half_down", atajo("half_down",  mainMod .. " + SHIFT + down"),  hl.dsp.exec_cmd(gestorVentanas .. " abajo"))
+vincular("new_workspace_fullscreen", atajo("new_workspace_fullscreen", mainMod .. " + SHIFT + F"),     hl.dsp.exec_cmd(gestorVentanas .. " pantalla-nueva"))
 hl.bind(mainMod .. " + plus",          hl.dsp.exec_cmd(gestorVentanas .. " crecer"))
 hl.bind(mainMod .. " + minus",         hl.dsp.exec_cmd(gestorVentanas .. " encoger"))
 hl.bind(mainMod .. " + KP_Add",        hl.dsp.exec_cmd(gestorVentanas .. " crecer"))
 hl.bind(mainMod .. " + KP_Subtract",   hl.dsp.exec_cmd(gestorVentanas .. " encoger"))
 
 -- Acceso directo a los espacios de prueba 11 (master) y 12 (scrolling)
-hl.bind(atajo("space_11", mainMod .. " + ALT + 1"),         hl.dsp.focus({ workspace = 11 }))
-hl.bind(atajo("space_12", mainMod .. " + ALT + 2"),         hl.dsp.focus({ workspace = 12 }))
-hl.bind(atajo("move_space_11", mainMod .. " + ALT + SHIFT + 1"), hl.dsp.window.move({ workspace = 11 }))
-hl.bind(atajo("move_space_12", mainMod .. " + ALT + SHIFT + 2"), hl.dsp.window.move({ workspace = 12 }))
+vincular("space_11", atajo("space_11", mainMod .. " + ALT + 1"),         hl.dsp.focus({ workspace = 11 }))
+vincular("space_12", atajo("space_12", mainMod .. " + ALT + 2"),         hl.dsp.focus({ workspace = 12 }))
+vincular("move_space_11", atajo("move_space_11", mainMod .. " + ALT + SHIFT + 1"), hl.dsp.window.move({ workspace = 11 }))
+vincular("move_space_12", atajo("move_space_12", mainMod .. " + ALT + SHIFT + 2"), hl.dsp.window.move({ workspace = 12 }))
 
 -- Atajos que dependen del layout del espacio activo (master / scrolling)
-hl.bind(atajo("layout_left", mainMod .. " + ALT + left"), function()
+vincular("layout_left", atajo("layout_left", mainMod .. " + ALT + left"), function()
     local ws = hl.get_active_workspace()
     local lay = ws and ws.tiled_layout or ""
     if lay == "master" then
@@ -389,7 +396,7 @@ hl.bind(atajo("layout_left", mainMod .. " + ALT + left"), function()
         hl.dispatch(hl.dsp.layout("focus l"))
     end
 end)
-hl.bind(atajo("layout_right", mainMod .. " + ALT + right"), function()
+vincular("layout_right", atajo("layout_right", mainMod .. " + ALT + right"), function()
     local ws = hl.get_active_workspace()
     local lay = ws and ws.tiled_layout or ""
     if lay == "master" then
@@ -398,7 +405,7 @@ hl.bind(atajo("layout_right", mainMod .. " + ALT + right"), function()
         hl.dispatch(hl.dsp.layout("focus r"))
     end
 end)
-hl.bind(atajo("layout_up", mainMod .. " + ALT + up"), function()
+vincular("layout_up", atajo("layout_up", mainMod .. " + ALT + up"), function()
     local ws = hl.get_active_workspace()
     local lay = ws and ws.tiled_layout or ""
     if lay == "master" then
@@ -407,7 +414,7 @@ hl.bind(atajo("layout_up", mainMod .. " + ALT + up"), function()
         hl.dispatch(hl.dsp.layout("focus u"))
     end
 end)
-hl.bind(atajo("layout_down", mainMod .. " + ALT + down"), function()
+vincular("layout_down", atajo("layout_down", mainMod .. " + ALT + down"), function()
     local ws = hl.get_active_workspace()
     local lay = ws and ws.tiled_layout or ""
     if lay == "master" then
@@ -416,7 +423,7 @@ hl.bind(atajo("layout_down", mainMod .. " + ALT + down"), function()
         hl.dispatch(hl.dsp.layout("focus d"))
     end
 end)
-hl.bind(atajo("layout_center", mainMod .. " + ALT + C"), function()
+vincular("layout_center", atajo("layout_center", mainMod .. " + ALT + C"), function()
     local ws = hl.get_active_workspace()
     local lay = ws and ws.tiled_layout or ""
     if lay == "master" then
@@ -425,7 +432,7 @@ hl.bind(atajo("layout_center", mainMod .. " + ALT + C"), function()
         hl.dispatch(hl.dsp.layout("center"))
     end
 end)
-hl.bind(atajo("layout_master", mainMod .. " + ALT + M"), function()
+vincular("layout_master", atajo("layout_master", mainMod .. " + ALT + M"), function()
     local ws = hl.get_active_workspace()
     local lay = ws and ws.tiled_layout or ""
     if lay == "master" then
@@ -434,7 +441,7 @@ hl.bind(atajo("layout_master", mainMod .. " + ALT + M"), function()
         hl.dispatch(hl.dsp.layout("promote"))
     end
 end)
-hl.bind(atajo("layout_fit", mainMod .. " + ALT + F"), function()
+vincular("layout_fit", atajo("layout_fit", mainMod .. " + ALT + F"), function()
     local ws = hl.get_active_workspace()
     local lay = ws and ws.tiled_layout or ""
     if lay == "scrolling" then
@@ -443,55 +450,55 @@ hl.bind(atajo("layout_fit", mainMod .. " + ALT + F"), function()
 end)
 
 -- Bloquear la pantalla
-hl.bind(atajo("lock", mainMod .. " + L"), hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
+vincular("lock", atajo("lock", mainMod .. " + L"), hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
 
 -- Capturas con swappy: región (Impr Pant), ventana activa (SUPER+Impr Pant)
 -- y pantalla completa (SUPER+Shift+Impr Pant). Al guardar van a ~/Imágenes/Capturas
 local captura = "@HOME@/.local/bin/hypr-screenshot"
-hl.bind(atajo("screenshot_region", "PRINT"), hl.dsp.exec_cmd(captura .. " region"))
-hl.bind(atajo("screenshot_window", mainMod .. " + PRINT"), hl.dsp.exec_cmd(captura .. " ventana"))
-hl.bind(atajo("screenshot_full", mainMod .. " + SHIFT + PRINT"), hl.dsp.exec_cmd(captura .. " pantalla"))
+vincular("screenshot_region", atajo("screenshot_region", "PRINT"), hl.dsp.exec_cmd(captura .. " region"))
+vincular("screenshot_window", atajo("screenshot_window", mainMod .. " + PRINT"), hl.dsp.exec_cmd(captura .. " ventana"))
+vincular("screenshot_full", atajo("screenshot_full", mainMod .. " + SHIFT + PRINT"), hl.dsp.exec_cmd(captura .. " pantalla"))
 
 -- Maximizar/restaurar (modo maximizado: respeta la barra y los gaps)
-hl.bind(atajo("maximize", mainMod .. " + F"), hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
+vincular("maximize", atajo("maximize", mainMod .. " + F"), hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))
 
 -- Pantalla completa real (oculta barra y gaps)
-hl.bind(atajo("fullscreen", mainMod .. " + CTRL + F"), hl.dsp.window.fullscreen({ action = "toggle" }))
+vincular("fullscreen", atajo("fullscreen", mainMod .. " + CTRL + F"), hl.dsp.window.fullscreen({ action = "toggle" }))
 
 -- Overview de espacios/ventanas con Quickshell
-hl.bind(atajo("overview", mainMod .. " + Tab"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-overview toggle"))
+vincular("overview", atajo("overview", mainMod .. " + Tab"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-overview toggle"))
 
 -- Panel de control gráfico (Quickshell)
-hl.bind(atajo("panel", mainMod .. " + ALT + D"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-panel toggle"))
+vincular("panel", atajo("panel", mainMod .. " + ALT + D"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-panel toggle"))
 
 -- Ayuda con atajos y forma de uso (Quickshell): F1 y SUPER+F1
-hl.bind(atajo("help", "F1"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-ayuda toggle"))
+vincular("help", atajo("help", "F1"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-ayuda toggle"))
 hl.bind(mainMod .. " + F1", hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-ayuda toggle"))
 
 -- Selector de fondo de pantalla (hyprpaper + matugen)
-hl.bind(atajo("wallpaper", mainMod .. " + ALT + W"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-wallpaper"))
+vincular("wallpaper", atajo("wallpaper", mainMod .. " + ALT + W"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-wallpaper"))
 
 -- Mezclador de audio por aplicaciones (PipeWire/Waybar)
-hl.bind(atajo("mixer", mainMod .. " + ALT + V"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-mixer"))
+vincular("mixer", atajo("mixer", mainMod .. " + ALT + V"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-mixer"))
 
 -- Selector de ventanas abiertas (estilo Alt+Tab) con iconos
-hl.bind(atajo("window_picker", "ALT + Tab"), hl.dsp.exec_cmd("@HOME@/.local/bin/hyprlauncher-menu --windows"))
+vincular("window_picker", atajo("window_picker", "ALT + Tab"), hl.dsp.exec_cmd("@HOME@/.local/bin/hyprlauncher-menu --windows"))
 
 -- Cuentagotas: copia el color (hex) al portapapeles y avisa con notificación
-hl.bind(atajo("colorpicker", mainMod .. " + SHIFT + C"), hl.dsp.exec_cmd("hyprpicker -a -n -l"))
+vincular("colorpicker", atajo("colorpicker", mainMod .. " + SHIFT + C"), hl.dsp.exec_cmd("hyprpicker -a -n -l"))
 
 -- Selector de emojis con búsqueda; copia el elegido al portapapeles
-hl.bind(atajo("emoji", mainMod .. " + SHIFT + E"), hl.dsp.exec_cmd("@HOME@/.local/bin/hyprlauncher-menu --emoji"))
+vincular("emoji", atajo("emoji", mainMod .. " + SHIFT + E"), hl.dsp.exec_cmd("@HOME@/.local/bin/hyprlauncher-menu --emoji"))
 
 -- No molestar: activa/desactiva notificaciones (indicador en Waybar)
-hl.bind(atajo("dnd", mainMod .. " + ALT + N"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-dnd --toggle"))
+vincular("dnd", atajo("dnd", mainMod .. " + ALT + N"), hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-dnd --toggle"))
 
 -- Grabación de pantalla con wf-recorder: monitor completo y región (alternan grabar/detener)
-hl.bind(atajo("record_screen", mainMod .. " + SHIFT + R"),         hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-record pantalla"))
-hl.bind(atajo("record_region", mainMod .. " + ALT + SHIFT + R"),   hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-record region"))
+vincular("record_screen", atajo("record_screen", mainMod .. " + SHIFT + R"),         hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-record pantalla"))
+vincular("record_region", atajo("record_region", mainMod .. " + ALT + SHIFT + R"),   hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-record region"))
 
 -- Historial del portapapeles (cliphist + wofi)
-hl.bind(atajo("clipboard", mainMod .. " + SHIFT + V"), hl.dsp.exec_cmd("@HOME@/.local/bin/hyprlauncher-menu --clipboard"))
+vincular("clipboard", atajo("clipboard", mainMod .. " + SHIFT + V"), hl.dsp.exec_cmd("@HOME@/.local/bin/hyprlauncher-menu --clipboard"))
 
 
 --------------------------------
@@ -577,13 +584,17 @@ hl.window_rule({
 })
 
 
--- Atajos personalizados para aplicaciones/comandos (creados con hypr-atajos / panel)
+-- Atajos personalizados: aplicaciones, comandos y combinaciones extra de acciones
 local ok_custom, atajos_custom = pcall(require, "atajos_custom")
 if ok_custom and type(atajos_custom) == "table" then
     for _, item in ipairs(atajos_custom) do
-        if type(item) == "table" and type(item.tecla) == "string" and item.tecla ~= ""
-           and type(item.comando) == "string" and item.comando ~= "" then
-            hl.bind(item.tecla, hl.dsp.exec_cmd(item.comando))
+        if type(item) == "table" and type(item.tecla) == "string" and item.tecla ~= "" then
+            local accion = type(item.accion) == "string" and item.accion or ""
+            if accion ~= "" and accionesRegistradas[accion] ~= nil then
+                hl.bind(item.tecla, accionesRegistradas[accion])
+            elseif type(item.comando) == "string" and item.comando ~= "" then
+                hl.bind(item.tecla, hl.dsp.exec_cmd(item.comando))
+            end
         end
     end
 end

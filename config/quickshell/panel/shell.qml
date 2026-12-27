@@ -48,11 +48,14 @@ PanelWindow {
     property string nuevaTecla: ""
     property string errorNuevo: ""
     property var appsInstaladas: []
-    property var appsFiltradas: []
+    property var elementosFiltrados: []
+    property string pestanaNuevo: "aplicaciones"
     property string busquedaApp: ""
     property bool cargandoApps: false
     property string nuevoAppId: ""
     property string nuevoIcono: ""
+    property string accionSeleccionadaId: ""
+    property string simboloSeleccionado: ""
     property bool modoComandoAvanzado: false
 
     readonly property var audioData: (datos && datos.audio) ? datos.audio : ({ sink: null, sources: [], streams: [] })
@@ -258,21 +261,31 @@ PanelWindow {
         return null
     }
 
-    function aplicarFiltroApps() {
-        var q = raiz.busquedaApp.trim().toLowerCase()
-        if (q === "") {
-            raiz.appsFiltradas = raiz.appsInstaladas
-            return
-        }
-        q = q.replace(/[áàäâ]/g, "a").replace(/[éèëê]/g, "e").replace(/[íìïî]/g, "i")
-             .replace(/[óòöô]/g, "o").replace(/[úùüû]/g, "u").replace(/ñ/g, "n")
+    function normalizarBusqueda(texto) {
+        return String(texto || "").toLowerCase()
+            .replace(/[áàäâ]/g, "a").replace(/[éèëê]/g, "e").replace(/[íìïî]/g, "i")
+            .replace(/[óòöô]/g, "o").replace(/[úùüû]/g, "u").replace(/ñ/g, "n")
+    }
+
+    function aplicarFiltroNuevo() {
+        var q = raiz.normalizarBusqueda(raiz.busquedaApp.trim())
         var res = []
-        for (var i = 0; i < raiz.appsInstaladas.length; i++) {
-            var a = raiz.appsInstaladas[i]
-            if (String(a.busqueda || a.nombre || "").toLowerCase().indexOf(q) >= 0)
-                res.push(a)
+        if (raiz.pestanaNuevo === "acciones") {
+            for (var i = 0; i < raiz.listaAtajos.length; i++) {
+                var a = raiz.listaAtajos[i]
+                if (a.custom)
+                    continue
+                if (q === "" || String(a.busqueda || raiz.normalizarBusqueda(a.etiqueta + " " + a.grupo)).indexOf(q) >= 0)
+                    res.push(a)
+            }
+        } else {
+            for (var j = 0; j < raiz.appsInstaladas.length; j++) {
+                var app = raiz.appsInstaladas[j]
+                if (q === "" || String(app.busqueda || raiz.normalizarBusqueda(app.nombre)).indexOf(q) >= 0)
+                    res.push(app)
+            }
         }
-        raiz.appsFiltradas = res
+        raiz.elementosFiltrados = res
     }
 
     function procesarApps(texto) {
@@ -284,7 +297,27 @@ PanelWindow {
             raiz.appsInstaladas = []
         }
         raiz.cargandoApps = false
-        raiz.aplicarFiltroApps()
+        raiz.aplicarFiltroNuevo()
+    }
+
+    function cambiarPestana(pestana) {
+        if (raiz.pestanaNuevo === pestana)
+            return
+        raiz.pestanaNuevo = pestana
+        raiz.busquedaApp = ""
+        raiz.nuevoAppId = ""
+        raiz.accionSeleccionadaId = ""
+        raiz.nuevoIcono = ""
+        raiz.simboloSeleccionado = ""
+        raiz.nuevoComando = ""
+        raiz.nuevaEtiqueta = ""
+        raiz.errorNuevo = ""
+        raiz.capturandoId = ""
+        raiz.modoComandoAvanzado = false
+        if (pestana === "acciones" && raiz.listaAtajos.length === 0)
+            raiz.cargarAtajos()
+        raiz.aplicarFiltroNuevo()
+        focoBusquedaDialogo.restart()
     }
 
     function abrirDialogoNuevo() {
@@ -296,13 +329,17 @@ PanelWindow {
         raiz.mensajeAtajos = ""
         raiz.nuevoAppId = ""
         raiz.nuevoIcono = ""
+        raiz.accionSeleccionadaId = ""
+        raiz.simboloSeleccionado = ""
         raiz.modoComandoAvanzado = false
+        raiz.pestanaNuevo = "aplicaciones"
         raiz.busquedaApp = ""
-        raiz.appsFiltradas = raiz.appsInstaladas
+        raiz.elementosFiltrados = raiz.appsInstaladas
         raiz.dialogoNuevo = true
         raiz.cargandoApps = true
         procApps.running = false
         procApps.running = true
+        raiz.cargarAtajos()
         focoBusquedaDialogo.restart()
     }
 
@@ -319,6 +356,8 @@ PanelWindow {
         raiz.nuevoIcono = app.iconoRuta || app.icono || ""
         raiz.nuevoComando = app.comando || ""
         raiz.nuevaEtiqueta = app.nombre || ""
+        raiz.accionSeleccionadaId = ""
+        raiz.simboloSeleccionado = ""
         raiz.modoComandoAvanzado = false
         raiz.errorNuevo = ""
     }
@@ -327,6 +366,43 @@ PanelWindow {
         var app = raiz.appPorId(appId)
         if (app)
             raiz.seleccionarApp(app)
+    }
+
+    function seleccionarAccion(accion) {
+        raiz.accionSeleccionadaId = accion.id || ""
+        raiz.nuevoAppId = ""
+        raiz.nuevoComando = ""
+        raiz.nuevoIcono = ""
+        raiz.simboloSeleccionado = accion.simbolo || "＋"
+        raiz.nuevaEtiqueta = accion.etiqueta || ""
+        raiz.modoComandoAvanzado = false
+        raiz.errorNuevo = ""
+    }
+
+    function seleccionarAccionPorId(accionId) {
+        for (var i = 0; i < raiz.listaAtajos.length; i++) {
+            if (!raiz.listaAtajos[i].custom && raiz.listaAtajos[i].id === accionId) {
+                raiz.seleccionarAccion(raiz.listaAtajos[i])
+                return
+            }
+        }
+    }
+
+    function aplicarPestanaDialogo(pestana) {
+        raiz.abrirDialogoNuevo()
+        raiz.cambiarPestana(pestana)
+    }
+
+    function haySeleccionNueva() {
+        if (raiz.modoComandoAvanzado)
+            return true
+        if (raiz.pestanaNuevo === "acciones")
+            return raiz.accionSeleccionadaId !== ""
+        return raiz.nuevoAppId !== ""
+    }
+
+    function puedeGuardarNuevo() {
+        return raiz.nuevaTecla !== "" && raiz.haySeleccionNueva()
     }
 
     function alternarComandoAvanzado() {
@@ -349,16 +425,24 @@ PanelWindow {
     }
 
     function guardarNuevoAtajo() {
-        if (!raiz.modoComandoAvanzado && raiz.nuevoAppId === "") {
+        if (raiz.modoComandoAvanzado) {
+            if (raiz.nuevoComando.trim() === "") {
+                raiz.errorNuevo = "Escribe el nombre o comando del programa"
+                return
+            }
+        } else if (raiz.pestanaNuevo === "acciones") {
+            if (raiz.accionSeleccionadaId === "") {
+                raiz.errorNuevo = "Elige una acción de la lista"
+                return
+            }
+        } else if (raiz.nuevoAppId === "") {
             raiz.errorNuevo = "Elige una aplicación de la lista"
             return
         }
-        if (raiz.modoComandoAvanzado && raiz.nuevoComando.trim() === "") {
-            raiz.errorNuevo = "Escribe el nombre o comando del programa"
-            return
-        }
         if (raiz.nuevaEtiqueta.trim() === "") {
-            raiz.errorNuevo = "Ponle un nombre al atajo o elige una aplicación"
+            raiz.errorNuevo = raiz.pestanaNuevo === "acciones"
+                    ? "Ponle un nombre al atajo o elige una acción"
+                    : "Ponle un nombre al atajo o elige una aplicación"
             return
         }
         if (raiz.nuevaTecla === "") {
@@ -366,10 +450,12 @@ PanelWindow {
             return
         }
         raiz.errorNuevo = ""
-        if (!raiz.modoComandoAvanzado)
-            procAtajosCustom.command = ["@HOME@/.local/bin/hypr-atajos", "--add-app", raiz.nuevaEtiqueta, raiz.nuevoAppId, raiz.nuevaTecla]
-        else
+        if (raiz.modoComandoAvanzado)
             procAtajosCustom.command = ["@HOME@/.local/bin/hypr-atajos", "--add-custom", raiz.nuevaEtiqueta, raiz.nuevoComando, raiz.nuevaTecla]
+        else if (raiz.pestanaNuevo === "acciones")
+            procAtajosCustom.command = ["@HOME@/.local/bin/hypr-atajos", "--add-action", raiz.nuevaEtiqueta, raiz.accionSeleccionadaId, raiz.nuevaTecla]
+        else
+            procAtajosCustom.command = ["@HOME@/.local/bin/hypr-atajos", "--add-app", raiz.nuevaEtiqueta, raiz.nuevoAppId, raiz.nuevaTecla]
         procAtajosCustom.running = true
     }
 
@@ -384,6 +470,9 @@ PanelWindow {
         raiz.nuevaTecla = tecla
         raiz.nuevoAppId = ""
         raiz.nuevoIcono = ""
+        raiz.accionSeleccionadaId = ""
+        raiz.simboloSeleccionado = ""
+        raiz.pestanaNuevo = "aplicaciones"
         raiz.modoComandoAvanzado = true
         raiz.dialogoNuevo = true
         raiz.guardarNuevoAtajo()
@@ -393,6 +482,23 @@ PanelWindow {
         raiz.nuevaEtiqueta = etiqueta
         raiz.nuevoAppId = appId
         raiz.nuevaTecla = tecla
+        raiz.accionSeleccionadaId = ""
+        raiz.simboloSeleccionado = ""
+        raiz.pestanaNuevo = "aplicaciones"
+        raiz.modoComandoAvanzado = false
+        raiz.dialogoNuevo = true
+        raiz.guardarNuevoAtajo()
+    }
+
+    function addActionShortcut(etiqueta, accionId, tecla) {
+        raiz.nuevaEtiqueta = etiqueta
+        raiz.accionSeleccionadaId = accionId
+        raiz.nuevaTecla = tecla
+        raiz.nuevoAppId = ""
+        raiz.nuevoIcono = ""
+        raiz.nuevoComando = ""
+        raiz.simboloSeleccionado = "＋"
+        raiz.pestanaNuevo = "acciones"
         raiz.modoComandoAvanzado = false
         raiz.dialogoNuevo = true
         raiz.guardarNuevoAtajo()
@@ -563,6 +669,7 @@ PanelWindow {
                     if (Array.isArray(lista)) {
                         raiz.listaAtajos = lista
                         raiz.aplicarFiltro()
+                        raiz.aplicarFiltroNuevo()
                     }
                 } catch (e) {
                 }
@@ -727,9 +834,12 @@ PanelWindow {
         function resetAllShortcuts(): void { raiz.restablecerTodo() }
         function openNewShortcutDialog(): void { raiz.abrirDialogoNuevo() }
         function closeNewShortcutDialog(): void { raiz.cerrarDialogoNuevo() }
+        function setNewShortcutTab(pestana: string): void { raiz.aplicarPestanaDialogo(pestana) }
         function selectAppById(appId: string): void { raiz.seleccionarAppPorId(appId) }
+        function selectActionById(accionId: string): void { raiz.seleccionarAccionPorId(accionId) }
         function addCustomShortcut(etiqueta: string, comando: string, tecla: string): void { raiz.addCustomShortcut(etiqueta, comando, tecla) }
         function addAppShortcut(etiqueta: string, appId: string, tecla: string): void { raiz.addAppShortcut(etiqueta, appId, tecla) }
+        function addActionShortcut(etiqueta: string, accionId: string, tecla: string): void { raiz.addActionShortcut(etiqueta, accionId, tecla) }
         function deleteCustomShortcut(id: string): void { raiz.borrarAtajoCustom(id) }
         function isOpen(): bool { return raiz.abierto }
     }
@@ -1636,7 +1746,7 @@ PanelWindow {
                                                     visible: imgAtajo.status !== Image.Ready
                                                     Text {
                                                         anchors.centerIn: parent
-                                                        text: "＋"
+                                                        text: filaAtajo.atajo.simbolo || "＋"
                                                         color: Paleta.primary
                                                         font.family: "JetBrainsMono Nerd Font"
                                                         font.pixelSize: 12
@@ -1675,7 +1785,7 @@ PanelWindow {
                                                 Text {
                                                     Layout.fillWidth: true
                                                     text: filaAtajo.atajo.grupo + (filaAtajo.atajo.custom
-                                                          ? " · aplicación"
+                                                          ? (filaAtajo.atajo.accion !== "" ? " · acción extra" : " · aplicación")
                                                           : (filaAtajo.atajo.personalizado ? " · personalizado" : ""))
                                                     color: (filaAtajo.atajo.personalizado || filaAtajo.atajo.custom) ? Paleta.primary : Paleta.onSurfaceVariant
                                                     font.family: "JetBrainsMono Nerd Font"
@@ -1884,7 +1994,7 @@ PanelWindow {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: "Elige una aplicación de la lista, asígnale una combinación de teclas y pulsa «Crear atajo». No hace falta saber comandos."
+                                text: "Elige una aplicación o una acción (ventanas, espacios, sistema…) de la lista, asígnale una combinación de teclas y pulsa «Crear atajo». No hace falta saber comandos."
                                 color: Paleta.onSurfaceVariant
                                 font.family: "JetBrainsMono Nerd Font"
                                 font.pixelSize: 11
@@ -1921,11 +2031,64 @@ PanelWindow {
                         Layout.fillHeight: true
                         spacing: 14
 
-                        // ----- Columna izquierda: buscador y aplicaciones instaladas -----
+                        // ----- Columna izquierda: buscador y catálogo (apps / acciones) -----
                         ColumnLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             spacing: 8
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Rectangle {
+                                    property bool activo: raiz.pestanaNuevo === "aplicaciones"
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 34
+                                    radius: 9
+                                    color: activo ? Paleta.acentoSuave : (areaPestanaApps.containsMouse ? Paleta.panelAlto : Paleta.panel)
+                                    border.width: 1
+                                    border.color: activo ? Paleta.primary : Paleta.outlineVariant
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰀻  Aplicaciones"
+                                        color: parent.activo ? Paleta.primary : Paleta.onSurface
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                    }
+                                    MouseArea {
+                                        id: areaPestanaApps
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onClicked: raiz.cambiarPestana("aplicaciones")
+                                    }
+                                }
+
+                                Rectangle {
+                                    property bool activo: raiz.pestanaNuevo === "acciones"
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 34
+                                    radius: 9
+                                    color: activo ? Paleta.acentoSuave : (areaPestanaAcciones.containsMouse ? Paleta.panelAlto : Paleta.panel)
+                                    border.width: 1
+                                    border.color: activo ? Paleta.primary : Paleta.outlineVariant
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰖯  Acciones (ventanas, espacios…)"
+                                        color: parent.activo ? Paleta.primary : Paleta.onSurface
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+                                    MouseArea {
+                                        id: areaPestanaAcciones
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onClicked: raiz.cambiarPestana("acciones")
+                                    }
+                                }
+                            }
 
                             Rectangle {
                                 Layout.fillWidth: true
@@ -1953,7 +2116,9 @@ PanelWindow {
                                     anchors.rightMargin: 12
                                     anchors.verticalCenter: parent.verticalCenter
                                     visible: busquedaInput.text.length === 0
-                                    text: "Buscar aplicación…"
+                                    text: raiz.pestanaNuevo === "acciones"
+                                          ? "Buscar acción (cerrar, maximizar, espacio, captura…)"
+                                          : "Buscar aplicación…"
                                     color: Paleta.onSurfaceVariant
                                     opacity: 0.7
                                     font.family: "JetBrainsMono Nerd Font"
@@ -1977,7 +2142,7 @@ PanelWindow {
                                     onTextChanged: {
                                         if (raiz.busquedaApp !== text)
                                             raiz.busquedaApp = text
-                                        raiz.aplicarFiltroApps()
+                                        raiz.aplicarFiltroNuevo()
                                     }
                                     Keys.onEscapePressed: raiz.cerrarDialogoNuevo()
                                 }
@@ -1989,11 +2154,15 @@ PanelWindow {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: raiz.cargandoApps
-                                          ? "Cargando aplicaciones instaladas…"
-                                          : raiz.busquedaApp.trim() !== ""
-                                            ? raiz.appsFiltradas.length + " coincidencias"
-                                            : raiz.appsInstaladas.length + " aplicaciones instaladas"
+                                    text: raiz.pestanaNuevo === "acciones"
+                                          ? (raiz.busquedaApp.trim() !== ""
+                                             ? raiz.elementosFiltrados.length + " coincidencias"
+                                             : raiz.elementosFiltrados.length + " acciones del escritorio")
+                                          : (raiz.cargandoApps
+                                             ? "Cargando aplicaciones instaladas…"
+                                             : raiz.busquedaApp.trim() !== ""
+                                               ? raiz.elementosFiltrados.length + " coincidencias"
+                                               : raiz.appsInstaladas.length + " aplicaciones instaladas")
                                     color: Paleta.onSurfaceVariant
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 10
@@ -2046,11 +2215,18 @@ PanelWindow {
                                         spacing: 8
 
                                         Repeater {
-                                            model: raiz.appsFiltradas
+                                            model: raiz.elementosFiltrados
                                             delegate: Rectangle {
                                                 id: tarjetaApp
                                                 property var app: modelData
-                                                property bool seleccionada: raiz.nuevoAppId === app.id && !raiz.modoComandoAvanzado
+                                                property bool esAccion: raiz.pestanaNuevo === "acciones"
+                                                property bool seleccionada: esAccion
+                                                                           ? raiz.accionSeleccionadaId === app.id
+                                                                           : (raiz.nuevoAppId === app.id && !raiz.modoComandoAvanzado)
+                                                property string nombreItem: esAccion ? (app.etiqueta || "") : (app.nombre || "")
+                                                property string subItem: esAccion
+                                                                         ? ((app.grupo || "") + (app.personalizado ? " · personalizado" : "") + " · " + (app.tecla || ""))
+                                                                         : (app.comentario || "")
                                                 width: Math.max(200, (columnaApps.width - columnaApps.spacing) / 2)
                                                 height: 56
                                                 radius: 10
@@ -2076,13 +2252,15 @@ PanelWindow {
                                                             anchors.fill: parent
                                                             radius: 9
                                                             color: Paleta.panel
-                                                            visible: imgApp.status !== Image.Ready
+                                                            visible: tarjetaApp.esAccion || imgApp.status !== Image.Ready
                                                             Text {
                                                                 anchors.centerIn: parent
-                                                                text: (tarjetaApp.app.nombre || "?").charAt(0).toUpperCase()
+                                                                text: tarjetaApp.esAccion
+                                                                      ? (tarjetaApp.app.simbolo || "＋")
+                                                                      : (tarjetaApp.app.nombre || "?").charAt(0).toUpperCase()
                                                                 color: Paleta.primary
                                                                 font.family: "JetBrainsMono Nerd Font"
-                                                                font.pixelSize: 14
+                                                                font.pixelSize: tarjetaApp.esAccion ? 15 : 14
                                                                 font.bold: true
                                                             }
                                                         }
@@ -2091,13 +2269,13 @@ PanelWindow {
                                                             id: imgApp
                                                             anchors.fill: parent
                                                             anchors.margins: 3
-                                                            source: raiz.iconoApp(tarjetaApp.app.iconoRuta || tarjetaApp.app.icono)
+                                                            source: tarjetaApp.esAccion ? "" : raiz.iconoApp(tarjetaApp.app.iconoRuta || tarjetaApp.app.icono)
                                                             sourceSize.width: 32
                                                             sourceSize.height: 32
                                                             fillMode: Image.PreserveAspectFit
                                                             asynchronous: true
                                                             smooth: true
-                                                            visible: status === Image.Ready
+                                                            visible: !tarjetaApp.esAccion && status === Image.Ready
                                                         }
                                                     }
 
@@ -2107,7 +2285,7 @@ PanelWindow {
 
                                                         Text {
                                                             Layout.fillWidth: true
-                                                            text: tarjetaApp.app.nombre
+                                                            text: tarjetaApp.nombreItem
                                                             color: Paleta.onSurface
                                                             font.family: "JetBrainsMono Nerd Font"
                                                             font.pixelSize: 11
@@ -2117,9 +2295,11 @@ PanelWindow {
 
                                                         Text {
                                                             Layout.fillWidth: true
-                                                            visible: (tarjetaApp.app.comentario || "") !== ""
-                                                            text: tarjetaApp.app.comentario || ""
-                                                            color: Paleta.onSurfaceVariant
+                                                            visible: tarjetaApp.subItem !== ""
+                                                            text: tarjetaApp.subItem
+                                                            color: tarjetaApp.esAccion && tarjetaApp.app.personalizado
+                                                                   ? Paleta.primary
+                                                                   : Paleta.onSurfaceVariant
                                                             font.family: "JetBrainsMono Nerd Font"
                                                             font.pixelSize: 9
                                                             elide: Text.ElideRight
@@ -2131,7 +2311,12 @@ PanelWindow {
                                                     id: areaApp
                                                     anchors.fill: parent
                                                     hoverEnabled: true
-                                                    onClicked: raiz.seleccionarApp(tarjetaApp.app)
+                                                    onClicked: {
+                                                        if (tarjetaApp.esAccion)
+                                                            raiz.seleccionarAccion(tarjetaApp.app)
+                                                        else
+                                                            raiz.seleccionarApp(tarjetaApp.app)
+                                                    }
                                                 }
                                             }
                                         }
@@ -2144,10 +2329,13 @@ PanelWindow {
                                     width: parent.width - 30
                                     horizontalAlignment: Text.AlignHCenter
                                     wrapMode: Text.WordWrap
-                                    visible: raiz.cargandoApps || raiz.appsFiltradas.length === 0
-                                    text: raiz.cargandoApps
+                                    visible: (raiz.pestanaNuevo === "aplicaciones" && raiz.cargandoApps)
+                                             || raiz.elementosFiltrados.length === 0
+                                    text: raiz.pestanaNuevo === "aplicaciones" && raiz.cargandoApps
                                           ? "Cargando aplicaciones…"
-                                          : "No hay aplicaciones que coincidan con «" + raiz.busquedaApp.trim() + "»"
+                                          : raiz.pestanaNuevo === "acciones"
+                                            ? "No hay acciones que coincidan con «" + raiz.busquedaApp.trim() + "»"
+                                            : "No hay aplicaciones que coincidan con «" + raiz.busquedaApp.trim() + "»"
                                     color: Paleta.onSurfaceVariant
                                     font.family: "JetBrainsMono Nerd Font"
                                     font.pixelSize: 11
@@ -2216,7 +2404,7 @@ PanelWindow {
                                     radius: 11
                                     color: Paleta.surfaceContainer
                                     border.width: 1
-                                    border.color: (raiz.nuevoAppId !== "" && !raiz.modoComandoAvanzado)
+                                    border.color: (raiz.haySeleccionNueva() && !raiz.modoComandoAvanzado)
                                                   ? Paleta.primary
                                                   : Paleta.outlineVariant
 
@@ -2233,13 +2421,15 @@ PanelWindow {
                                                 anchors.fill: parent
                                                 radius: 11
                                                 color: Paleta.panel
-                                                visible: imgSeleccion.status !== Image.Ready
+                                                visible: raiz.pestanaNuevo === "acciones" || imgSeleccion.status !== Image.Ready
                                                 Text {
                                                     anchors.centerIn: parent
-                                                    text: raiz.nuevoAppId !== "" || raiz.modoComandoAvanzado ? "✓" : "＋"
+                                                    text: raiz.pestanaNuevo === "acciones"
+                                                          ? (raiz.accionSeleccionadaId !== "" ? raiz.simboloSeleccionado : "＋")
+                                                          : (raiz.nuevoAppId !== "" || raiz.modoComandoAvanzado ? "✓" : "＋")
                                                     color: Paleta.primary
                                                     font.family: "JetBrainsMono Nerd Font"
-                                                    font.pixelSize: 18
+                                                    font.pixelSize: raiz.pestanaNuevo === "acciones" && raiz.accionSeleccionadaId !== "" ? 21 : 18
                                                     font.bold: true
                                                 }
                                             }
@@ -2248,13 +2438,13 @@ PanelWindow {
                                                 id: imgSeleccion
                                                 anchors.fill: parent
                                                 anchors.margins: 4
-                                                source: raiz.iconoApp(raiz.nuevoIcono)
+                                                source: raiz.pestanaNuevo === "acciones" ? "" : raiz.iconoApp(raiz.nuevoIcono)
                                                 sourceSize.width: 42
                                                 sourceSize.height: 42
                                                 fillMode: Image.PreserveAspectFit
                                                 asynchronous: true
                                                 smooth: true
-                                                visible: status === Image.Ready
+                                                visible: raiz.pestanaNuevo !== "acciones" && status === Image.Ready
                                             }
                                         }
 
@@ -2266,8 +2456,10 @@ PanelWindow {
                                                 Layout.fillWidth: true
                                                 text: raiz.modoComandoAvanzado
                                                       ? (raiz.nuevaEtiqueta || "Comando manual")
-                                                      : (raiz.nuevoAppId !== "" ? (raiz.nuevaEtiqueta || "Aplicación") : "Ninguna aplicación")
-                                                color: (raiz.nuevoAppId !== "" || raiz.modoComandoAvanzado)
+                                                      : raiz.pestanaNuevo === "acciones"
+                                                        ? (raiz.accionSeleccionadaId !== "" ? (raiz.nuevaEtiqueta || "Acción") : "Ninguna acción")
+                                                        : (raiz.nuevoAppId !== "" ? (raiz.nuevaEtiqueta || "Aplicación") : "Ninguna aplicación")
+                                                color: raiz.haySeleccionNueva()
                                                        ? Paleta.onSurface
                                                        : Paleta.onSurfaceVariant
                                                 font.family: "JetBrainsMono Nerd Font"
@@ -2280,8 +2472,10 @@ PanelWindow {
                                                 Layout.fillWidth: true
                                                 text: raiz.modoComandoAvanzado
                                                       ? "Modo avanzado"
-                                                      : (raiz.nuevoAppId !== "" ? "Aplicación seleccionada" : "Elige una aplicación de la lista")
-                                                color: raiz.nuevoAppId !== "" || raiz.modoComandoAvanzado
+                                                      : raiz.pestanaNuevo === "acciones"
+                                                        ? (raiz.accionSeleccionadaId !== "" ? "Acción seleccionada · extra" : "Elige una acción de la lista")
+                                                        : (raiz.nuevoAppId !== "" ? "Aplicación seleccionada" : "Elige una aplicación de la lista")
+                                                color: raiz.haySeleccionNueva()
                                                        ? Paleta.primary
                                                        : Paleta.onSurfaceVariant
                                                 font.family: "JetBrainsMono Nerd Font"
@@ -2438,6 +2632,16 @@ PanelWindow {
 
                                 Text {
                                     Layout.fillWidth: true
+                                    visible: raiz.pestanaNuevo === "acciones"
+                                    text: "Se añade una combinación extra; la combinación actual de la acción se conserva."
+                                    color: Paleta.primary
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: 9
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
                                     visible: raiz.errorNuevo !== ""
                                     text: raiz.errorNuevo
                                     color: Paleta.error
@@ -2450,6 +2654,7 @@ PanelWindow {
                                 Item { Layout.fillHeight: true }
 
                                 Rectangle {
+                                    visible: raiz.pestanaNuevo === "aplicaciones"
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: 26
                                     radius: 8
@@ -2514,13 +2719,13 @@ PanelWindow {
                                         radius: 9
                                         color: areaGuardarNuevo.containsMouse ? Paleta.acentoSuave : Paleta.panelAlto
                                         border.width: 1
-                                        border.color: (areaGuardarNuevo.containsMouse || (raiz.nuevaTecla !== "" && (raiz.nuevoAppId !== "" || raiz.modoComandoAvanzado)))
+                                        border.color: (areaGuardarNuevo.containsMouse || raiz.puedeGuardarNuevo())
                                                       ? Paleta.primary
                                                       : Paleta.outlineVariant
                                         Text {
                                             anchors.centerIn: parent
                                             text: "Crear atajo"
-                                            color: (raiz.nuevaTecla !== "" && (raiz.nuevoAppId !== "" || raiz.modoComandoAvanzado))
+                                            color: raiz.puedeGuardarNuevo()
                                                    ? Paleta.primary
                                                    : Paleta.onSurface
                                             font.family: "JetBrainsMono Nerd Font"

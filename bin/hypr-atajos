@@ -12,6 +12,7 @@ Uso:
   hypr-atajos --reset ID [--no-reload]
   hypr-atajos --reset-all [--no-reload]
   hypr-atajos --add-app "Etiqueta" ID_APP "SUPER + K" [--no-reload]
+  hypr-atajos --add-action "Etiqueta" ID_ACCION "SUPER + K" [--no-reload]
   hypr-atajos --add-custom "Etiqueta" "comando o app" "SUPER + K" [--no-reload]
   hypr-atajos --del-custom ID [--no-reload]
 """
@@ -100,6 +101,17 @@ ACCIONES += [
 ]
 
 POR_ID = {a[0]: a for a in ACCIONES}
+SIMBOLOS_GRUPO = {
+    "Aplicaciones": "󰀻",
+    "Ventanas": "󰖯",
+    "Espacios": "󰍹",
+    "Layout": "󰕮",
+    "Paneles": "󰖲",
+    "Escritorio": "󰏘",
+    "Sistema": "󰒓",
+    "Capturas": "󰄀",
+    "Personalizados": "＋",
+}
 MOD_ORDER = ["SUPER", "CTRL", "ALT", "SHIFT"]
 ALIAS_MODS = {
     "SUPER": "SUPER", "WIN": "SUPER", "META": "SUPER", "SUPER_L": "SUPER", "SUPER_R": "SUPER",
@@ -380,7 +392,8 @@ def escribir_overrides(overrides: dict[str, str]) -> None:
 _LINEA_CUSTOM = re.compile(
     r'^\s*\{\s*id\s*=\s*"([^"]+)"\s*,\s*etiqueta\s*=\s*"((?:[^"\\]|\\.)*)"\s*,'
     r'\s*tecla\s*=\s*"((?:[^"\\]|\\.)*)"\s*,\s*comando\s*=\s*"((?:[^"\\]|\\.)*)"\s*'
-    r'(?:,\s*icono\s*=\s*"((?:[^"\\]|\\.)*)")?\s*\}\s*,?\s*$'
+    r'(?:,\s*icono\s*=\s*"((?:[^"\\]|\\.)*)")?\s*'
+    r'(?:,\s*accion\s*=\s*"([^"]+)")?\s*\}\s*,?\s*$'
 )
 
 
@@ -402,6 +415,7 @@ def leer_custom() -> list[dict]:
             "tecla": _unescape(m.group(3)),
             "comando": _unescape(m.group(4)),
             "icono": _unescape(m.group(5)) if m.group(5) else "",
+            "accion": m.group(6) or "",
         })
     return salida
 
@@ -415,10 +429,12 @@ def escribir_custom(customs: list[dict]) -> None:
     ]
     for c in customs:
         icono = c.get("icono", "")
+        accion = c.get("accion", "")
         extra = f', icono = "{_escape(icono)}"' if icono else ""
+        extra += f', accion = "{_escape(accion)}"' if accion else ""
         lineas.append(
             f'    {{ id = "{_escape(c["id"])}", etiqueta = "{_escape(c["etiqueta"])}", '
-            f'tecla = "{_escape(c["tecla"])}", comando = "{_escape(c["comando"])}"{extra} }},'
+            f'tecla = "{_escape(c["tecla"])}", comando = "{_escape(c.get("comando", ""))}"{extra} }},'
         )
     lineas.append("}")
     lineas.append("")
@@ -560,13 +576,20 @@ def listar() -> int:
         datos.append({
             "id": aid, "etiqueta": etiqueta, "grupo": grupo,
             "defecto": defecto, "tecla": tecla, "personalizado": aid in ov,
-            "custom": False, "comando": "",
+            "custom": False, "comando": "", "accion": "",
+            "simbolo": SIMBOLOS_GRUPO.get(grupo, "＋"),
+            "busqueda": _normalizar_busqueda(f"{etiqueta} {grupo} {tecla}"),
         })
     for c in leer_custom():
+        accion_id = c.get("accion", "")
+        grupo_accion = POR_ID[accion_id][2] if accion_id in POR_ID else ""
         datos.append({
             "id": c["id"], "etiqueta": c["etiqueta"], "grupo": "Personalizados",
             "defecto": "", "tecla": c["tecla"], "personalizado": False,
             "custom": True, "comando": c["comando"], "icono": c.get("icono", ""),
+            "accion": accion_id,
+            "simbolo": SIMBOLOS_GRUPO.get(grupo_accion, "＋") if grupo_accion else "＋",
+            "busqueda": _normalizar_busqueda(f"{c['etiqueta']} Personalizados {c['tecla']}"),
         })
     print(json.dumps(datos, ensure_ascii=False))
     return 0
@@ -684,6 +707,41 @@ def agregar_app(etiqueta: str, app_id: str, tecla: str, recargar_hypr: bool = Tr
     return agregar_custom(etiqueta, app["comando"], tecla, recargar_hypr, icono)
 
 
+def agregar_accion(etiqueta: str, accion_id: str, tecla: str, recargar_hypr: bool = True) -> int:
+    if accion_id not in POR_ID:
+        return _json({"ok": False, "error": f"Acción desconocida: {accion_id}"}, 1)
+    etiqueta = " ".join(etiqueta.split()).strip() or POR_ID[accion_id][1]
+    if len(etiqueta) > 80:
+        etiqueta = etiqueta[:79] + "…"
+    try:
+        nueva = canonicalizar(tecla)
+    except ValueError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    ov = leer_overrides()
+    customs = leer_custom()
+    err = _conflicto(nueva, ov, customs, None)
+    if err:
+        return _json({"ok": False, "error": err}, 1)
+    usados = []
+    for c in customs:
+        m = re.search(r"custom_(\d+)$", c["id"])
+        if m:
+            usados.append(int(m.group(1)))
+    nuevo_id = f"custom_{(max(usados) if usados else 0) + 1}"
+    nuevo = {
+        "id": nuevo_id,
+        "etiqueta": etiqueta,
+        "tecla": nueva,
+        "comando": "",
+        "accion": accion_id,
+    }
+    try:
+        guardar_custom(customs + [nuevo], recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    return _json({"ok": True, "id": nuevo_id, "mensaje": f"Atajo creado: {etiqueta} → {nueva}"})
+
+
 def borrar_custom(aid: str, recargar_hypr: bool = True) -> int:
     customs = leer_custom()
     if not any(c["id"] == aid for c in customs):
@@ -724,6 +782,10 @@ def main() -> int:
         if len(args) < 4:
             return _json({"ok": False, "error": "Uso: hypr-atajos --add-app ETIQUETA ID_APP TECLA"}, 2)
         return agregar_app(args[1], args[2], " ".join(args[3:]), not no_reload)
+    if cmd == "--add-action":
+        if len(args) < 4:
+            return _json({"ok": False, "error": "Uso: hypr-atajos --add-action ETIQUETA ID_ACCION TECLA"}, 2)
+        return agregar_accion(args[1], args[2], " ".join(args[3:]), not no_reload)
     if cmd == "--add-custom":
         if len(args) < 4:
             return _json({"ok": False, "error": "Uso: hypr-atajos --add-custom ETIQUETA COMANDO TECLA"}, 2)

@@ -24,8 +24,9 @@ progresivo y más.
   - `panel` (`SUPER+ALT+D`): audio maestro y **por aplicación**, brillo, acciones
     rápidas, estado del sistema y **editor gráfico de atajos de teclado** (botón
     «Atajos»: filtra por grupo, cambia combinaciones o crea atajos nuevos con un
-    selector gráfico de aplicaciones instaladas —buscador, iconos y sin escribir
-    comandos—; se guardan en `~/.config/hypr/atajos_usuario.lua` y
+    selector gráfico con pestañas —aplicaciones instaladas con buscador e iconos, o
+    acciones de ventanas, espacios, layout, etc. para añadir combinaciones extra—;
+    se guardan en `~/.config/hypr/atajos_usuario.lua` y
     `~/.config/hypr/atajos_custom.lua` y se aplican al instante).
   - `ayuda` (`F1` / `SUPER+F1`): atajos y guía de uso con scroll.
 - **matugen 4**: paleta Material You oscura generada desde el fondo; colorea Waybar,
@@ -38,12 +39,13 @@ progresivo y más.
   overview/panel/ayuda, gestor de ventanas (`hypr-window-manager`) y menú de
   apps/emojis/portapapeles (`hyprlauncher-menu`).
 - **Atajos editables:** 68 acciones predefinidas (aplicaciones, ventanas, espacios,
-  layout, paneles, escritorio, sistema y capturas) más **atajos nuevos** para las
-  aplicaciones instaladas eligiéndolas de una lista gráfica con iconos y buscador (sin
-  saber comandos; hay modo avanzado opcional), desde el panel o por CLI
-  (`hypr-atajos --list|--apps|--set ID TECLA|--reset ID|--reset-all|--add-app ETIQUETA
-  ID_APP TECLA|--add-custom ETIQUETA COMANDO TECLA|--del-custom ID`). Las
-  personalizaciones viven en `~/.config/hypr/atajos_usuario.lua` y los atajos nuevos en
+  layout, paneles, escritorio, sistema y capturas) más **atajos nuevos** desde un
+  selector gráfico con pestañas: aplicaciones instaladas (buscador, iconos, sin saber
+  comandos) y acciones del escritorio para añadir combinaciones extra; hay modo
+  avanzado opcional. También por CLI (`hypr-atajos --list|--apps|--set ID TECLA|--reset
+  ID|--reset-all|--add-app ETIQUETA ID_APP TECLA|--add-action ETIQUETA ID_ACCION
+  TECLA|--add-custom ETIQUETA COMANDO TECLA|--del-custom ID`). Las personalizaciones
+  viven en `~/.config/hypr/atajos_usuario.lua` y los atajos nuevos en
   `~/.config/hypr/atajos_custom.lua`; ninguno se sobrescribe al reinstalar.
 
 La guía completa de uso está en [`docs/guia-uso.md`](docs/guia-uso.md).

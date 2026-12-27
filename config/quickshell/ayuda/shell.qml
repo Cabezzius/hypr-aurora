@@ -88,7 +88,7 @@ PanelWindow {
 
     property var usoRapido: [
         "Atajos personalizables: en el panel de control pulsa «Atajos», filtra por grupo, pulsa «Cambiar» y pulsa la nueva combinación. Se guardan en ~/.config/hypr/atajos_usuario.lua y se aplican al momento.",
-        "Atajos nuevos: en la misma vista pulsa «+ Nuevo atajo», busca y elige una aplicación de la lista con su icono, pulsa «Capturar tecla» y «Crear atajo». No hace falta escribir comandos; se guardan en ~/.config/hypr/atajos_custom.lua y se borran con la app mediante «Borrar». Hay un modo avanzado opcional para comandos manuales.",
+        "Atajos nuevos: pulsa «+ Nuevo atajo» y elige la pestaña «Aplicaciones» (busca y elige una app con su icono) o «Acciones» (ventanas, espacios, layout, paneles, escritorio, sistema y capturas). Selecciona, pulsa «Capturar tecla» y «Crear atajo»; las acciones añaden una combinación extra sin borrar la actual. Se guardan en ~/.config/hypr/atajos_custom.lua y se borran con «Borrar».",
         "Aplicaciones: SUPER+ALT+R abre el menú por categorías, SUPER+R el lanzador rápido y el icono Arch de Waybar el menú visual.",
         "Espacios y layouts: 1–5 son persistentes; 11 es master y 12 scrolling (SUPER+ALT+1/2). Con una sola ventana no hay huecos ni borde (smart gaps) y las nuevas van a la derecha/abajo.",
         "Panel de control (SUPER+ALT+D): volumen maestro, mezcla por aplicación, brillo, botones de acciones rápidas y estado de CPU, RAM, GPU, red y monitor.",
