@@ -470,6 +470,23 @@ vincular("layout_fit", atajo("layout_fit", mainMod .. " + ALT + F"), function()
     end
 end)
 
+-- Alternar el layout del espacio activo entre scrolling y dwindle (SUPER + ALT + S)
+local reglasLayoutDinamico = {}
+vincular("layout_toggle_scrolling", atajo("layout_toggle_scrolling", mainMod .. " + ALT + S"), function()
+    local ws = hl.get_active_special_workspace() or hl.get_active_workspace()
+    if not ws or not ws.name or ws.name == "" then return end
+    local destino = "dwindle"
+    if ws.tiled_layout ~= "scrolling" then
+        destino = "scrolling"
+    end
+    local nueva = hl.workspace_rule({ workspace = ws.name, layout = destino })
+    local anterior = reglasLayoutDinamico[ws.name]
+    if anterior then
+        anterior:set_enabled(false)
+    end
+    reglasLayoutDinamico[ws.name] = nueva
+end)
+
 -- Bloquear la pantalla
 vincular("lock", atajo("lock", mainMod .. " + L"), hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
 

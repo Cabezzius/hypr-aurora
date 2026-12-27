@@ -78,6 +78,7 @@ ACCIONES += [
     ("layout_center", "Layout: centrar orientación", "Layout", "SUPER + ALT + C"),
     ("layout_master", "Layout: intercambiar con maestra / promover", "Layout", "SUPER + ALT + M"),
     ("layout_fit", "Layout (scrolling): ajustar columna activa", "Layout", "SUPER + ALT + F"),
+    ("layout_toggle_scrolling", "Alternar layout del espacio: scrolling ↔ dwindle", "Layout", "SUPER + ALT + S"),
     # Paneles
     ("overview", "Overview de espacios y ventanas", "Paneles", "SUPER + Tab"),
     ("panel", "Panel de control", "Paneles", "SUPER + ALT + D"),

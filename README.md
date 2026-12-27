@@ -18,6 +18,8 @@ progresivo y más.
   smart gaps, `dwindle.force_split`, atajos tipo KDE (`hypr-window-manager`), reglas de
   ventanas, blur/sombras/animaciones y modo de monitor detectado al instalar (o
   `preferred`; ajústalo con `--mode` o en `hyprland.lua`).
+- **Layouts por espacio:** 11 = master, 12 y `special:magic` = scrolling con columnas a ancho
+  completo; `SUPER + ALT + S` alterna el espacio activo entre scrolling y dwindle.
 - **Waybar**: workspaces con iconos por aplicación, CPU/RAM/temperatura, brillo DDC,
   GPU NVIDIA, red, volumen, micrófono, inhibidor de inactividad, grabación, historial
   de notificaciones (icono `󰋚` + contador; clic abre la vista Notificaciones del panel
@@ -27,7 +29,7 @@ progresivo y más.
   - `overview` (`SUPER+Tab`): tarjetas por espacio con ventanas clicables.
   - `panel` (`SUPER+ALT+D`): audio maestro y **por aplicación**, brillo, acciones
     rápidas, estado del sistema, **editor gráfico de atajos de teclado** (botón
-    «Atajos»: 137 acciones, apps instaladas y combinaciones extra) y **ajustes
+    «Atajos»: 138 acciones, apps instaladas y combinaciones extra) y **ajustes
     visuales y de teclado** (botón «Ajustes»: márgenes, borde, redondeo, opacidades,
     blur, sombras, animaciones, smart gaps, layout, force split, idioma del teclado y
     opciones XKB), **temas** (botón «Temas»: miniaturas de los fondos, paleta
@@ -55,7 +57,7 @@ progresivo y más.
   en wofi (un elemento por muesca) y que un clic dentro del menú active la selección
   actual aunque no caiga sobre el elemento; las listas del panel y la ayuda también se
   desplazan con la rueda.
-- **Atajos editables:** 137 acciones predefinidas (aplicaciones, ventanas, espacios,
+- **Atajos editables:** 138 acciones predefinidas (aplicaciones, ventanas, espacios,
   layout, grupos/pestañas, paneles, escritorio, sistema y capturas; 64 extra sin
   combinación por defecto basadas en dispatchers de Hyprland) más **atajos nuevos**
   desde un selector gráfico con pestañas: aplicaciones instaladas (buscador, iconos,
