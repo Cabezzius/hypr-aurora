@@ -455,6 +455,11 @@ PanelWindow {
             n = raiz.rotacionMinutos
         n = Math.max(1, Math.min(43200, n))
         raiz.rotacionTexto = String(n)
+        if (!raiz.rotacionActiva) {
+            raiz.rotacionMinutos = n
+            raiz.ejecutarRotacion(["on", String(n)])
+            return
+        }
         if (n === raiz.rotacionMinutos) {
             raiz.rotacionMinutos = n
             return
@@ -4237,7 +4242,7 @@ PanelWindow {
                                         Layout.minimumWidth: 0
                                         text: raiz.rotacionActiva
                                               ? "Cambiará al siguiente fondo cada " + raiz.rotacionMinutos + " min (con paleta Automática se regeneran los colores)."
-                                              : "Activa la rotación para cambiar de fondo periódicamente. Con paleta Automática también cambian los colores."
+                                              : "Elige un intervalo o pulsa «Activada» para empezar a rotar. Con paleta Automática también cambian los colores."
                                         color: Paleta.onSurfaceVariant
                                         font.family: raiz.fuenteUI
                                         font.pixelSize: raiz.fs(8)
