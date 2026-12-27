@@ -241,19 +241,9 @@ static gboolean manejar_clic(GdkEvent *event) {
     if (descendiente_de(widget, es_entry)) {
         return FALSE;
     }
-    GtkFlowBoxChild *hijo = NULL;
-    int fx = 0, fy = 0;
-    if (gtk_widget_translate_coordinates(widget, flow,
-                                         (int)event->button.x, (int)event->button.y,
-                                         &fx, &fy)) {
-        GtkFlowBoxChild *pos = gtk_flow_box_get_child_at_pos(GTK_FLOW_BOX(flow), fx, fy);
-        if (pos && hijo_visible(GTK_WIDGET(pos))) {
-            hijo = pos;
-        }
-    }
-    if (!hijo) {
-        hijo = hijo_seleccionado(flow);
-    }
+    /* El clic activa siempre la selección actual (rueda/teclado), no el
+     * elemento que quede debajo del cursor. */
+    GtkFlowBoxChild *hijo = hijo_seleccionado(flow);
     if (!hijo) {
         return FALSE;
     }
