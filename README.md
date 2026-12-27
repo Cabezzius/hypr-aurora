@@ -52,8 +52,9 @@ progresivo y más.
   ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
   (`hyprlauncher-menu`). La extensión `src/wofi-scroll.c` se compila al instalar en
   `~/.local/bin/hypr-wofi-scroll.so` y hace que la rueda del ratón mueva la selección
-  en wofi y que un clic dentro del menú active la selección actual aunque no caiga
-  sobre el elemento; las listas del panel y la ayuda también se desplazan con la rueda.
+  en wofi (un elemento por muesca) y que un clic dentro del menú active la selección
+  actual aunque no caiga sobre el elemento; las listas del panel y la ayuda también se
+  desplazan con la rueda.
 - **Atajos editables:** 137 acciones predefinidas (aplicaciones, ventanas, espacios,
   layout, grupos/pestañas, paneles, escritorio, sistema y capturas; 64 extra sin
   combinación por defecto basadas en dispatchers de Hyprland) más **atajos nuevos**

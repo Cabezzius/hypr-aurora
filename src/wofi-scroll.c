@@ -25,6 +25,12 @@ static GdkEventFuncReal original_handler = NULL;
 static gpointer original_data = NULL;
 static GdkEventSetReal real_event_handler_set = NULL;
 static gboolean swallow_release = FALSE;
+/* GTK Wayland emite dos eventos por giro de rueda: uno discreto y otro suave.
+ * Se atiende solo el discreto y se ignora el suave inmediato para avanzar un
+ * único elemento por muesca. */
+static gint64 ultimo_discreto_us = 0;
+static gdouble acumulado_vertical = 0.0;
+#define UMBRAL_RUEDA_SUAVE 0.8
 
 static gboolean debug_activo(void) {
     return getenv("WOFI_SCROLL_DEBUG") != NULL;
@@ -143,18 +149,23 @@ static gboolean manejar_rueda(GdkEvent *event) {
     }
     int paso = 0;
     gdouble dx = 0.0, dy = 0.0;
+    gint64 ahora = g_get_monotonic_time();
     if (gdk_event_get_scroll_deltas(event, &dx, &dy)) {
-        if (fabs(dy) >= fabs(dx)) {
-            if (dy > 0.0001) {
-                paso = 1;
-            } else if (dy < -0.0001) {
-                paso = -1;
-            }
-        } else if (dx > 0.0001) {
-            paso = 1;
-        } else if (dx < -0.0001) {
-            paso = -1;
+        if (ultimo_discreto_us != 0 && ahora - ultimo_discreto_us < 40000) {
+            /* Duplicado suave del mismo giro ya atendido como discreto. */
+            acumulado_vertical = 0.0;
+            return TRUE;
         }
+        gdouble principal = fabs(dy) >= fabs(dx) ? dy : dx;
+        if (fabs(principal) < 0.0001) {
+            return TRUE; /* evento de parada del eje */
+        }
+        acumulado_vertical += principal;
+        if (fabs(acumulado_vertical) < UMBRAL_RUEDA_SUAVE) {
+            return TRUE;
+        }
+        paso = acumulado_vertical > 0 ? 1 : -1;
+        acumulado_vertical = 0.0;
     } else {
         GdkScrollDirection dir;
         if (gdk_event_get_scroll_direction(event, &dir)) {
@@ -163,6 +174,10 @@ static gboolean manejar_rueda(GdkEvent *event) {
             } else if (dir == GDK_SCROLL_UP || dir == GDK_SCROLL_LEFT) {
                 paso = -1;
             }
+        }
+        if (paso != 0) {
+            ultimo_discreto_us = ahora;
+            acumulado_vertical = 0.0;
         }
     }
     if (paso == 0) {
