@@ -233,6 +233,7 @@ def apps_configuracion() -> list[dict]:
         ("hypr-panel-colores", "Colores del tema", "Editor de la paleta personalizada", base, "colores", "preferences-desktop-color"),
         ("hypr-panel-red", "Red y Bluetooth", "Wi-Fi, conexiones y Bluetooth", base, "red", "preferences-system-network"),
         ("hypr-panel-notificaciones", "Notificaciones", "Historial de notificaciones", base, "notificaciones", "dialog-information"),
+        ("hyprlauncher-portapapeles", "Portapapeles", "Historial de copias (cliphist)", str(Path(__file__).resolve()), "--clipboard", "klipper"),
         ("hypr-bienvenida", "Bienvenida y guía de inicio", "Primeros pasos y atajos básicos", bienvenida, "open", "help-contents"),
     ]
     salida: list[dict] = []
@@ -893,8 +894,20 @@ def construir_orden(e: dict) -> list[str]:
     return cmd
 
 
+def _soltar_lock() -> None:
+    """Suelta el bloqueo de instancia única antes de lanzar un proceso hijo."""
+    global _LOCK
+    if _LOCK is not None:
+        try:
+            _LOCK.close()
+        except OSError:
+            pass
+        _LOCK = None
+
+
 def lanzar(e: dict) -> None:
     """Lanza la aplicación desacoplada del menú."""
+    _soltar_lock()
     try:
         cmd = construir_orden(e)
         cwd = e["path"] if e["path"] and os.path.isdir(e["path"]) else str(HOME)

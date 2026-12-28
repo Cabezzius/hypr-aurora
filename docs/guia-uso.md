@@ -27,7 +27,7 @@ Esta guía documenta todo lo que se ha configurado en el escritorio, dónde est�
 ### Scripts propios (`~/.local/bin/`)
 | Script | Función |
 |---|---|
-| `hyprlauncher-menu` | Menú de aplicaciones por categorías (`SUPER+ALT+R` y logo de Waybar), con categoría **Configuración** para abrir el panel y sus vistas; modos `--windows` (`ALT+Tab`), `--emoji` (`SUPER+SHIFT+E`), `--clipboard` (`SUPER+SHIFT+V`); modo interno `--click-outside` y `--dump`. Precarga `hypr-wofi-scroll.so` en wofi. |
+| `hyprlauncher-menu` | Menú de aplicaciones por categorías (`SUPER+ALT+R` y logo de Waybar), con categoría **Configuración** para abrir el panel, sus vistas y el portapapeles; modos `--windows` (`ALT+Tab`), `--emoji` (`SUPER+SHIFT+E`), `--clipboard` (`SUPER+SHIFT+V` o menú → Configuración → Portapapeles); modo interno `--click-outside` y `--dump`. Precarga `hypr-wofi-scroll.so` en wofi. |
 | `hypr-wofi-scroll.so` | Extensión (`LD_PRELOAD`, fuente en `src/wofi-scroll.c`) que hace que la rueda del ratón mueva la selección en las listas de wofi y que un clic dentro del menú active la selección actual independientemente de la posición del cursor. |
 | `hypr-window-manager` | Mover ventana en el layout (intercambia/agrupa; a mitad si está sola), pantalla nueva y redimensionar según layout (`izquierda`, `derecha`, `arriba`, `abajo`, `pantalla-nueva`, `crecer`, `encoger`). |
 | `hypr-screenshot` | Capturas con swappy: `region`, `ventana`, `pantalla`. |
@@ -161,7 +161,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 
 ### Menú de aplicaciones por categorías (`SUPER+ALT+R` / logo Waybar)
 - Categorías: Recientes (según caché de hyprlauncher), **Configuración**, Desarrollo, Juegos, Gráficos, Multimedia, Oficina, Internet, Sistema, Utilidades, Otros y Todas las aplicaciones.
-- La categoría **Configuración** ofrece accesos directos al panel de control de Hyprland: **Panel de control de Hyprland** (`hypr-panel open`), **Atajos de teclado** (`hypr-panel atajos`), **Ajustes del escritorio** (`hypr-panel ajustes`), **Temas y fondos** (`hypr-panel temas`), **Red y Bluetooth** (`hypr-panel red`) y **Notificaciones** (`hypr-panel notificaciones`).
+- La categoría **Configuración** ofrece accesos directos al panel de control de Hyprland: **Panel de control de Hyprland** (`hypr-panel open`), **Atajos de teclado** (`hypr-panel atajos`), **Ajustes del escritorio** (`hypr-panel ajustes`), **Temas y fondos** (`hypr-panel temas`), **Colores del tema** (`hypr-panel colores`), **Red y Bluetooth** (`hypr-panel red`), **Notificaciones** (`hypr-panel notificaciones`), **Portapapeles** (`hyprlauncher-menu --clipboard`) y **Bienvenida y guía de inicio** (`hypr-bienvenida open`).
 - Listas ordenadas alfabéticamente; «Volver» para regresar; si hay más de 45 apps se dividen en rangos (Todas → A–N / O–Z).
 - Se escribe para filtrar, `Enter`/clic para lanzar, `Esc` o **clic fuera** para cerrar. El clic fuera da el foco a la ventana pulsada.
 - Mientras el menú está abierto se pone `follow_mouse=0` temporalmente y se instala un bind no consumible de clic izquierdo; al cerrar se restaura todo.
@@ -199,8 +199,8 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 - Se filtra escribiendo, `Enter`/clic copia el emoji al portapapeles con `wl-copy`, `Esc`/clic fuera cierra.
 - Lista editable en la constante `EMOJIS` de `~/.local/bin/hyprlauncher-menu` (pares `("😀", "palabras clave")`).
 
-### Historial del portapapeles (`SUPER+SHIFT+V`)
-- `~/.local/bin/hyprlauncher-menu --clipboard` lista `cliphist list` en el mismo wofi estilizado, con icono de Oficina para texto y de Gráficos para imágenes/binarios.
+### Historial del portapapeles (`SUPER+SHIFT+V` o menú → Configuración → Portapapeles)
+- `~/.local/bin/hyprlauncher-menu --clipboard` lista `cliphist list` en el mismo wofi estilizado, con icono de Oficina para texto y de Gráficos para imágenes/binarios. Se abre con `SUPER+SHIFT+V` o desde el menú de aplicaciones (`SUPER+ALT+R`) → **Configuración** → **Portapapeles**.
 - Se filtra escribiendo; `Enter`/clic decodifica la entrada (`cliphist decode <id>`) y la copia con `wl-copy`; `Esc`/clic fuera cierra.
 - Los vigilantes `wl-paste --type text|image --watch cliphist store` se lanzan en el autostart de Hyprland.
 

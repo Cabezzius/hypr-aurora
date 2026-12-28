@@ -152,7 +152,8 @@ Al entrar en Hyprland:
 - **Menú de apps:** iconos de categoría 64×64 con glifo Nerd Font centrado y
   colores de la paleta matugen actual; se regeneran solos al cambiar el tema.
   Incluye una categoría **Configuración** con accesos directos al panel de control,
-  atajos, ajustes, temas y fondos, red/Bluetooth y notificaciones.
+  atajos, ajustes, temas y fondos, colores, red/Bluetooth, notificaciones, portapapeles
+  y bienvenida.
 - **Temas:** panel «Temas» con miniaturas de fondos, paleta **Automática**
   (10 esquemas de matugen: Tonal Spot, Vibrante, Expresivo, Fiel, Contenido,
   Neutro, Monocromo, Arcoíris, Ensalada de frutas, Inteligente; modo

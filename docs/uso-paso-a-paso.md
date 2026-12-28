@@ -75,8 +75,11 @@ Dentro de la categoría **Configuración** tienes accesos directos a:
 - **Atajos de teclado**
 - **Ajustes del escritorio**
 - **Temas y fondos**
+- **Colores del tema**
 - **Red y Bluetooth**
 - **Notificaciones**
+- **Portapapeles** (historial de `cliphist`)
+- **Bienvenida y guía de inicio**
 
 ## 3. El panel de control (`SUPER + ALT + D`)
 
@@ -210,7 +213,7 @@ Además:
 - `SUPER + SHIFT + R`: empezar/detener grabación del monitor completo (`wf-recorder`).
 - `SUPER + ALT + SHIFT + R`: grabar/detener una región.
 - Durante la grabación aparece un indicador rojo en Waybar; clic para detener.
-- `SUPER + SHIFT + V`: historial del portapapeles (`cliphist`) estilizado.
+- `SUPER + SHIFT + V`: historial del portapapeles (`cliphist`) estilizado. También desde el menú (`SUPER + ALT + R`) → **Configuración** → **Portapapeles**.
 - `SUPER + SHIFT + E`: selector de emojis; al elegir copia al portapapeles.
 - `SUPER + SHIFT + C`: cuentagotas (`hyprpicker`); copia el color hex y avisa.
 
