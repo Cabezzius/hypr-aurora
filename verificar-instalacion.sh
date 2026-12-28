@@ -92,6 +92,7 @@ REQ_SCRIPTS=(
     hypr-brightness hypr-gpu-info hypr-mic-status hypr-network-menu
     hypr-session-menu hypr-panel-data hypr-rendimiento hypr-perfil-auto hypr-modulos
     hypr-modo-juego hypr-luz-nocturna hypr-captura-texto hypr-recordatorio hypr-barra-toggle
+    hypr-barra
     hypr_ui.py hypr_nvml.py
 )
 faltan=()
@@ -115,6 +116,7 @@ REQ_FILES=(
     hypr/atajos_usuario.lua hypr/atajos_custom.lua hypr/ajustes_usuario.lua
     hypr/tema_usuario.json hypr/colores.lua hypr/hyprlock-colores.conf
     hypr/hyprsunset.conf hypr/modulos/catalogo.json hypr/modulos_usuario.lua
+    hypr/barra_usuario.json
     waybar/config.jsonc waybar/style.css wofi/hypr-menu.conf wofi/hypr-menu.css
     mako/config matugen/config.toml
     quickshell/overview/shell.qml quickshell/overview/Colores.js
@@ -357,6 +359,13 @@ if timeout 8 hypr-modo-juego status >"$TMP/juego.json" 2>/dev/null \
     ok "hypr-modo-juego responde con estado válido"
 else
     bad "hypr-modo-juego status falló"
+fi
+
+if timeout 8 hypr-barra --list >"$TMP/barra-config.json" 2>/dev/null \
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("ok") and d.get("posicion") in ("top","bottom","left","right") and isinstance(d.get("grosor"), int)' "$TMP/barra-config.json" 2>/dev/null; then
+    ok "hypr-barra --list devuelve posición y grosor válidos"
+else
+    bad "hypr-barra --list falló"
 fi
 
 if timeout 8 hypr-barra-toggle status >"$TMP/barra.json" 2>/dev/null \

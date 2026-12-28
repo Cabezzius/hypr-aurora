@@ -217,6 +217,11 @@ if [[ -f "$CONFIG_DIR/hypr/modulos_usuario.lua" ]]; then
 else
     copy_file "$REPO_DIR/config/hypr/modulos_usuario.lua" "$CONFIG_DIR/hypr/modulos_usuario.lua" 644
 fi
+if [[ -f "$CONFIG_DIR/hypr/barra_usuario.json" ]]; then
+    log "Se conserva tu configuración de la barra: ~/.config/hypr/barra_usuario.json"
+else
+    copy_file "$REPO_DIR/config/hypr/barra_usuario.json" "$CONFIG_DIR/hypr/barra_usuario.json" 644
+fi
 if [[ -f "$CONFIG_DIR/hypr/atajos_usuario.lua" ]]; then
     log "Se conserva tu archivo de atajos personalizados: ~/.config/hypr/atajos_usuario.lua"
 else
@@ -274,6 +279,9 @@ done
 shopt -u nullglob
 if [[ $DRY_RUN -eq 0 && -x "$BIN_DIR/hypr-modulos" ]]; then
     "$BIN_DIR/hypr-modulos" --sync >/dev/null 2>&1 || true
+fi
+if [[ $DRY_RUN -eq 0 && -x "$BIN_DIR/hypr-barra" ]]; then
+    "$BIN_DIR/hypr-barra" --sync --no-reload >/dev/null 2>&1 || true
 fi
 
 # ---------- Extensión de wofi: rueda mueve la selección y clic activa ----------

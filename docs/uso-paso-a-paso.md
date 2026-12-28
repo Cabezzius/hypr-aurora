@@ -121,6 +121,7 @@ Botón **Ajustes** en la cabecera. La vista es desplazable con la rueda y empiez
 - **Perfiles automáticos:** activa **Escritorio automático** (batería → Rendimiento, corriente → Bonito) y/o **Entrada automática** (touchpad detectado → Touchpad, si no → Ratón). Vienen desactivados por defecto; al activarlos se aplica el perfil y queda un daemon ligero que reacciona cuando cambia la energía o se conecta/desconecta un touchpad.
 - Si cambias un ajuste a mano, el perfil de ese ámbito pasa a **Personalizado**; los perfiles no tocan fuente, layout, teclado ni atajos.
 - **Módulos y herramientas:** activa o desactiva con un clic **Modo juego** (`SUPER + ALT + G`), **Recordatorios** (`SUPER + CTRL + R`), **Captura de texto OCR** (`SUPER + CTRL + PRINT`), **Luz nocturna** (`SUPER + SHIFT + N`) y **Ocultar barra** (`SUPER + SHIFT + B`). Si un módulo no tiene sus dependencias instaladas, la tarjeta indica cuáles faltan y no se activa; desactivado no deja atajos ni procesos. Puedes añadir tus propios módulos locales copiando `~/.config/hypr/modulos/extras.ejemplo.json` a `extras.json` (id, nombre, atajo, comando y requisitos); aparecen en el panel y su atajo se genera solo.
+- **Barra (Waybar):** elige **Arriba**, **Abajo**, **Izquierda** o **Derecha** y ajusta el **grosor**; Hyprland reserva el hueco y adapta ventanas/mitades, Waybar compacta los módulos en lateral y mako cambia su anclaje para no solaparse.
 - Debajo puedes ajustar márgenes, borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, redimensionar desde el borde, conservar división, sensibilidad y scroll del touchpad, foco del puntero, layout, `force_split`, distribución del teclado, opciones XKB, fuente y escala de fuente.
 - También por consola: `hypr-ajustes --perfil rendimiento`, `--perfil bonito`, `--perfil touchpad`, `--perfil portatil`, `--perfil foco`, `--perfil rendimiento touchpad`, etc. Para los automáticos: `hypr-perfil-auto --escritorio on|off`, `--entrada on|off` y `--status`. Para módulos: `hypr-modulos --list`, `--enable modo-juego`, `--disable modo-juego`; `hypr-modulos --enable recordatorios` y luego `hypr-recordatorio 5 "Té"`; `hypr-modo-juego toggle`, `hypr-luz-nocturna toggle`.
 
@@ -261,6 +262,12 @@ hypr-ajustes --perfil rendimiento touchpad
 hypr-perfil-auto --status
 hypr-perfil-auto --escritorio on
 hypr-perfil-auto --entrada on
+
+# Barra (Waybar)
+hypr-barra --list
+hypr-barra --set-posicion left
+hypr-barra --set-grosor 72
+hypr-barra --set-posicion top
 
 # Módulos y herramientas
 hypr-modulos --list
