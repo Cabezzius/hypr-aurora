@@ -302,14 +302,25 @@ hl.config({
         kb_model   = "",
         kb_options = ajuste("kb_options", ""),
         kb_rules   = "",
+        numlock_by_default = ajuste("kb_numlock", false),
 
-        follow_mouse = 1,
-
-        sensitivity = 0, -- -1.0 - 1.0, 0 means no modification.
+        -- Perfiles de entrada: ratón, touchpad o teclado puro (hypr-ajustes --perfil)
+        follow_mouse = ajuste("follow_mouse", 1),
+        sensitivity = ajuste("sensitivity", 0), -- -1.0 - 1.0, 0 means no modification.
+        natural_scroll = ajuste("mouse_natural_scroll", false),
 
         touchpad = {
-            natural_scroll = false,
+            natural_scroll = ajuste("touchpad_natural_scroll", false),
+            tap_to_click = ajuste("touchpad_tap_to_click", true),
+            tap_and_drag = true,
+            drag_lock = ajuste("touchpad_drag_lock", 0),
+            scroll_factor = ajuste("touchpad_scroll_factor", 1.0),
+            disable_while_typing = ajuste("touchpad_disable_while_typing", true),
+            clickfinger_behavior = ajuste("touchpad_clickfinger_behavior", false),
         },
+    },
+    gestures = {
+        workspace_swipe_distance = ajuste("gestures_workspace_swipe_distance", 300),
     },
 })
 

@@ -10,6 +10,7 @@ Uso:
   hypr-ajustes --set CLAVE VALOR [--no-reload]
   hypr-ajustes --reset CLAVE [--no-reload]
   hypr-ajustes --reset-all [--no-reload]
+  hypr-ajustes --perfil ID [--no-reload]
 """
 
 from __future__ import annotations
@@ -108,9 +109,148 @@ ESQUEMA: dict[str, dict] = {
     "kb_options": {"tipo": "enum", "defecto": "", "opciones": [x[0] for x in KB_OPTIONS]},
     "fuente": {"tipo": "enum", "defecto": "JetBrainsMono Nerd Font", "opciones": [x[0] for x in FUENTES]},
     "escala_fuente": {"tipo": "float", "defecto": 1.0, "min": 0.8, "max": 1.3, "paso": 0.05},
+    "follow_mouse": {"tipo": "int_enum", "defecto": 1, "opciones": [0, 1, 2]},
+    "sensitivity": {"tipo": "float", "defecto": 0.0, "min": -1.0, "max": 1.0, "paso": 0.05},
+    "mouse_natural_scroll": {"tipo": "bool", "defecto": False},
+    "touchpad_natural_scroll": {"tipo": "bool", "defecto": False},
+    "touchpad_tap_to_click": {"tipo": "bool", "defecto": True},
+    "touchpad_drag_lock": {"tipo": "int_enum", "defecto": 0, "opciones": [0, 1, 2]},
+    "touchpad_scroll_factor": {"tipo": "float", "defecto": 1.0, "min": 0.2, "max": 2.0, "paso": 0.1},
+    "touchpad_disable_while_typing": {"tipo": "bool", "defecto": True},
+    "touchpad_clickfinger_behavior": {"tipo": "bool", "defecto": False},
+    "gestures_workspace_swipe_distance": {"tipo": "int", "defecto": 300, "min": 80, "max": 1200, "paso": 10},
+    "kb_numlock": {"tipo": "bool", "defecto": False},
 }
 
 VALORES_POR_DEFECTO = {k: v["defecto"] for k, v in ESQUEMA.items()}
+
+ETIQUETAS_OPCIONES = {
+    "follow_mouse": [[0, "Solo teclado"], [1, "Puntero"], [2, "Puntero suave"]],
+    "touchpad_drag_lock": [[0, "Desactivado"], [1, "Con tiempo"], [2, "Fijo"]],
+}
+
+# Perfiles modulares. Cada perfil solo fija las claves de su ámbito; el resto
+# de ajustes personales (fuente, layout, teclado, atajos…) se conserva.
+PERFILES: dict[str, list[dict]] = {
+    "escritorio": [
+        {
+            "id": "rendimiento",
+            "nombre": "Rendimiento",
+            "descripcion": "Sin blur, sombras ni animaciones; bordes y márgenes compactos",
+            "valores": {
+                "gaps_in": 3,
+                "gaps_out": 12,
+                "border_size": 1,
+                "rounding": 4,
+                "active_opacity": 1.0,
+                "inactive_opacity": 1.0,
+                "blur_size": 1,
+                "blur_enabled": False,
+                "shadow_enabled": False,
+                "animations_enabled": False,
+                "smart_gaps": True,
+                "preserve_split": True,
+                "scrolling_column_width": 1.0,
+            },
+        },
+        {
+            "id": "equilibrado",
+            "nombre": "Equilibrado",
+            "descripcion": "Aspecto y animaciones por defecto del escritorio",
+            "valores": {
+                "gaps_in": 5,
+                "gaps_out": 20,
+                "border_size": 2,
+                "rounding": 10,
+                "active_opacity": 1.0,
+                "inactive_opacity": 1.0,
+                "blur_size": 3,
+                "blur_enabled": True,
+                "shadow_enabled": True,
+                "animations_enabled": True,
+                "smart_gaps": True,
+                "preserve_split": True,
+                "scrolling_column_width": 1.0,
+            },
+        },
+        {
+            "id": "bonito",
+            "nombre": "Bonito",
+            "descripcion": "Cristal, sombras, animaciones y esquinas más redondeadas",
+            "valores": {
+                "gaps_in": 6,
+                "gaps_out": 24,
+                "border_size": 2,
+                "rounding": 16,
+                "active_opacity": 0.97,
+                "inactive_opacity": 0.92,
+                "blur_size": 6,
+                "blur_enabled": True,
+                "shadow_enabled": True,
+                "animations_enabled": True,
+                "smart_gaps": True,
+                "preserve_split": True,
+                "scrolling_column_width": 1.0,
+            },
+        },
+    ],
+    "entrada": [
+        {
+            "id": "touchpad",
+            "nombre": "Touchpad",
+            "descripcion": "Scroll natural, toque, clic por dedos y gestos",
+            "valores": {
+                "follow_mouse": 1,
+                "sensitivity": 0.0,
+                "mouse_natural_scroll": False,
+                "touchpad_natural_scroll": True,
+                "touchpad_tap_to_click": True,
+                "touchpad_drag_lock": 1,
+                "touchpad_scroll_factor": 0.8,
+                "touchpad_disable_while_typing": True,
+                "touchpad_clickfinger_behavior": True,
+                "gestures_workspace_swipe_distance": 320,
+                "kb_numlock": False,
+            },
+        },
+        {
+            "id": "raton",
+            "nombre": "Ratón",
+            "descripcion": "Puntero clásico, foco al mover y scroll tradicional",
+            "valores": {
+                "follow_mouse": 1,
+                "sensitivity": 0.0,
+                "mouse_natural_scroll": False,
+                "touchpad_natural_scroll": False,
+                "touchpad_tap_to_click": True,
+                "touchpad_drag_lock": 0,
+                "touchpad_scroll_factor": 1.0,
+                "touchpad_disable_while_typing": True,
+                "touchpad_clickfinger_behavior": False,
+                "gestures_workspace_swipe_distance": 300,
+                "kb_numlock": False,
+            },
+        },
+        {
+            "id": "teclado",
+            "nombre": "Teclado puro",
+            "descripcion": "El foco no sigue al ratón; navegación solo con atajos",
+            "valores": {
+                "follow_mouse": 0,
+                "sensitivity": 0.0,
+                "mouse_natural_scroll": False,
+                "touchpad_natural_scroll": False,
+                "touchpad_tap_to_click": False,
+                "touchpad_drag_lock": 0,
+                "touchpad_scroll_factor": 1.0,
+                "touchpad_disable_while_typing": True,
+                "touchpad_clickfinger_behavior": False,
+                "gestures_workspace_swipe_distance": 300,
+                "kb_numlock": False,
+            },
+        },
+    ],
+}
 
 
 def _run(args: list[str], timeout: float = 8.0):
@@ -352,6 +492,23 @@ def guardar(overrides: dict, recargar_hypr: bool) -> None:
         raise
 
 
+def _perfil_activo(overrides: dict, categoria: str) -> str:
+    valores = dict(VALORES_POR_DEFECTO)
+    valores.update(overrides)
+    for perfil in PERFILES.get(categoria, []):
+        if all(valores.get(clave) == valor for clave, valor in perfil["valores"].items()):
+            return perfil["id"]
+    return "personalizado"
+
+
+def _buscar_perfil(perfil_id: str):
+    for categoria, lista in PERFILES.items():
+        for perfil in lista:
+            if perfil["id"] == perfil_id:
+                return categoria, perfil
+    return None, None
+
+
 def listar() -> int:
     overrides = leer_overrides()
     valores = dict(VALORES_POR_DEFECTO)
@@ -367,9 +524,40 @@ def listar() -> int:
             "kb_layout": [[k, t] for k, t in KB_LAYOUTS],
             "kb_options": [[k, t] for k, t in KB_OPTIONS],
             "fuente": [[k, t] for k, t in FUENTES],
+            **{k: v for k, v in ETIQUETAS_OPCIONES.items()},
+        },
+        "perfiles": PERFILES,
+        "perfil_activo": {
+            categoria: _perfil_activo(overrides, categoria) for categoria in PERFILES
         },
     }, ensure_ascii=False))
     return 0
+
+
+def aplicar_perfil(perfil_id: str, recargar_hypr: bool = True) -> int:
+    categoria, perfil = _buscar_perfil(perfil_id)
+    if perfil is None:
+        return _json({"ok": False, "error": f"Perfil desconocido: {perfil_id}"}, 1)
+    nuevo = dict(leer_overrides())
+    for clave, valor in perfil["valores"].items():
+        try:
+            valor_valido = _validar(clave, valor)
+        except ValueError as exc:
+            return _json({"ok": False, "error": f"Perfil inválido: {exc}"}, 1)
+        if valor_valido == VALORES_POR_DEFECTO[clave]:
+            nuevo.pop(clave, None)
+        else:
+            nuevo[clave] = valor_valido
+    try:
+        guardar(nuevo, recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    return _json({
+        "ok": True,
+        "mensaje": f"Perfil aplicado: {perfil['nombre']}",
+        "perfil": perfil_id,
+        "categoria": categoria,
+    })
 
 
 def fijar(clave: str, valor_crudo: str, recargar_hypr: bool = True) -> int:
@@ -442,6 +630,10 @@ def main() -> int:
         return restablecer(args[1], not no_reload)
     if cmd == "--reset-all":
         return restablecer_todo(not no_reload)
+    if cmd == "--perfil":
+        if len(args) < 2:
+            return _json({"ok": False, "error": "Uso: hypr-ajustes --perfil ID"}, 2)
+        return aplicar_perfil(args[1], not no_reload)
     if cmd == "--aplicar-tipografia":
         return _json(aplicar_tipografia())
     return _json({"ok": False, "error": f"Opción desconocida: {cmd}"}, 2)

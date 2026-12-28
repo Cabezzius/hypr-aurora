@@ -44,8 +44,10 @@ PanelWindow {
     property var gruposFiltro: ["Todos", "Aplicaciones", "Ventanas", "Espacios", "Layout", "Grupos", "Paneles", "Escritorio", "Sistema", "Capturas", "Personalizados"]
     property var ajustesValores: ({})
     property var ajustesDefectos: ({})
-    property var ajustesOpciones: ({ layout: [], force_split: [], kb_layout: [], kb_options: [], fuente: [] })
+    property var ajustesOpciones: ({ layout: [], force_split: [], kb_layout: [], kb_options: [], fuente: [], follow_mouse: [], touchpad_drag_lock: [] })
     property var ajustesSobrescritos: []
+    property var ajustesPerfiles: ({ escritorio: [], entrada: [] })
+    property var ajustesPerfilActivo: ({ escritorio: "personalizado", entrada: "personalizado" })
     property string mensajeAjustes: ""
     property bool cargandoAjustes: false
     property string temasActual: ""
@@ -349,8 +351,10 @@ PanelWindow {
             if (d && d.ok) {
                 raiz.ajustesValores = d.valores || ({})
                 raiz.ajustesDefectos = d.defectos || ({})
-                raiz.ajustesOpciones = d.opciones || ({ layout: [], force_split: [], kb_layout: [], kb_options: [], fuente: [] })
+                raiz.ajustesOpciones = d.opciones || ({ layout: [], force_split: [], kb_layout: [], kb_options: [], fuente: [], follow_mouse: [], touchpad_drag_lock: [] })
                 raiz.ajustesSobrescritos = d.sobrescritos || []
+                raiz.ajustesPerfiles = d.perfiles || ({ escritorio: [], entrada: [] })
+                raiz.ajustesPerfilActivo = d.perfil_activo || ({ escritorio: "personalizado", entrada: "personalizado" })
             }
         } catch (e) {
         }
@@ -382,6 +386,24 @@ PanelWindow {
 
     function alternarAjuste(clave) {
         raiz.fijarAjuste(clave, !(raiz.ajustesValores[clave] === true))
+    }
+
+    function aplicarPerfil(id) {
+        raiz.mensajeAjustes = "Aplicando perfil…"
+        procAjustesOp.command = ["@HOME@/.local/bin/hypr-ajustes", "--perfil", String(id)]
+        procAjustesOp.running = true
+    }
+
+    function nombrePerfilActivo(categoria) {
+        var id = raiz.ajustesPerfilActivo ? raiz.ajustesPerfilActivo[categoria] : ""
+        if (!id || id === "personalizado")
+            return "Personalizado"
+        var lista = (raiz.ajustesPerfiles && raiz.ajustesPerfiles[categoria]) ? raiz.ajustesPerfiles[categoria] : []
+        for (var i = 0; i < lista.length; i++) {
+            if (lista[i].id === id)
+                return lista[i].nombre
+        }
+        return "Personalizado"
     }
 
     function restablecerAjustes() {
@@ -1721,6 +1743,7 @@ PanelWindow {
         function openAjustes(): void { raiz.abrirAjustes() }
         function closeAjustes(): void { raiz.volverPrincipal() }
         function setSetting(clave: string, valor: string): void { raiz.fijarAjuste(clave, valor) }
+        function applyProfile(id: string): void { raiz.aplicarPerfil(id) }
         function resetAllSettings(): void { raiz.restablecerAjustes() }
         function reloadSettings(): void { raiz.cargarAjustes() }
         function openTemas(): void { raiz.abrirTemas() }
@@ -1838,7 +1861,7 @@ PanelWindow {
                         text: raiz.vista === "atajos"
                               ? "Personaliza las combinaciones · se aplican al instante"
                               : (raiz.vista === "ajustes"
-                                 ? "Apariencia, distribución y teclado · se aplican al instante"
+                                 ? "Perfiles, apariencia, entrada y teclado · se aplican al instante"
                                  : (raiz.vista === "temas"
                                     ? "Fondo, esquema de color, modo y contraste · matugen"
                                     : (raiz.vista === "red"
@@ -4901,11 +4924,209 @@ PanelWindow {
                         elide: Text.ElideRight
                     }
 
-                    RowLayout {
+                    Flickable {
+                        id: flickAjustes
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.fillHeight: true
-                        spacing: 14
+                        contentWidth: width
+                        contentHeight: colAjustesContenido.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        flickableDirection: Flickable.VerticalFlick
+
+                        WheelHandler {
+                            onWheel: (event) => {
+                                var maxY = flickAjustes.contentHeight - flickAjustes.height
+                                if (maxY > 0)
+                                    flickAjustes.contentY = Math.max(0, Math.min(maxY, flickAjustes.contentY - event.angleDelta.y * 0.5))
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: colAjustesContenido
+                            width: flickAjustes.width
+                            spacing: 10
+
+                            // ----- Perfiles modulares: escritorio y entrada -----
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 14
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: 540
+                                    spacing: 6
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "MODO DE ESCRITORIO"
+                                            color: Paleta.primary
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(12)
+                                            font.bold: true
+                                            font.letterSpacing: 1.4
+                                        }
+                                        Text {
+                                            text: "Actual: " + raiz.nombrePerfilActivo("escritorio")
+                                            color: Paleta.onSurfaceVariant
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(10)
+                                            font.bold: true
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: raiz.ajustesPerfiles.escritorio
+                                            delegate: Rectangle {
+                                                id: tarjetaPerfilEscritorio
+                                                property var perfil: modelData
+                                                property bool sel: raiz.ajustesPerfilActivo && raiz.ajustesPerfilActivo.escritorio === perfil.id
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                Layout.preferredHeight: 68
+                                                radius: 10
+                                                color: sel ? Paleta.acentoSuave : (areaPerfilEscritorio.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer)
+                                                border.width: 1
+                                                border.color: sel ? Paleta.primary : (areaPerfilEscritorio.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+
+                                                ColumnLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 9
+                                                    spacing: 2
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        text: tarjetaPerfilEscritorio.perfil.nombre
+                                                        color: tarjetaPerfilEscritorio.sel ? Paleta.primary : Paleta.onSurface
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(11)
+                                                        font.bold: true
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        text: tarjetaPerfilEscritorio.perfil.descripcion
+                                                        color: Paleta.onSurfaceVariant
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(8)
+                                                        wrapMode: Text.WordWrap
+                                                        maximumLineCount: 2
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: areaPerfilEscritorio
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    onClicked: raiz.aplicarPerfil(tarjetaPerfilEscritorio.perfil.id)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: 450
+                                    spacing: 6
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "PERFIL DE ENTRADA"
+                                            color: Paleta.primary
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(12)
+                                            font.bold: true
+                                            font.letterSpacing: 1.4
+                                        }
+                                        Text {
+                                            text: "Actual: " + raiz.nombrePerfilActivo("entrada")
+                                            color: Paleta.onSurfaceVariant
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(10)
+                                            font.bold: true
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: raiz.ajustesPerfiles.entrada
+                                            delegate: Rectangle {
+                                                id: tarjetaPerfilEntrada
+                                                property var perfil: modelData
+                                                property bool sel: raiz.ajustesPerfilActivo && raiz.ajustesPerfilActivo.entrada === perfil.id
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                Layout.preferredHeight: 68
+                                                radius: 10
+                                                color: sel ? Paleta.acentoSuave : (areaPerfilEntrada.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer)
+                                                border.width: 1
+                                                border.color: sel ? Paleta.primary : (areaPerfilEntrada.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+
+                                                ColumnLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 9
+                                                    spacing: 2
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        text: tarjetaPerfilEntrada.perfil.nombre
+                                                        color: tarjetaPerfilEntrada.sel ? Paleta.primary : Paleta.onSurface
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(11)
+                                                        font.bold: true
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        text: tarjetaPerfilEntrada.perfil.descripcion
+                                                        color: Paleta.onSurfaceVariant
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(8)
+                                                        wrapMode: Text.WordWrap
+                                                        maximumLineCount: 2
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: areaPerfilEntrada
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    onClicked: raiz.aplicarPerfil(tarjetaPerfilEntrada.perfil.id)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 14
 
                         // ----- Columna izquierda: apariencia y efectos -----
                         ColumnLayout {
@@ -5151,6 +5372,251 @@ PanelWindow {
                                 }
                             }
 
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                height: 1
+                                color: Paleta.borde
+                            }
+
+                            Text {
+                                text: "ENTRADA Y PUNTERO"
+                                color: Paleta.primary
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(12)
+                                font.bold: true
+                                font.letterSpacing: 1.4
+                            }
+
+                            Repeater {
+                                model: [
+                                    { clave: "sensitivity", etiqueta: "Sensibilidad del puntero", min: -1.0, max: 1.0, paso: 0.05 },
+                                    { clave: "touchpad_scroll_factor", etiqueta: "Velocidad de scroll (touchpad)", min: 0.2, max: 2.0, paso: 0.1, sufijo: "×" }
+                                ]
+                                delegate: RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 10
+
+                                    Text {
+                                        Layout.preferredWidth: 190
+                                        text: modelData.etiqueta
+                                        color: Paleta.onSurface
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Deslizador {
+                                        id: sliderAjusteEntrada
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        from: modelData.min
+                                        to: modelData.max
+                                        stepSize: modelData.paso
+                                        value: {
+                                            var v = raiz.ajustesValores[modelData.clave]
+                                            return v === undefined ? modelData.min : Number(v)
+                                        }
+                                        onPressedChanged: {
+                                            if (pressed) {
+                                                raiz.arrastrando = true
+                                            } else {
+                                                raiz.arrastrando = false
+                                                var actual = raiz.ajustesValores[modelData.clave]
+                                                if (Math.abs(Number(value) - Number(actual)) > 0.0001)
+                                                    raiz.fijarAjuste(modelData.clave, Number(value))
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.preferredWidth: 54
+                                        horizontalAlignment: Text.AlignRight
+                                        text: raiz.formatearAjuste(modelData, sliderAjusteEntrada.value)
+                                        color: Paleta.primary
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
+                                        font.bold: true
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Foco al mover el puntero"
+                                color: Paleta.onSurfaceVariant
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
+                                font.bold: true
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredHeight: implicitHeight
+                                spacing: 6
+
+                                Repeater {
+                                    model: raiz.ajustesOpciones.follow_mouse || []
+                                    delegate: Rectangle {
+                                        id: chipFollowMouse
+                                        property bool sel: Number(raiz.ajustesValores.follow_mouse) === Number(modelData[0])
+                                        width: textoChipFollowMouse.implicitWidth + 18
+                                        height: 26
+                                        radius: 8
+                                        color: sel ? Paleta.acentoSuave : (areaChipFollowMouse.containsMouse ? Paleta.panelAlto : "transparent")
+                                        border.width: 1
+                                        border.color: sel ? Paleta.primary : (areaChipFollowMouse.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                        Text {
+                                            id: textoChipFollowMouse
+                                            anchors.centerIn: parent
+                                            text: modelData[1]
+                                            color: chipFollowMouse.sel ? Paleta.primary : Paleta.onSurface
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaChipFollowMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.fijarAjuste("follow_mouse", Number(modelData[0]))
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Arrastrar con el touchpad (drag lock)"
+                                color: Paleta.onSurfaceVariant
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
+                                font.bold: true
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredHeight: implicitHeight
+                                spacing: 6
+
+                                Repeater {
+                                    model: raiz.ajustesOpciones.touchpad_drag_lock || []
+                                    delegate: Rectangle {
+                                        id: chipDragLock
+                                        property bool sel: Number(raiz.ajustesValores.touchpad_drag_lock) === Number(modelData[0])
+                                        width: textoChipDragLock.implicitWidth + 18
+                                        height: 26
+                                        radius: 8
+                                        color: sel ? Paleta.acentoSuave : (areaChipDragLock.containsMouse ? Paleta.panelAlto : "transparent")
+                                        border.width: 1
+                                        border.color: sel ? Paleta.primary : (areaChipDragLock.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                        Text {
+                                            id: textoChipDragLock
+                                            anchors.centerIn: parent
+                                            text: modelData[1]
+                                            color: chipDragLock.sel ? Paleta.primary : Paleta.onSurface
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaChipDragLock
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.fijarAjuste("touchpad_drag_lock", Number(modelData[0]))
+                                        }
+                                    }
+                                }
+                            }
+
+                            Flow {
+                                id: flujoAjustesEntrada
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredHeight: implicitHeight
+                                spacing: 8
+
+                                Repeater {
+                                    model: [
+                                        { clave: "touchpad_natural_scroll", etiqueta: "Scroll natural (touchpad)", detalle: "Desplazamiento tipo macOS" },
+                                        { clave: "touchpad_tap_to_click", etiqueta: "Tocar para hacer clic", detalle: "Toque con 1, 2 o 3 dedos" },
+                                        { clave: "touchpad_disable_while_typing", etiqueta: "Ignorar al escribir", detalle: "Evita toques accidentales con el teclado" },
+                                        { clave: "touchpad_clickfinger_behavior", etiqueta: "Clic por dedos", detalle: "1 = izquierdo · 2 = derecho · 3 = central" },
+                                        { clave: "mouse_natural_scroll", etiqueta: "Scroll natural (ratón)", detalle: "Invierte la rueda del ratón" },
+                                        { clave: "kb_numlock", etiqueta: "Bloq Num al iniciar", detalle: "Activa el teclado numérico al entrar" }
+                                    ]
+                                    delegate: Rectangle {
+                                        id: tileEntrada
+                                        property bool activo: raiz.ajustesValores[modelData.clave] === true
+                                        width: (flujoAjustesEntrada.width - flujoAjustesEntrada.spacing) / 2
+                                        height: 56
+                                        radius: 11
+                                        color: areaEntrada.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer
+                                        border.width: 1
+                                        border.color: activo ? Paleta.primary : Paleta.outlineVariant
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.margins: 10
+                                            spacing: 8
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                spacing: 0
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: modelData.etiqueta
+                                                    color: Paleta.onSurface
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(10)
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                }
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: modelData.detalle
+                                                    color: Paleta.onSurfaceVariant
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(8)
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 36
+                                                Layout.preferredHeight: 20
+                                                radius: 10
+                                                color: tileEntrada.activo ? Paleta.primary : Paleta.panel
+                                                border.width: 1
+                                                border.color: tileEntrada.activo ? Paleta.primary : Paleta.outlineVariant
+
+                                                Rectangle {
+                                                    width: 14
+                                                    height: 14
+                                                    radius: 7
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    x: tileEntrada.activo ? parent.width - width - 3 : 3
+                                                    color: tileEntrada.activo ? Paleta.onPrimary : Paleta.onSurfaceVariant
+                                                }
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: areaEntrada
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.alternarAjuste(modelData.clave)
+                                        }
+                                    }
+                                }
+                            }
+
                             Item { Layout.fillHeight: true }
                         }
 
@@ -5375,6 +5841,8 @@ PanelWindow {
                                 font.pixelSize: raiz.fs(9)
                                 wrapMode: Text.WordWrap
                             }
+                        }
+                    }
                         }
                     }
                 }
@@ -6313,7 +6781,7 @@ PanelWindow {
                     text: raiz.vista === "atajos"
                           ? "Atajos guardados en ~/.config/hypr/atajos_usuario.lua y atajos_custom.lua · Esc vuelve al panel · clic en el fondo cierra"
                           : (raiz.vista === "ajustes"
-                             ? "Ajustes guardados en ~/.config/hypr/ajustes_usuario.lua · Esc vuelve al panel · clic en el fondo cierra"
+                             ? "Perfiles y ajustes guardados en ~/.config/hypr/ajustes_usuario.lua · Esc vuelve al panel · clic en el fondo cierra"
                              : (raiz.vista === "temas"
                                 ? "Tema guardado en ~/.config/hypr/tema_usuario.json · Esc vuelve al panel · clic en el fondo cierra"
                                 : (raiz.vista === "red"

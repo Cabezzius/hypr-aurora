@@ -331,6 +331,27 @@ else
     warn "hypr-red-bt --list no respondió (¿NetworkManager/BlueZ no están activos?)"
 fi
 
+if timeout 8 hypr-ajustes --list >"$TMP/ajustes.json" 2>/dev/null \
+   && python3 - "$TMP/ajustes.json" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    raise SystemExit(1)
+perfiles = d.get("perfiles") or {}
+esc = [p.get("id") for p in perfiles.get("escritorio", [])]
+ent = [p.get("id") for p in perfiles.get("entrada", [])]
+activo = d.get("perfil_activo") or {}
+raise SystemExit(0 if {"rendimiento", "equilibrado", "bonito"} <= set(esc)
+                 and {"touchpad", "raton", "teclado"} <= set(ent)
+                 and "escritorio" in activo and "entrada" in activo else 1)
+PY
+then
+    ok "hypr-ajustes --list incluye los perfiles de escritorio y entrada"
+else
+    bad "hypr-ajustes --list no devolvió los perfiles esperados"
+fi
+
 if timeout 8 hypr-rendimiento --datos >"$TMP/rend.json" 2>/dev/null \
    && python3 - "$TMP/rend.json" <<'PY'
 import json, sys

@@ -113,13 +113,13 @@ Se abre a pantalla completa con una tarjeta central. **Solo se cierra al pulsar 
 
 ### Ajustes del escritorio
 
-Botón **Ajustes** en la cabecera. Permite cambiar y guardar al instante:
+Botón **Ajustes** en la cabecera. La vista es desplazable con la rueda y empieza por **perfiles modulares** de un clic:
 
-- márgenes, borde, redondeo, opacidades, blur, sombras y animaciones;
-- smart gaps, redimensionar desde el borde y conservar división;
-- layout del espacio (dwindle/master/scrolling), ancho de columna en scrolling y `force_split`;
-- distribución del teclado y opciones XKB;
-- fuente de la interfaz y escala de fuente (se aplica al panel, Waybar, wofi, mako y hyprlock).
+- **Modo de escritorio:** **Rendimiento** (sin blur, sombras ni animaciones), **Equilibrado** (por defecto) y **Bonito** (cristal, sombras, animaciones y esquinas redondeadas).
+- **Perfil de entrada:** **Touchpad** (scroll natural, toque, clic por dedos, drag lock y gestos), **Ratón** (puntero clásico) y **Teclado puro** (el foco no sigue al ratón).
+- Si cambias un ajuste a mano, el perfil de ese ámbito pasa a **Personalizado**; los perfiles no tocan fuente, layout, teclado ni atajos.
+- Debajo puedes ajustar márgenes, borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, redimensionar desde el borde, conservar división, sensibilidad y scroll del touchpad, foco del puntero, layout, `force_split`, distribución del teclado, opciones XKB, fuente y escala de fuente.
+- También por consola: `hypr-ajustes --perfil rendimiento`, `--perfil bonito`, `--perfil touchpad`, `--perfil teclado`, etc.
 
 Cada cambio se guarda en `~/.config/hypr/ajustes_usuario.lua` y se aplica con `hyprctl reload`, revirtiendo si Hyprland devuelve errores.
 
@@ -248,6 +248,10 @@ hypr-atajos --list
 hypr-atajos --set ID "SUPER + ALT + K"
 hypr-ajustes --list
 hypr-ajustes --set gaps_in 8
+hypr-ajustes --perfil rendimiento
+hypr-ajustes --perfil bonito
+hypr-ajustes --perfil touchpad
+hypr-ajustes --perfil teclado
 
 # Panel y vistas
 hypr-panel open

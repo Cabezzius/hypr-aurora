@@ -103,13 +103,20 @@ Al entrar en Hyprland:
   personalizaciones viven en `~/.config/hypr/atajos_usuario.lua` y los atajos nuevos en
   `~/.config/hypr/atajos_custom.lua`; ninguno se sobrescribe al reinstalar.
 - **Red y Bluetooth:** panel «Red/BT» + `hypr-red-bt` (NetworkManager/BlueZ), con búsqueda y conexión Wi-Fi, contraseña, conexiones Ethernet/VPN y emparejamiento Bluetooth; Waybar enlaza red y Bluetooth con el panel y los menús/asistentes del sistema.
-- **Ajustes visuales y de teclado:** panel «Ajustes» (sliders, interruptores y chips)
-  respaldado por `hypr-ajustes` y `~/.config/hypr/ajustes_usuario.lua`; incluye gaps,
-  borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, layout,
-  ancho de columna en scrolling (1.0 por defecto: ancho completo, también en el
-  espacio mágico), escala de fuente, 9 fuentes de interfaz (panel, Waybar, wofi,
-  mako y bloqueo), force_split, 21 distribuciones de teclado y opciones XKB. Se
-  aplica con `hyprctl reload` y revierte si hay errores.
+- **Ajustes visuales, perfiles y entrada:** panel «Ajustes» (desplazable, con
+  tarjetas de perfiles, sliders, interruptores y chips) respaldado por
+  `hypr-ajustes` y `~/.config/hypr/ajustes_usuario.lua`. **Perfiles de escritorio**:
+  Rendimiento (sin blur/sombras/animaciones), Equilibrado y Bonito (cristal,
+  sombras, animaciones y bordes redondeados). **Perfiles de entrada**: Touchpad
+  (scroll natural, toque, clic por dedos, drag lock y gestos), Ratón y Teclado
+  puro (`follow_mouse=0`). Incluye gaps, borde, redondeo, opacidades, blur,
+  sombras, animaciones, smart gaps, layout, ancho de columna en scrolling (1.0
+  por defecto: ancho completo, también en el espacio mágico), escala de fuente,
+  9 fuentes de interfaz (panel, Waybar, wofi, mako y bloqueo), force_split,
+  sensibilidad, scroll del touchpad, foco del puntero, Bloq Num, 21 distribuciones
+  de teclado y opciones XKB. Se aplica con `hyprctl reload` y revierte si hay
+  errores; los perfiles se definen de forma declarativa (`PERFILES`) y se aplican
+  con `hypr-ajustes --perfil ID`.
 - **Menú de apps:** iconos de categoría 64×64 con glifo Nerd Font centrado y
   colores de la paleta matugen actual; se regeneran solos al cambiar el tema.
   Incluye una categoría **Configuración** con accesos directos al panel de control,
