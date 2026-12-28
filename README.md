@@ -85,7 +85,9 @@ Al entrar en Hyprland:
   (`hypr-screenshot`), red y Bluetooth (`hypr-network-menu`, `hypr-red-bt`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
   (`hypr-notificaciones`), inhibidor (`hypr-idle`), rendimiento (`hypr-rendimiento` y
-  `hypr_nvml.py`), bienvenida/overview/panel/ayuda, gestor de
+  `hypr_nvml.py`), módulos/herramientas (`hypr-modulos`, `hypr-modo-juego`,
+  `hypr-recordatorio`, `hypr-captura-texto`, `hypr-luz-nocturna`),
+  bienvenida/overview/panel/ayuda, gestor de
   ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
   (`hyprlauncher-menu`). La extensión `src/wofi-scroll.c` se compila al instalar en
   `~/.local/bin/hypr-wofi-scroll.so` y hace que la rueda del ratón mueva la selección
@@ -121,6 +123,16 @@ Al entrar en Hyprland:
   de teclado y opciones XKB. Se aplica con `hyprctl reload` y revierte si hay
   errores; los perfiles se definen de forma declarativa (`PERFILES`) y se aplican
   con `hypr-ajustes --perfil ID`.
+- **Módulos y herramientas activables (MIT):** panel «Ajustes» → **Módulos y
+  herramientas** con tarjetas para activar/desactivar **Modo juego**
+  (`SUPER + ALT + G`: Rendimiento + tearing y restauración automática),
+  **Recordatorios** (`SUPER + CTRL + R`, `hypr-recordatorio` con systemd-run),
+  **Captura de texto OCR** (`SUPER + CTRL + PRINT`, `hypr-captura-texto` con
+  Tesseract) y **Luz nocturna** (`SUPER + SHIFT + N`, `hypr-luz-nocturna` con
+  hyprsunset). Catálogo declarativo en `config/modulos/catalogo.json`, estado en
+  `~/.config/hypr/modulos_usuario.json` y atajos condicionales en
+  `modulos_usuario.lua`. Las ideas de Recordatorios/OCR/Luz nocturna están
+  adaptadas de Omarchy (MIT) con atribución en `THIRD_PARTY_LICENSES.md`.
 - **Menú de apps:** iconos de categoría 64×64 con glifo Nerd Font centrado y
   colores de la paleta matugen actual; se regeneran solos al cambiar el tema.
   Incluye una categoría **Configuración** con accesos directos al panel de control,
@@ -289,4 +301,5 @@ Los archivos **generados** (`waybar/style.css`, `wofi/hypr-menu.css`,
 
 ## Licencia
 
-MIT (ver [`LICENSE`](LICENSE)).
+MIT (ver [`LICENSE`](LICENSE)). Atribuciones de código/ideas MIT de terceros
+(Omarchy) en [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).

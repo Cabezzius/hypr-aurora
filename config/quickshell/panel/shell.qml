@@ -49,6 +49,8 @@ PanelWindow {
     property var ajustesPerfiles: ({ escritorio: [], entrada: [], combinados: [] })
     property var ajustesPerfilActivo: ({ escritorio: "personalizado", entrada: "personalizado", combinado: "personalizado" })
     property var ajustesAuto: ({ escritorio: false, entrada: false })
+    property var modulosLista: []
+    property var modulosActivos: []
     property string mensajeAjustes: ""
     property bool cargandoAjustes: false
     property string temasActual: ""
@@ -338,7 +340,46 @@ PanelWindow {
         raiz.mensajeAjustes = ""
         raiz.cargandoAjustes = true
         raiz.cargarAjustes()
+        raiz.cargarModulos()
         focoEscape.forceActiveFocus()
+    }
+
+    function cargarModulos() {
+        procModulosList.running = false
+        procModulosList.running = true
+    }
+
+    function procesarModulos(texto) {
+        try {
+            var d = JSON.parse(texto)
+            if (d && d.ok) {
+                raiz.modulosLista = d.modulos || []
+                raiz.modulosActivos = d.activos || []
+            }
+        } catch (e) {
+        }
+    }
+
+    function alternarModulo(id) {
+        var activo = raiz.modulosActivos && raiz.modulosActivos.indexOf(String(id)) >= 0
+        raiz.mensajeAjustes = activo ? "Desactivando módulo…" : "Activando módulo…"
+        procModuloOp.command = ["@HOME@/.local/bin/hypr-modulos", activo ? "--disable" : "--enable", String(id)]
+        procModuloOp.running = true
+    }
+
+    function procesarRespuestaModulo(texto) {
+        try {
+            var r = JSON.parse(texto)
+            if (r && r.ok)
+                raiz.mensajeAjustes = r.mensaje || "Módulo actualizado"
+            else if (r && r.error)
+                raiz.mensajeAjustes = "Error: " + r.error
+            else
+                raiz.mensajeAjustes = "Respuesta inesperada"
+        } catch (e) {
+            raiz.mensajeAjustes = "Error al procesar la respuesta"
+        }
+        raiz.cargarModulos()
     }
 
     function cargarAjustes() {
@@ -1519,6 +1560,22 @@ PanelWindow {
     }
 
     Process {
+        id: procModulosList
+        command: ["@HOME@/.local/bin/hypr-modulos", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarModulos(this.text)
+        }
+    }
+
+    Process {
+        id: procModuloOp
+        command: ["@HOME@/.local/bin/hypr-modulos", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRespuestaModulo(this.text)
+        }
+    }
+
+    Process {
         id: procTemasList
         command: ["@HOME@/.local/bin/hypr-wallpaper", "--list"]
         stdout: StdioCollector {
@@ -1777,6 +1834,8 @@ PanelWindow {
         function setSetting(clave: string, valor: string): void { raiz.fijarAjuste(clave, valor) }
         function applyProfile(id: string): void { raiz.aplicarPerfil(id) }
         function toggleAuto(categoria: string): void { raiz.alternarAuto(categoria) }
+        function toggleModule(id: string): void { raiz.alternarModulo(id) }
+        function reloadModules(): void { raiz.cargarModulos() }
         function resetAllSettings(): void { raiz.restablecerAjustes() }
         function reloadSettings(): void { raiz.cargarAjustes() }
         function openTemas(): void { raiz.abrirTemas() }
@@ -1894,7 +1953,7 @@ PanelWindow {
                         text: raiz.vista === "atajos"
                               ? "Personaliza las combinaciones · se aplican al instante"
                               : (raiz.vista === "ajustes"
-                                 ? "Perfiles, apariencia, entrada y teclado · se aplican al instante"
+                                 ? "Perfiles, módulos, apariencia, entrada y teclado · se aplican al instante"
                                  : (raiz.vista === "temas"
                                     ? "Fondo, esquema de color, modo y contraste · matugen"
                                     : (raiz.vista === "red"
@@ -5396,6 +5455,130 @@ PanelWindow {
                                 }
                             }
 
+                            // ----- Módulos y herramientas activables -----
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 6
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "MÓDULOS Y HERRAMIENTAS"
+                                        color: Paleta.primary
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
+                                        font.bold: true
+                                        font.letterSpacing: 1.4
+                                    }
+                                    Text {
+                                        text: raiz.modulosLista.length + " disponibles · " + raiz.modulosActivos.length + " activos"
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                }
+
+                                Flow {
+                                    id: flujoModulos
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredHeight: implicitHeight
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: raiz.modulosLista
+                                        delegate: Rectangle {
+                                            id: tarjetaModulo
+                                            property var mod: modelData
+                                            property bool activo: mod.activo === true
+                                            property bool disponible: mod.disponible !== false
+                                            width: (flujoModulos.width - flujoModulos.spacing) / 2
+                                            height: 68
+                                            radius: 11
+                                            opacity: (!disponible && !activo) ? 0.68 : 1.0
+                                            color: areaModulo.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer
+                                            border.width: 1
+                                            border.color: activo ? Paleta.primary : Paleta.outlineVariant
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.margins: 10
+                                                spacing: 8
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    spacing: 0
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        text: tarjetaModulo.mod.nombre
+                                                        color: tarjetaModulo.activo ? Paleta.primary : Paleta.onSurface
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(10)
+                                                        font.bold: true
+                                                        elide: Text.ElideRight
+                                                    }
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        text: tarjetaModulo.mod.descripcion
+                                                        color: Paleta.onSurfaceVariant
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(8)
+                                                        elide: Text.ElideRight
+                                                    }
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        text: tarjetaModulo.disponible
+                                                              ? ((tarjetaModulo.mod.atajo || "Sin atajo") + "  ·  " + (tarjetaModulo.mod.licencia || "MIT"))
+                                                              : ("Falta: " + (tarjetaModulo.mod.faltan || []).join(", "))
+                                                        color: tarjetaModulo.disponible ? Paleta.primary : Paleta.error
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(8)
+                                                        font.bold: true
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+
+                                                Rectangle {
+                                                    Layout.preferredWidth: 36
+                                                    Layout.preferredHeight: 20
+                                                    radius: 10
+                                                    color: tarjetaModulo.activo ? Paleta.primary : Paleta.panel
+                                                    border.width: 1
+                                                    border.color: tarjetaModulo.activo ? Paleta.primary : Paleta.outlineVariant
+
+                                                    Rectangle {
+                                                        width: 14
+                                                        height: 14
+                                                        radius: 7
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        x: tarjetaModulo.activo ? parent.width - width - 3 : 3
+                                                        color: tarjetaModulo.activo ? Paleta.onPrimary : Paleta.onSurfaceVariant
+                                                    }
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: areaModulo
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                onClicked: raiz.alternarModulo(tarjetaModulo.mod.id)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -7054,7 +7237,7 @@ PanelWindow {
                     text: raiz.vista === "atajos"
                           ? "Atajos guardados en ~/.config/hypr/atajos_usuario.lua y atajos_custom.lua · Esc vuelve al panel · clic en el fondo cierra"
                           : (raiz.vista === "ajustes"
-                             ? "Perfiles y ajustes guardados en ~/.config/hypr/ajustes_usuario.lua · Esc vuelve al panel · clic en el fondo cierra"
+                             ? "Perfiles, módulos y ajustes guardados en ~/.config/hypr/ · Esc vuelve al panel · clic en el fondo cierra"
                              : (raiz.vista === "temas"
                                 ? "Tema guardado en ~/.config/hypr/tema_usuario.json · Esc vuelve al panel · clic en el fondo cierra"
                                 : (raiz.vista === "red"

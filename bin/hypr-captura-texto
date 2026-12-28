@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Extrae texto de una región de la pantalla con OCR y lo copia al portapapeles.
+
+Adaptado de la idea y flujo de bin/omarchy-capture-text (Omarchy, MIT):
+Copyright (c) David Heinemeier Hansson.
+Uso: hypr-captura-texto [--check|--help]
+Variables: HYPR_OCR_LANGS (por defecto «spa+eng»; se filtran a los instalados).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+BIN_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(BIN_DIR))
+try:
+    import hypr_ui
+except ImportError:
+    hypr_ui = None
+
+REQUISITOS = ["tesseract", "grim", "slurp", "wl-copy", "hyprpicker"]
+NOTIFY = shutil.which("notify-send")
+
+
+def _json(datos: dict, code: int = 0) -> int:
+    print(json.dumps(datos, ensure_ascii=False))
+    return code
+
+
+def _notificar(titulo: str, cuerpo: str) -> None:
+    if hypr_ui is not None:
+        try:
+            hypr_ui.notificar(titulo, cuerpo, app="Captura de texto")
+            return
+        except Exception:
+            pass
+    if NOTIFY:
+        try:
+            subprocess.Popen([NOTIFY, "-a", "Captura de texto", titulo, cuerpo],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True, close_fds=True)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def _faltantes() -> list[str]:
+    return [c for c in REQUISITOS if shutil.which(c) is None]
+
+
+def _idiomas() -> str:
+    pedidos = [x.strip() for x in os.environ.get("HYPR_OCR_LANGS", "spa+eng").split("+") if x.strip()]
+    r = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=5)
+    disponibles = set()
+    if r.returncode == 0:
+        for linea in r.stdout.splitlines():
+            if linea.strip() and not linea.lower().startswith("list of"):
+                disponibles.add(linea.strip())
+    validos = [x for x in pedidos if x in disponibles]
+    if not validos and "eng" in disponibles:
+        validos = ["eng"]
+    if not validos and disponibles:
+        validos = [sorted(disponibles)[0]]
+    return "+".join(validos) if validos else "eng"
+
+
+def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    faltan = _faltantes()
+    if len(sys.argv) > 1 and sys.argv[1] == "--check":
+        return _json({"ok": not faltan, "disponible": not faltan, "faltan": faltan})
+    if faltan:
+        _notificar("Captura de texto", "Faltan dependencias: " + ", ".join(faltan))
+        return 1
+    # Congela la pantalla mientras se elige la región para que el contenido no
+    # cambie durante la captura (mismo truco que Omarchy).
+    congelador = subprocess.Popen(["hyprpicker", "-r", "-z"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(0.1)
+        sel = subprocess.run(["slurp"], capture_output=True, text=True, timeout=120)
+        region = sel.stdout.strip()
+        if sel.returncode != 0 or not region:
+            return 0
+        captura = subprocess.run(["grim", "-g", region, "-"],
+                                 capture_output=True, timeout=20)
+        if captura.returncode != 0 or not captura.stdout:
+            _notificar("Captura de texto", "No se pudo capturar la región")
+            return 1
+        langs = _idiomas()
+        ocr = subprocess.run([
+            "tesseract", "stdin", "stdout", "--oem", "1", "--psm", "6",
+            "-l", langs, "--dpi", "300", "-c", "preserve_interword_spaces=1",
+        ], input=captura.stdout, capture_output=True, timeout=60)
+        texto = ocr.stdout.decode("utf-8", errors="replace").strip()
+        if ocr.returncode != 0 or not texto:
+            _notificar("Captura de texto", "No se reconoció texto")
+            return 1
+        copia = subprocess.run(["wl-copy"], input=texto.encode("utf-8"), timeout=5)
+        if copia.returncode != 0:
+            _notificar("Captura de texto", "No se pudo copiar al portapapeles")
+            return 1
+        _notificar("Captura de texto", "Texto copiado al portapapeles")
+        return 0
+    finally:
+        try:
+            congelador.terminate()
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

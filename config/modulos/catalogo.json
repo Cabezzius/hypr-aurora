@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "modulos": [
+    {
+      "id": "modo-juego",
+      "nombre": "Modo juego",
+      "descripcion": "Aplica Rendimiento y activa tearing en pantalla completa; el mismo atajo restaura tu configuración.",
+      "categoria": "Rendimiento",
+      "origen": "hypr-aurora",
+      "licencia": "MIT",
+      "requiere": ["hyprctl"],
+      "atajo": "SUPER + ALT + G",
+      "por_defecto": false
+    },
+    {
+      "id": "recordatorios",
+      "nombre": "Recordatorios",
+      "descripcion": "Temporizadores con notificación (systemd-run + mako), diálogo interactivo y lista de pendientes.",
+      "categoria": "Productividad",
+      "origen": "Idea de Omarchy (MIT), implementación propia",
+      "licencia": "MIT",
+      "requiere": ["systemd-run", "notify-send", "zenity"],
+      "atajo": "SUPER + CTRL + R",
+      "por_defecto": false
+    },
+    {
+      "id": "captura-texto",
+      "nombre": "Captura de texto (OCR)",
+      "descripcion": "Selecciona una región y copia al portapapeles el texto reconocido con Tesseract.",
+      "categoria": "Capturas",
+      "origen": "Idea de Omarchy (MIT), adaptación propia",
+      "licencia": "MIT",
+      "requiere": ["tesseract", "grim", "slurp", "wl-copy", "hyprpicker"],
+      "atajo": "SUPER + CTRL + PRINT",
+      "por_defecto": false
+    },
+    {
+      "id": "luz-nocturna",
+      "nombre": "Luz nocturna",
+      "descripcion": "Calienta la pantalla a 4000 K con hyprsunset y vuelve a 6500 K al apagarla.",
+      "categoria": "Pantalla",
+      "origen": "Idea de Omarchy (MIT), adaptación propia",
+      "licencia": "MIT",
+      "requiere": ["hyprsunset", "hyprctl"],
+      "atajo": "SUPER + SHIFT + N",
+      "por_defecto": false
+    }
+  ]
+}

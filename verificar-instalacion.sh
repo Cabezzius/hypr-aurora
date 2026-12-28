@@ -90,7 +90,9 @@ REQ_SCRIPTS=(
     hypr-mixer hypr-red-bt hypr-notificaciones hyprlauncher-menu
     hypr-window-manager hypr-screenshot hypr-record hypr-dnd hypr-idle
     hypr-brightness hypr-gpu-info hypr-mic-status hypr-network-menu
-    hypr-session-menu hypr-panel-data hypr-rendimiento hypr-perfil-auto hypr_ui.py hypr_nvml.py
+    hypr-session-menu hypr-panel-data hypr-rendimiento hypr-perfil-auto hypr-modulos
+    hypr-modo-juego hypr-luz-nocturna hypr-captura-texto hypr-recordatorio
+    hypr_ui.py hypr_nvml.py
 )
 faltan=()
 for s in "${REQ_SCRIPTS[@]}"; do
@@ -112,6 +114,7 @@ REQ_FILES=(
     hypr/hyprland.lua hypr/hyprpaper.conf hypr/hyprlock.conf hypr/hypridle.conf
     hypr/atajos_usuario.lua hypr/atajos_custom.lua hypr/ajustes_usuario.lua
     hypr/tema_usuario.json hypr/colores.lua hypr/hyprlock-colores.conf
+    hypr/hyprsunset.conf hypr/modulos/catalogo.json hypr/modulos_usuario.lua
     waybar/config.jsonc waybar/style.css wofi/hypr-menu.conf wofi/hypr-menu.css
     mako/config matugen/config.toml
     quickshell/overview/shell.qml quickshell/overview/Colores.js
@@ -329,6 +332,31 @@ if timeout 8 hypr-red-bt --list >"$TMP/red.json" 2>/dev/null \
     ok "hypr-red-bt --list devuelve estado de red/Bluetooth válido"
 else
     warn "hypr-red-bt --list no respondió (¿NetworkManager/BlueZ no están activos?)"
+fi
+
+if timeout 8 hypr-modulos --list >"$TMP/modulos.json" 2>/dev/null \
+   && python3 - "$TMP/modulos.json" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    raise SystemExit(1)
+mods = d.get("modulos") or []
+ids = {m.get("id") for m in mods if isinstance(m, dict)}
+raise SystemExit(0 if d.get("ok") and {"modo-juego", "recordatorios", "captura-texto", "luz-nocturna"} <= ids
+                 and isinstance(d.get("activos"), list) else 1)
+PY
+then
+    ok "hypr-modulos --list incluye el catálogo de herramientas"
+else
+    bad "hypr-modulos --list no devolvió el catálogo esperado"
+fi
+
+if timeout 8 hypr-modo-juego status >"$TMP/juego.json" 2>/dev/null \
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("ok") and isinstance(d.get("activo"), bool)' "$TMP/juego.json" 2>/dev/null; then
+    ok "hypr-modo-juego responde con estado válido"
+else
+    bad "hypr-modo-juego status falló"
 fi
 
 if timeout 8 hypr-ajustes --list >"$TMP/ajustes.json" 2>/dev/null \

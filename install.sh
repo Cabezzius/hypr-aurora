@@ -210,7 +210,13 @@ render_file "$REPO_DIR/config/hypr/hyprland.lua"    "$CONFIG_DIR/hypr/hyprland.l
 render_file "$REPO_DIR/config/hypr/hypridle.conf"   "$CONFIG_DIR/hypr/hypridle.conf"   644
 render_file "$REPO_DIR/config/hypr/hyprlock.conf"   "$CONFIG_DIR/hypr/hyprlock.conf"   644
 render_file "$REPO_DIR/config/hypr/hyprpaper.conf"  "$CONFIG_DIR/hypr/hyprpaper.conf"  644
+render_file "$REPO_DIR/config/hypr/hyprsunset.conf" "$CONFIG_DIR/hypr/hyprsunset.conf" 644
 copy_file   "$REPO_DIR/config/hypr/hyprlauncher.conf" "$CONFIG_DIR/hypr/hyprlauncher.conf" 644
+if [[ -f "$CONFIG_DIR/hypr/modulos_usuario.lua" ]]; then
+    log "Se conservan tus módulos activos: ~/.config/hypr/modulos_usuario.lua"
+else
+    copy_file "$REPO_DIR/config/hypr/modulos_usuario.lua" "$CONFIG_DIR/hypr/modulos_usuario.lua" 644
+fi
 if [[ -f "$CONFIG_DIR/hypr/atajos_usuario.lua" ]]; then
     log "Se conserva tu archivo de atajos personalizados: ~/.config/hypr/atajos_usuario.lua"
 else
@@ -249,6 +255,14 @@ if [[ -d "$REPO_DIR/config/matugen/templates" ]]; then
         cp -a "$REPO_DIR/config/matugen/templates/." "$CONFIG_DIR/matugen/templates/"
     fi
 fi
+if [[ -d "$REPO_DIR/config/modulos" ]]; then
+    if [[ $DRY_RUN -eq 1 ]]; then
+        echo "    (dry-run) config/modulos/* -> .config/hypr/modulos/"
+    else
+        mkdir -p "$CONFIG_DIR/hypr/modulos"
+        cp -a "$REPO_DIR/config/modulos/." "$CONFIG_DIR/hypr/modulos/"
+    fi
+fi
 
 # ---------- Scripts ----------
 log "Instalando scripts en $BIN_DIR..."
@@ -258,6 +272,9 @@ for src in "$REPO_DIR"/bin/*; do
     copy_file "$src" "$BIN_DIR/$(basename "$src")" 755
 done
 shopt -u nullglob
+if [[ $DRY_RUN -eq 0 && -x "$BIN_DIR/hypr-modulos" ]]; then
+    "$BIN_DIR/hypr-modulos" --sync >/dev/null 2>&1 || true
+fi
 
 # ---------- Extensión de wofi: rueda mueve la selección y clic activa ----------
 WOFI_SCROLL_SRC="$REPO_DIR/src/wofi-scroll.c"

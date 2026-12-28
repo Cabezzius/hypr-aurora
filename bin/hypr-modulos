@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Gestor de módulos y herramientas activables de hypr-aurora.
+
+Lee el catálogo declarativo (~/.config/hypr/modulos/catalogo.json o el del repo),
+guarda los módulos activos en ~/.config/hypr/modulos_usuario.json y genera
+~/.config/hypr/modulos_usuario.lua para que hyprland.lua active sus atajos.
+
+Uso:
+  hypr-modulos --list
+  hypr-modulos --enable ID
+  hypr-modulos --disable ID
+  hypr-modulos --sync
+  hypr-modulos --no-reload ...
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG_DIR = HOME / ".config" / "hypr"
+CATALOG_USER = CONFIG_DIR / "modulos" / "catalogo.json"
+CATALOG_REPO = Path(__file__).resolve().parent.parent / "config" / "modulos" / "catalogo.json"
+STATE_JSON = CONFIG_DIR / "modulos_usuario.json"
+STATE_LUA = CONFIG_DIR / "modulos_usuario.lua"
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+BIN_DIR = Path(__file__).resolve().parent
+
+AL_DESACTIVAR = {
+    "modo-juego": ["hypr-modo-juego", "off"],
+    "luz-nocturna": ["hypr-luz-nocturna", "off"],
+}
+
+
+def _json(datos: dict, code: int = 0) -> int:
+    print(json.dumps(datos, ensure_ascii=False))
+    return code
+
+
+def _catalogo_path() -> Path:
+    if CATALOG_USER.exists():
+        return CATALOG_USER
+    return CATALOG_REPO
+
+
+def _leer_catalogo() -> list[dict]:
+    datos = json.loads(_catalogo_path().read_text(encoding="utf-8"))
+    modulos = datos.get("modulos") if isinstance(datos, dict) else None
+    if not isinstance(modulos, list):
+        raise ValueError("El catálogo de módulos no tiene la clave «modulos»")
+    salida = []
+    for mod in modulos:
+        if isinstance(mod, dict) and isinstance(mod.get("id"), str) and mod["id"]:
+            salida.append(mod)
+    return salida
+
+
+def _leer_estado() -> list[str]:
+    try:
+        datos = json.loads(STATE_JSON.read_text(encoding="utf-8"))
+        activos = datos.get("activos") if isinstance(datos, dict) else None
+        if isinstance(activos, list):
+            return [str(x) for x in activos if isinstance(x, str)]
+    except (OSError, ValueError):
+        pass
+    return []
+
+
+def _escape_lua(texto: str) -> str:
+    return texto.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _escribir_estado(activos: list[str]) -> None:
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    ordenados = sorted(set(activos))
+    tmp_json = STATE_JSON.with_suffix(".json.tmp")
+    tmp_json.write_text(json.dumps({"activos": ordenados}, indent=2, ensure_ascii=False) + "\n",
+                        encoding="utf-8")
+    tmp_json.replace(STATE_JSON)
+    lineas = [
+        "-- Módulos activos de hypr-aurora (generado por hypr-modulos)",
+        "-- No editar a mano: usa el panel (Ajustes → Módulos) o hypr-modulos",
+        "return {",
+    ]
+    for ident in ordenados:
+        lineas.append(f'    ["{_escape_lua(ident)}"] = true,')
+    lineas.append("}")
+    lineas.append("")
+    tmp_lua = STATE_LUA.with_suffix(".lua.tmp")
+    tmp_lua.write_text("\n".join(lineas), encoding="utf-8")
+    tmp_lua.replace(STATE_LUA)
+
+
+def _faltantes(modulo: dict) -> list[str]:
+    return [cmd for cmd in modulo.get("requiere", []) if shutil.which(str(cmd)) is None]
+
+
+def _recargar() -> None:
+    try:
+        r = subprocess.run([HYPRCTL, "reload"], capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(str(exc))
+    if r.returncode != 0:
+        detalle = (r.stderr or r.stdout or "hyprctl reload falló").strip()
+        raise RuntimeError(detalle.splitlines()[-1] if detalle else "hyprctl reload falló")
+    time.sleep(0.25)
+    r2 = subprocess.run([HYPRCTL, "configerrors"], capture_output=True, text=True, timeout=5)
+    errores = (r2.stdout.strip() if r2 and r2.returncode == 0 else "")
+    if errores:
+        raise RuntimeError("Errores de configuración: " + errores.splitlines()[0])
+
+
+def _limpiar_modulo(ident: str) -> None:
+    orden = AL_DESACTIVAR.get(ident)
+    if not orden:
+        return
+    ruta = BIN_DIR / orden[0]
+    if not ruta.exists():
+        return
+    try:
+        subprocess.run([str(ruta), *orden[1:]], capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _guardar(activos: list[str], recargar_hypr: bool) -> None:
+    anteriores = _leer_estado()
+    _escribir_estado(activos)
+    if not recargar_hypr:
+        return
+    try:
+        _recargar()
+    except RuntimeError:
+        _escribir_estado(anteriores)
+        try:
+            _recargar()
+        except RuntimeError:
+            pass
+        raise
+
+
+def listar() -> int:
+    try:
+        catalogo = _leer_catalogo()
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return _json({"ok": False, "error": f"No se pudo leer el catálogo: {exc}"}, 1)
+    activos = set(_leer_estado())
+    modulos = []
+    for mod in catalogo:
+        faltan = _faltantes(mod)
+        item = dict(mod)
+        item["faltan"] = faltan
+        item["disponible"] = len(faltan) == 0
+        item["activo"] = mod["id"] in activos
+        modulos.append(item)
+    return _json({
+        "ok": True,
+        "catalogo": str(_catalogo_path()),
+        "modulos": modulos,
+        "activos": sorted(activos),
+    })
+
+
+def _cambiar(ident: str, activar: bool, recargar_hypr: bool) -> int:
+    try:
+        catalogo = _leer_catalogo()
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return _json({"ok": False, "error": f"No se pudo leer el catálogo: {exc}"}, 1)
+    modulo = next((m for m in catalogo if m["id"] == ident), None)
+    if modulo is None:
+        return _json({"ok": False, "error": f"Módulo desconocido: {ident}"}, 1)
+    activos = set(_leer_estado())
+    if activar:
+        faltan = _faltantes(modulo)
+        if faltan:
+            return _json({
+                "ok": False,
+                "error": "Faltan dependencias para «" + str(modulo.get("nombre", ident)) + "»: " + ", ".join(faltan),
+            }, 1)
+        if ident in activos:
+            return _json({"ok": True, "mensaje": f"El módulo ya está activo: {modulo.get('nombre', ident)}"})
+        activos.add(ident)
+    else:
+        if ident not in activos:
+            return _json({"ok": True, "mensaje": f"El módulo ya está desactivado: {modulo.get('nombre', ident)}"})
+        activos.discard(ident)
+    try:
+        _guardar(sorted(activos), recargar_hypr)
+    except RuntimeError as exc:
+        return _json({"ok": False, "error": str(exc)}, 1)
+    if not activar:
+        _limpiar_modulo(ident)
+    accion = "activado" if activar else "desactivado"
+    return _json({
+        "ok": True,
+        "mensaje": f"Módulo {accion}: {modulo.get('nombre', ident)}",
+        "modulo": ident,
+        "activo": activar,
+    })
+
+
+def sincronizar() -> int:
+    try:
+        catalogo = _leer_catalogo()
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return _json({"ok": False, "error": f"No se pudo leer el catálogo: {exc}"}, 1)
+    validos = {m["id"] for m in catalogo}
+    activos = [x for x in _leer_estado() if x in validos]
+    _escribir_estado(activos)
+    return _json({"ok": True, "activos": activos})
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    no_reload = "--no-reload" in args
+    if no_reload:
+        args = [a for a in args if a != "--no-reload"]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    cmd = args[0]
+    if cmd == "--list":
+        return listar()
+    if cmd == "--enable":
+        if len(args) < 2:
+            return _json({"ok": False, "error": "Uso: hypr-modulos --enable ID"}, 2)
+        return _cambiar(args[1], True, not no_reload)
+    if cmd == "--disable":
+        if len(args) < 2:
+            return _json({"ok": False, "error": "Uso: hypr-modulos --disable ID"}, 2)
+        return _cambiar(args[1], False, not no_reload)
+    if cmd == "--sync":
+        return sincronizar()
+    return _json({"ok": False, "error": f"Opción desconocida: {cmd}"}, 2)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

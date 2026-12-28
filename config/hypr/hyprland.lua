@@ -31,6 +31,15 @@ local function ajuste(clave, por_defecto)
     return por_defecto
 end
 
+-- Módulos y herramientas activables desde el panel (hypr-modulos)
+local ok_modulos, modulos = pcall(require, "modulos_usuario")
+if not ok_modulos or type(modulos) ~= "table" then
+    modulos = {}
+end
+local function modulo_activo(id)
+    return modulos[id] == true
+end
+
 -- Atajos personalizables desde el panel de control (hypr-atajos)
 local ok_atajos, atajos = pcall(require, "atajos_usuario")
 if not ok_atajos or type(atajos) ~= "table" then
@@ -550,6 +559,20 @@ vincular("record_region", atajo("record_region", mainMod .. " + ALT + SHIFT + R"
 
 -- Historial del portapapeles (cliphist + wofi)
 vincular("clipboard", atajo("clipboard", mainMod .. " + SHIFT + V"), hl.dsp.exec_cmd("@HOME@/.local/bin/hyprlauncher-menu --clipboard"))
+
+-- Atajos de módulos opcionales: solo se registran si están activos en Ajustes → Módulos
+if modulo_activo("modo-juego") then
+    hl.bind(mainMod .. " + ALT + G", hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-modo-juego toggle"))
+end
+if modulo_activo("recordatorios") then
+    hl.bind(mainMod .. " + CTRL + R", hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-recordatorio -i"))
+end
+if modulo_activo("captura-texto") then
+    hl.bind(mainMod .. " + CTRL + PRINT", hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-captura-texto"))
+end
+if modulo_activo("luz-nocturna") then
+    hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("@HOME@/.local/bin/hypr-luz-nocturna toggle"))
+end
 
 
 --------------------------------

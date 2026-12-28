@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Luz nocturna con hyprsunset (4000 K encendida / 6500 K apagada).
+
+Adaptado de la idea y lógica de bin/omarchy-toggle-nightlight (Omarchy, MIT):
+Copyright (c) David Heinemeier Hansson.
+Uso: hypr-luz-nocturna [toggle|on|off|status]
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ON_TEMP = 4000
+OFF_TEMP = 6500
+IDENTITY_TEMP = 6000
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+HYPRSUNSET = shutil.which("hyprsunset")
+NOTIFY = shutil.which("notify-send")
+CONFIG = Path.home() / ".config" / "hypr" / "hyprsunset.conf"
+
+
+def _json(datos: dict, code: int = 0) -> int:
+    print(json.dumps(datos, ensure_ascii=False))
+    return code
+
+
+def _notificar(titulo: str, cuerpo: str) -> None:
+    if not NOTIFY:
+        return
+    try:
+        subprocess.Popen([NOTIFY, "-a", "Luz nocturna", titulo, cuerpo],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, close_fds=True)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _run(args: list[str], timeout: float = 4.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _temperatura():
+    r = _run([HYPRCTL, "hyprsunset", "temperature"])
+    if not r or r.returncode != 0:
+        return None
+    m = re.search(r"\d+", r.stdout)
+    return int(m.group(0)) if m else None
+
+
+def _estado() -> dict:
+    disponible = bool(HYPRSUNSET and shutil.which("hyprctl"))
+    temp = _temperatura() if disponible else None
+    activo = bool(temp is not None and temp < IDENTITY_TEMP)
+    return {
+        "ok": True,
+        "disponible": disponible,
+        "enabled": activo,
+        "temperature": temp,
+    }
+
+
+def _arrancar_si_hace_falta() -> bool:
+    if _temperatura() is not None:
+        return False
+    if not HYPRSUNSET:
+        return False
+    try:
+        subprocess.Popen([HYPRSUNSET], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, close_fds=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    for _ in range(12):
+        time.sleep(0.15)
+        if _temperatura() is not None:
+            return True
+    return False
+
+
+def _fijar(temp: int) -> bool:
+    for _ in range(10):
+        r = _run([HYPRCTL, "hyprsunset", "temperature", str(temp)])
+        if r and r.returncode == 0 and _temperatura() == temp:
+            return True
+        time.sleep(0.15)
+    return False
+
+
+def main() -> int:
+    accion = sys.argv[1].lower() if len(sys.argv) > 1 else "toggle"
+    if accion in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    if accion == "status":
+        return _json(_estado())
+    if not HYPRSUNSET or not shutil.which("hyprctl"):
+        return _json({
+            "ok": False,
+            "disponible": False,
+            "error": "Falta hyprsunset o hyprctl (instala hyprsunset con pacman)",
+        }, 1)
+    _arrancar_si_hace_falta()
+    actual = _temperatura()
+    if accion in ("on", "encender", "enable"):
+        encender = True
+    elif accion in ("off", "apagar", "disable"):
+        encender = False
+    elif accion in ("toggle", "alternar", "t"):
+        encender = not (actual is not None and actual < IDENTITY_TEMP)
+    else:
+        return _json({"ok": False, "error": "Uso: hypr-luz-nocturna [toggle|on|off|status]"}, 2)
+    objetivo = ON_TEMP if encender else OFF_TEMP
+    ok = _fijar(objetivo)
+    if not encender:
+        _run([HYPRCTL, "hyprsunset", "identity"])
+    if not ok:
+        return _json({"ok": False, "error": "hyprsunset no respondió"}, 1)
+    _notificar("Luz nocturna", "4000 K" if encender else "Desactivada (6500 K)")
+    return _json({
+        "ok": True,
+        "disponible": True,
+        "enabled": encender,
+        "temperature": objetivo,
+        "mensaje": "Luz nocturna " + ("activada" if encender else "desactivada"),
+    })
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
