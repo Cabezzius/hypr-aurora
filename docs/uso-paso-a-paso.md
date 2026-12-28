@@ -120,8 +120,9 @@ Botón **Ajustes** en la cabecera. La vista es desplazable con la rueda y empiez
 - **Combinaciones rápidas:** **Clásico** (Equilibrado + Ratón), **Portátil** (Bonito + Touchpad), **Sobremesa** (Bonito + Ratón) y **Foco** (Rendimiento + Teclado puro); aplican ambos ámbitos de una vez.
 - **Perfiles automáticos:** activa **Escritorio automático** (batería → Rendimiento, corriente → Bonito) y/o **Entrada automática** (touchpad detectado → Touchpad, si no → Ratón). Vienen desactivados por defecto; al activarlos se aplica el perfil y queda un daemon ligero que reacciona cuando cambia la energía o se conecta/desconecta un touchpad.
 - Si cambias un ajuste a mano, el perfil de ese ámbito pasa a **Personalizado**; los perfiles no tocan fuente, layout, teclado ni atajos.
+- **Barra (Waybar):** elige **Arriba**, **Abajo**, **Izquierda** o **Derecha** y ajusta el **grosor**; Hyprland reserva el hueco y adapta ventanas/mitades, Waybar compacta los módulos en lateral y mako cambia su anclaje para no solaparse.
 - Debajo puedes ajustar márgenes, borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, redimensionar desde el borde, conservar división, sensibilidad y scroll del touchpad, foco del puntero, layout, `force_split`, distribución del teclado, opciones XKB, fuente y escala de fuente.
-- También por consola: `hypr-ajustes --perfil rendimiento`, `--perfil bonito`, `--perfil touchpad`, `--perfil portatil`, `--perfil foco`, `--perfil rendimiento touchpad`, etc. Para los automáticos: `hypr-perfil-auto --escritorio on|off`, `--entrada on|off` y `--status`.
+- También por consola: `hypr-ajustes --perfil rendimiento`, `--perfil bonito`, `--perfil touchpad`, `--perfil portatil`, `--perfil foco`, `--perfil rendimiento touchpad`, etc. Para los automáticos: `hypr-perfil-auto --escritorio on|off`, `--entrada on|off` y `--status`. Para la barra: `hypr-barra --list`, `--set-posicion left`, `--set-grosor 72`.
 
 Cada cambio se guarda en `~/.config/hypr/ajustes_usuario.lua` y se aplica con `hyprctl reload`, revirtiendo si Hyprland devuelve errores.
 
@@ -260,6 +261,12 @@ hypr-ajustes --perfil rendimiento touchpad
 hypr-perfil-auto --status
 hypr-perfil-auto --escritorio on
 hypr-perfil-auto --entrada on
+
+# Barra (Waybar)
+hypr-barra --list
+hypr-barra --set-posicion left
+hypr-barra --set-grosor 72
+hypr-barra --set-posicion top
 
 # Panel y vistas
 hypr-panel open

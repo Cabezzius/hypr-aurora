@@ -49,6 +49,11 @@ PanelWindow {
     property var ajustesPerfiles: ({ escritorio: [], entrada: [], combinados: [] })
     property var ajustesPerfilActivo: ({ escritorio: "personalizado", entrada: "personalizado", combinado: "personalizado" })
     property var ajustesAuto: ({ escritorio: false, entrada: false })
+    property string barraPosicion: "top"
+    property int barraGrosor: 44
+    property int barraGrosorMin: 28
+    property int barraGrosorMax: 120
+    property var barraOpciones: []
     property string mensajeAjustes: ""
     property bool cargandoAjustes: false
     property string temasActual: ""
@@ -338,7 +343,65 @@ PanelWindow {
         raiz.mensajeAjustes = ""
         raiz.cargandoAjustes = true
         raiz.cargarAjustes()
+        raiz.cargarBarra()
         focoEscape.forceActiveFocus()
+    }
+
+    function cargarBarra() {
+        procBarraList.running = false
+        procBarraList.running = true
+    }
+
+    function procesarBarra(texto) {
+        try {
+            var d = JSON.parse(texto)
+            if (d && d.ok) {
+                raiz.barraPosicion = String(d.posicion || "top")
+                raiz.barraGrosor = Number(d.grosor || 44)
+                raiz.barraGrosorMin = Number(d.grosor_min || 28)
+                raiz.barraGrosorMax = Number(d.grosor_max || 120)
+                raiz.barraOpciones = d.posiciones || []
+            }
+        } catch (e) {
+        }
+    }
+
+    function fijarBarraPosicion(pos) {
+        raiz.barraPosicion = String(pos)
+        raiz.mensajeAjustes = "Moviendo barra…"
+        procBarraOp.command = ["@HOME@/.local/bin/hypr-barra", "--set-posicion", String(pos)]
+        procBarraOp.running = true
+    }
+
+    function fijarBarraGrosor(n) {
+        raiz.barraGrosor = Math.round(Number(n))
+        raiz.mensajeAjustes = "Aplicando grosor de barra…"
+        procBarraOp.command = ["@HOME@/.local/bin/hypr-barra", "--set-grosor", String(Math.round(Number(n)))]
+        procBarraOp.running = true
+    }
+
+    function procesarRespuestaBarra(texto) {
+        try {
+            var r = JSON.parse(texto)
+            if (r && r.ok)
+                raiz.mensajeAjustes = r.mensaje || "Barra actualizada"
+            else if (r && r.error)
+                raiz.mensajeAjustes = "Error: " + r.error
+            else
+                raiz.mensajeAjustes = "Respuesta inesperada"
+        } catch (e) {
+            raiz.mensajeAjustes = "Error al procesar la respuesta"
+        }
+        raiz.cargarBarra()
+    }
+
+    function nombrePosicionBarra(pos) {
+        var lista = raiz.barraOpciones || []
+        for (var i = 0; i < lista.length; i++) {
+            if (String(lista[i][0]) === String(pos))
+                return String(lista[i][1])
+        }
+        return String(pos)
     }
 
     function cargarAjustes() {
@@ -1519,6 +1582,22 @@ PanelWindow {
     }
 
     Process {
+        id: procBarraList
+        command: ["@HOME@/.local/bin/hypr-barra", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarBarra(this.text)
+        }
+    }
+
+    Process {
+        id: procBarraOp
+        command: ["@HOME@/.local/bin/hypr-barra", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRespuestaBarra(this.text)
+        }
+    }
+
+    Process {
         id: procTemasList
         command: ["@HOME@/.local/bin/hypr-wallpaper", "--list"]
         stdout: StdioCollector {
@@ -1777,6 +1856,8 @@ PanelWindow {
         function setSetting(clave: string, valor: string): void { raiz.fijarAjuste(clave, valor) }
         function applyProfile(id: string): void { raiz.aplicarPerfil(id) }
         function toggleAuto(categoria: string): void { raiz.alternarAuto(categoria) }
+        function setBarPosition(pos: string): void { raiz.fijarBarraPosicion(pos) }
+        function setBarThickness(n: string): void { raiz.fijarBarraGrosor(Number(n)) }
         function resetAllSettings(): void { raiz.restablecerAjustes() }
         function reloadSettings(): void { raiz.cargarAjustes() }
         function openTemas(): void { raiz.abrirTemas() }
@@ -1894,7 +1975,7 @@ PanelWindow {
                         text: raiz.vista === "atajos"
                               ? "Personaliza las combinaciones · se aplican al instante"
                               : (raiz.vista === "ajustes"
-                                 ? "Perfiles, apariencia, entrada y teclado · se aplican al instante"
+                                 ? "Perfiles, barra, apariencia, entrada y teclado · se aplican al instante"
                                  : (raiz.vista === "temas"
                                     ? "Fondo, esquema de color, modo y contraste · matugen"
                                     : (raiz.vista === "red"
@@ -5396,6 +5477,126 @@ PanelWindow {
                                 }
                             }
 
+                            // ----- Barra (Waybar): posición y grosor -----
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 6
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "BARRA (WAYBAR)"
+                                        color: Paleta.primary
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
+                                        font.bold: true
+                                        font.letterSpacing: 1.4
+                                    }
+                                    Text {
+                                        text: "Posición: " + raiz.nombrePosicionBarra(raiz.barraPosicion) + " · Grosor: " + raiz.barraGrosor + " px"
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 12
+
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredHeight: implicitHeight
+                                        spacing: 6
+
+                                        Repeater {
+                                            model: raiz.barraOpciones
+                                            delegate: Rectangle {
+                                                id: chipPosicionBarra
+                                                property bool sel: String(raiz.barraPosicion) === String(modelData[0])
+                                                width: textoChipPosicion.implicitWidth + 20
+                                                height: 28
+                                                radius: 8
+                                                color: sel ? Paleta.acentoSuave : (areaChipPosicion.containsMouse ? Paleta.panelAlto : "transparent")
+                                                border.width: 1
+                                                border.color: sel ? Paleta.primary : (areaChipPosicion.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                                Text {
+                                                    id: textoChipPosicion
+                                                    anchors.centerIn: parent
+                                                    text: modelData[1]
+                                                    color: chipPosicionBarra.sel ? Paleta.primary : Paleta.onSurface
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(10)
+                                                    font.bold: true
+                                                }
+                                                MouseArea {
+                                                    id: areaChipPosicion
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    onClicked: raiz.fijarBarraPosicion(modelData[0])
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    RowLayout {
+                                        Layout.preferredWidth: 250
+                                        Layout.minimumWidth: 0
+                                        spacing: 8
+                                        Text {
+                                            text: "Grosor"
+                                            color: Paleta.onSurfaceVariant
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(10)
+                                        }
+                                        Deslizador {
+                                            id: sliderGrosorBarra
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            from: raiz.barraGrosorMin
+                                            to: raiz.barraGrosorMax
+                                            stepSize: 2
+                                            value: raiz.barraGrosor
+                                            onPressedChanged: {
+                                                if (pressed) {
+                                                    raiz.arrastrando = true
+                                                } else {
+                                                    raiz.arrastrando = false
+                                                    var nuevo = Math.round(Number(value) / 2) * 2
+                                                    if (Math.abs(nuevo - raiz.barraGrosor) >= 2)
+                                                        raiz.fijarBarraGrosor(nuevo)
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            Layout.preferredWidth: 44
+                                            horizontalAlignment: Text.AlignRight
+                                            text: Math.round(sliderGrosorBarra.value) + " px"
+                                            color: Paleta.primary
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(10)
+                                            font.bold: true
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: "Waybar reserva su hueco automáticamente: Hyprland recoloca ventanas, mitades y flotantes, y mako cambia su anclaje para no solaparse."
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -7054,7 +7255,7 @@ PanelWindow {
                     text: raiz.vista === "atajos"
                           ? "Atajos guardados en ~/.config/hypr/atajos_usuario.lua y atajos_custom.lua · Esc vuelve al panel · clic en el fondo cierra"
                           : (raiz.vista === "ajustes"
-                             ? "Perfiles y ajustes guardados en ~/.config/hypr/ajustes_usuario.lua · Esc vuelve al panel · clic en el fondo cierra"
+                             ? "Perfiles, barra y ajustes guardados en ~/.config/hypr/ · Esc vuelve al panel · clic en el fondo cierra"
                              : (raiz.vista === "temas"
                                 ? "Tema guardado en ~/.config/hypr/tema_usuario.json · Esc vuelve al panel · clic en el fondo cierra"
                                 : (raiz.vista === "red"

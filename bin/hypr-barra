@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Configura la posición y el grosor de Waybar y adapta Waybar y mako.
+
+Posiciones: arriba (top), abajo (bottom), izquierda (left), derecha (right).
+El estado se guarda en ~/.config/hypr/barra_usuario.json y se reaplica tras
+matugen o una reinstalación con --sync.
+
+Uso:
+  hypr-barra --list
+  hypr-barra --set-posicion top|bottom|left|right [--no-reload]
+  hypr-barra --set-grosor N [--no-reload]
+  hypr-barra --sync [--no-reload]
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG_DIR = HOME / ".config"
+WAYBAR_CONFIG = CONFIG_DIR / "waybar" / "config.jsonc"
+MAKO_CONFIG = CONFIG_DIR / "mako" / "config"
+STATE = CONFIG_DIR / "hypr" / "barra_usuario.json"
+SYSTEMCTL = shutil.which("systemctl") or "/usr/bin/systemctl"
+MAKOCTL = shutil.which("makoctl")
+
+POSICIONES = [
+    ("top", "Arriba"),
+    ("bottom", "Abajo"),
+    ("left", "Izquierda"),
+    ("right", "Derecha"),
+]
+POSICIONES_VALIDAS = {p[0] for p in POSICIONES}
+GROSOR_MIN_HORIZONTAL, GROSOR_MIN_LATERAL = 28, 68
+GROSOR_MIN, GROSOR_MAX, GROSOR_DEFECTO = GROSOR_MIN_HORIZONTAL, 120, 44
+
+
+def _min_para(posicion: str) -> int:
+    return GROSOR_MIN_LATERAL if posicion in ("left", "right") else GROSOR_MIN_HORIZONTAL
+
+
+def _json(datos: dict, code: int = 0) -> int:
+    print(json.dumps(datos, ensure_ascii=False))
+    return code
+
+
+def leer_estado() -> dict:
+    datos = {
+        "posicion": "top",
+        "grosor_horizontal": GROSOR_DEFECTO,
+        "grosor_vertical": GROSOR_MIN_LATERAL,
+    }
+    try:
+        cargado = json.loads(STATE.read_text(encoding="utf-8"))
+        if isinstance(cargado, dict):
+            pos = str(cargado.get("posicion", "top"))
+            if pos in POSICIONES_VALIDAS:
+                datos["posicion"] = pos
+            if "grosor_horizontal" in cargado or "grosor_vertical" in cargado:
+                try:
+                    h = int(cargado.get("grosor_horizontal", GROSOR_DEFECTO))
+                    v = int(cargado.get("grosor_vertical", GROSOR_MIN_LATERAL))
+                    if GROSOR_MIN_HORIZONTAL <= h <= GROSOR_MAX:
+                        datos["grosor_horizontal"] = h
+                    if GROSOR_MIN_LATERAL <= v <= GROSOR_MAX:
+                        datos["grosor_vertical"] = v
+                except (TypeError, ValueError):
+                    pass
+            else:
+                try:
+                    g = int(cargado.get("grosor", GROSOR_DEFECTO))
+                    if GROSOR_MIN_HORIZONTAL <= g <= GROSOR_MAX:
+                        datos["grosor_horizontal"] = g
+                    if GROSOR_MIN_LATERAL <= g <= GROSOR_MAX:
+                        datos["grosor_vertical"] = g
+                except (TypeError, ValueError):
+                    pass
+    except (OSError, ValueError):
+        pass
+    return datos
+
+
+def grosor_actual(estado: dict) -> int:
+    if estado["posicion"] in ("left", "right"):
+        return int(estado["grosor_vertical"])
+    return int(estado["grosor_horizontal"])
+
+
+def escribir_estado(estado: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({
+        "posicion": estado["posicion"],
+        "grosor_horizontal": int(estado["grosor_horizontal"]),
+        "grosor_vertical": int(estado["grosor_vertical"]),
+    }, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(STATE)
+
+
+def _escribir_si_cambia(ruta: Path, texto: str) -> bool:
+    try:
+        if ruta.exists() and ruta.read_text(encoding="utf-8") == texto:
+            return False
+        tmp = ruta.with_suffix(ruta.suffix + ".tmp")
+        tmp.write_text(texto, encoding="utf-8")
+        tmp.replace(ruta)
+        return True
+    except OSError:
+        return False
+
+
+def aplicar_waybar(texto: str, posicion: str, grosor: int) -> str:
+    texto = re.sub(r'("position"\s*:\s*)"(?:top|bottom|left|right)"',
+                   lambda m: m.group(1) + '"' + posicion + '"', texto, count=1)
+    lineas = texto.splitlines()
+    salida: list[str] = []
+    pos_idx: int | None = None
+    en_cabecera = True
+    for linea in lineas:
+        if en_cabecera and '"modules-left"' in linea:
+            en_cabecera = False
+        if en_cabecera and re.match(r'^\s*"(?:height|width)"\s*:\s*\d+\s*,?\s*$', linea):
+            continue
+        salida.append(linea)
+        if re.match(r'^\s*"position"\s*:', linea):
+            pos_idx = len(salida) - 1
+    if pos_idx is not None:
+        if not salida[pos_idx].rstrip().endswith(","):
+            salida[pos_idx] = salida[pos_idx].rstrip() + ","
+        indent = re.match(r"^(\s*)", salida[pos_idx]).group(1)
+        clave = "height" if posicion in ("top", "bottom") else "width"
+        salida.insert(pos_idx + 1, f'{indent}"{clave}": {grosor},')
+    final = "\n".join(salida)
+    if texto.endswith("\n"):
+        final += "\n"
+    return final
+
+
+def aplicar_mako(texto: str, posicion: str, grosor: int) -> str:
+    margen = grosor + 10
+    if posicion == "top":
+        anchor, margin = "top-right", f"{margen},12,12,12"
+    elif posicion == "bottom":
+        anchor, margin = "bottom-right", f"12,12,{margen},12"
+    elif posicion == "left":
+        anchor, margin = "top-right", "12,12,12,12"
+    else:  # right
+        anchor, margin = "top-left", f"12,12,12,{margen}"
+    lineas = texto.splitlines()
+    salida: list[str] = []
+    tiene_anchor = tiene_margin = False
+    for linea in lineas:
+        if re.match(r"^anchor\s*=", linea):
+            salida.append(f"anchor={anchor}")
+            tiene_anchor = True
+        elif re.match(r"^margin\s*=", linea):
+            salida.append(f"margin={margin}")
+            tiene_margin = True
+        else:
+            salida.append(linea)
+    if not tiene_anchor:
+        salida.append(f"anchor={anchor}")
+    if not tiene_margin:
+        salida.append(f"margin={margin}")
+    final = "\n".join(salida)
+    if texto.endswith("\n"):
+        final += "\n"
+    return final
+
+
+def _aplicar_archivos(posicion: str, grosor: int) -> tuple[bool, bool]:
+    cambio_waybar = False
+    cambio_mako = False
+    if WAYBAR_CONFIG.exists():
+        try:
+            original = WAYBAR_CONFIG.read_text(encoding="utf-8")
+            nuevo = aplicar_waybar(original, posicion, grosor)
+            cambio_waybar = _escribir_si_cambia(WAYBAR_CONFIG, nuevo)
+        except OSError:
+            pass
+    if MAKO_CONFIG.exists():
+        try:
+            original = MAKO_CONFIG.read_text(encoding="utf-8")
+            nuevo = aplicar_mako(original, posicion, grosor)
+            cambio_mako = _escribir_si_cambia(MAKO_CONFIG, nuevo)
+        except OSError:
+            pass
+    return cambio_waybar, cambio_mako
+
+
+def _reiniciar_waybar() -> bool:
+    try:
+        subprocess.run([SYSTEMCTL, "--user", "reset-failed", "waybar"],
+                       capture_output=True, text=True, timeout=4)
+        r = subprocess.run([SYSTEMCTL, "--user", "restart", "waybar"],
+                           capture_output=True, text=True, timeout=8)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _recargar_mako() -> bool:
+    if not MAKOCTL:
+        return False
+    try:
+        r = subprocess.run([MAKOCTL, "reload"], capture_output=True, text=True, timeout=4)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _mensaje_posicion(posicion: str) -> str:
+    return {
+        "top": "Barra movida arriba",
+        "bottom": "Barra movida abajo",
+        "left": "Barra movida a la izquierda",
+        "right": "Barra movida a la derecha",
+    }.get(posicion, "Posición aplicada")
+
+
+def _aplicar_y_recargar(posicion: str, grosor: int, recargar: bool, mensaje: str) -> int:
+    cambio_waybar, cambio_mako = _aplicar_archivos(posicion, grosor)
+    waybar_ok = True
+    mako_ok = True
+    if recargar:
+        if cambio_waybar:
+            waybar_ok = _reiniciar_waybar()
+        if cambio_mako:
+            mako_ok = _recargar_mako()
+    return _json({
+        "ok": True,
+        "mensaje": mensaje,
+        "posicion": posicion,
+        "grosor": grosor,
+        "waybar_recargado": waybar_ok,
+        "mako_recargado": mako_ok,
+        "cambios": {"waybar": cambio_waybar, "mako": cambio_mako},
+    })
+
+
+def listar() -> int:
+    estado = leer_estado()
+    pos = estado["posicion"]
+    return _json({
+        "ok": True,
+        "posicion": pos,
+        "grosor": grosor_actual(estado),
+        "posiciones": [[p, n] for p, n in POSICIONES],
+        "grosor_min": _min_para(pos),
+        "grosor_max": GROSOR_MAX,
+    })
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    no_reload = "--no-reload" in args
+    if no_reload:
+        args = [a for a in args if a != "--no-reload"]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    cmd = args[0]
+    estado = leer_estado()
+    if cmd == "--list":
+        return listar()
+    if cmd in ("--set-posicion", "--posicion"):
+        if len(args) < 2 or args[1] not in POSICIONES_VALIDAS:
+            return _json({"ok": False, "error": "Uso: hypr-barra --set-posicion top|bottom|left|right"}, 2)
+        pos = args[1]
+        estado["posicion"] = pos
+        grosor = grosor_actual(estado)
+        escribir_estado(estado)
+        return _aplicar_y_recargar(pos, grosor, not no_reload, _mensaje_posicion(pos))
+    if cmd in ("--set-grosor", "--grosor"):
+        if len(args) < 2:
+            return _json({"ok": False, "error": "Uso: hypr-barra --set-grosor N"}, 2)
+        try:
+            grosor = int(float(args[1]))
+        except ValueError:
+            return _json({"ok": False, "error": "El grosor debe ser un número entero"}, 2)
+        minimo = _min_para(estado["posicion"])
+        if not (minimo <= grosor <= GROSOR_MAX):
+            return _json({"ok": False, "error": f"El grosor debe estar entre {minimo} y {GROSOR_MAX} px"}, 2)
+        if estado["posicion"] in ("left", "right"):
+            estado["grosor_vertical"] = grosor
+        else:
+            estado["grosor_horizontal"] = grosor
+        escribir_estado(estado)
+        return _aplicar_y_recargar(estado["posicion"], grosor, not no_reload,
+                                   f"Grosor de barra: {grosor} px")
+    if cmd == "--sync":
+        return _aplicar_y_recargar(estado["posicion"], grosor_actual(estado), not no_reload,
+                                   "Barra sincronizada")
+    return _json({"ok": False, "error": f"Opción desconocida: {cmd}"}, 2)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

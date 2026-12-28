@@ -14,7 +14,7 @@ post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/d
 [templates.mako]
 input_path = "@HOME@/.config/matugen/templates/mako.conf"
 output_path = "@HOME@/.config/mako/config"
-post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true; (command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && makoctl reload) >/dev/null 2>&1 || true"
+post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true; @HOME@/.local/bin/hypr-barra --sync >/dev/null 2>&1 || true; (command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && makoctl reload) >/dev/null 2>&1 || true"
 
 [templates.hyprland]
 input_path = "@HOME@/.config/matugen/templates/hypr-colores.lua"

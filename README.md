@@ -85,7 +85,7 @@ Al entrar en Hyprland:
   (`hypr-screenshot`), red y Bluetooth (`hypr-network-menu`, `hypr-red-bt`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
   (`hypr-notificaciones`), inhibidor (`hypr-idle`), rendimiento (`hypr-rendimiento` y
-  `hypr_nvml.py`), bienvenida/overview/panel/ayuda, gestor de
+  `hypr_nvml.py`, `hypr-barra`), bienvenida/overview/panel/ayuda, gestor de
   ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
   (`hyprlauncher-menu`). La extensión `src/wofi-scroll.c` se compila al instalar en
   `~/.local/bin/hypr-wofi-scroll.so` y hace que la rueda del ratón mueva la selección
@@ -121,6 +121,13 @@ Al entrar en Hyprland:
   de teclado y opciones XKB. Se aplica con `hyprctl reload` y revierte si hay
   errores; los perfiles se definen de forma declarativa (`PERFILES`) y se aplican
   con `hypr-ajustes --perfil ID`.
+- **Barra configurable (`hypr-barra`):** panel «Ajustes» → **Barra (Waybar)**
+  para moverla a **arriba, abajo, izquierda o derecha** y ajustar su grosor
+  (28–120 px; 68 px mínimo en lateral). Hyprland reserva el hueco y adapta
+  ventanas/mitades, la plantilla CSS de Waybar tiene reglas para laterales y
+  mako reancla sus notificaciones. Estado en
+  `~/.config/hypr/barra_usuario.json`; CLI `hypr-barra --set-posicion`,
+  `--set-grosor`, `--list`, `--sync`.
 - **Menú de apps:** iconos de categoría 64×64 con glifo Nerd Font centrado y
   colores de la paleta matugen actual; se regeneran solos al cambiar el tema.
   Incluye una categoría **Configuración** con accesos directos al panel de control,

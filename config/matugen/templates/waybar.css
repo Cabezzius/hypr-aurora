@@ -241,3 +241,97 @@ window#waybar {
 #network.disabled {
     color: @secondary;
 }
+
+/* ---------- Barra inferior ---------- */
+window#waybar.bottom .modules-left,
+window#waybar.bottom .modules-center,
+window#waybar.bottom .modules-right {
+    margin: 0 6px 6px 6px;
+}
+
+/* ---------- Barra lateral (izquierda / derecha) ---------- */
+window#waybar.left .modules-left,
+window#waybar.left .modules-center,
+window#waybar.left .modules-right,
+window#waybar.right .modules-left,
+window#waybar.right .modules-center,
+window#waybar.right .modules-right {
+    padding: 4px 2px;
+    margin: 4px 4px 0 4px;
+}
+window#waybar.left .modules-center,
+window#waybar.right .modules-center {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+}
+window#waybar.left #mpris,
+window#waybar.right #mpris {
+    background: alpha(@surface_lowest, 0.86);
+    border: 1px solid alpha(@primary, 0.16);
+    border-radius: 14px;
+    box-shadow: 0 4px 14px alpha(@surface_lowest, 0.55);
+    padding: 6px 2px;
+    margin: 4px 4px 0 4px;
+}
+window#waybar.left #mpris.stopped,
+window#waybar.right #mpris.stopped {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+}
+window#waybar.left label,
+window#waybar.right label {
+    font-size: 11px;
+}
+window#waybar.left #custom-launcher,
+window#waybar.right #custom-launcher {
+    font-size: 15px;
+}
+window#waybar.left #workspaces button,
+window#waybar.right #workspaces button {
+    padding: 3px 1px;
+    margin: 1px 0;
+}
+window#waybar.left #bluetooth,
+window#waybar.left #cpu,
+window#waybar.left #memory,
+window#waybar.left #temperature,
+window#waybar.left #custom-brightness,
+window#waybar.left #custom-gpu,
+window#waybar.left #network,
+window#waybar.left #wireplumber,
+window#waybar.left #custom-mic,
+window#waybar.left #custom-idle,
+window#waybar.left #custom-notif,
+window#waybar.left #custom-dnd,
+window#waybar.left #clock,
+window#waybar.left #custom-power,
+window#waybar.right #bluetooth,
+window#waybar.right #cpu,
+window#waybar.right #memory,
+window#waybar.right #temperature,
+window#waybar.right #custom-brightness,
+window#waybar.right #custom-gpu,
+window#waybar.right #network,
+window#waybar.right #wireplumber,
+window#waybar.right #custom-mic,
+window#waybar.right #custom-idle,
+window#waybar.right #custom-notif,
+window#waybar.right #custom-dnd,
+window#waybar.right #clock,
+window#waybar.right #custom-power {
+    padding: 2px 2px;
+    margin: 0;
+}
+window#waybar.left #window,
+window#waybar.right #window,
+window#waybar.left #mpris,
+window#waybar.right #mpris {
+    font-size: 10px;
+    padding: 1px 0;
+}

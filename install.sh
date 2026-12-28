@@ -231,6 +231,11 @@ if [[ -f "$CONFIG_DIR/hypr/tema_usuario.json" ]]; then
 else
     copy_file "$REPO_DIR/config/hypr/tema_usuario.json" "$CONFIG_DIR/hypr/tema_usuario.json" 644
 fi
+if [[ -f "$CONFIG_DIR/hypr/barra_usuario.json" ]]; then
+    log "Se conserva tu configuración de la barra: ~/.config/hypr/barra_usuario.json"
+else
+    copy_file "$REPO_DIR/config/hypr/barra_usuario.json" "$CONFIG_DIR/hypr/barra_usuario.json" 644
+fi
 render_file "$REPO_DIR/config/waybar/config.jsonc"  "$CONFIG_DIR/waybar/config.jsonc"  644
 render_file "$REPO_DIR/config/wofi/hypr-menu.conf"  "$CONFIG_DIR/wofi/hypr-menu.conf"  644
 render_file "$REPO_DIR/config/matugen/config.toml"  "$CONFIG_DIR/matugen/config.toml"  644
@@ -258,6 +263,9 @@ for src in "$REPO_DIR"/bin/*; do
     copy_file "$src" "$BIN_DIR/$(basename "$src")" 755
 done
 shopt -u nullglob
+if [[ $DRY_RUN -eq 0 && -x "$BIN_DIR/hypr-barra" ]]; then
+    "$BIN_DIR/hypr-barra" --sync --no-reload >/dev/null 2>&1 || true
+fi
 
 # ---------- Extensión de wofi: rueda mueve la selección y clic activa ----------
 WOFI_SCROLL_SRC="$REPO_DIR/src/wofi-scroll.c"
