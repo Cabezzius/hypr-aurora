@@ -30,7 +30,12 @@ DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", str(HOME / ".local" / "share"))
 CACHE_FILE = DATA_HOME / "hyprlauncher" / "desktop.cache"
 VOLVER = "Volver"
 TODAS = "Todas las aplicaciones"
-MAX_RECIENTES = 15
+MAX_RECIENTES = 20
+# Altura adaptable de los menús: filas visibles según el monitor, sin recortar
+# las listas largas a un número fijo de elementos.
+ALTO_FILA = 30
+MAX_LINEAS = 24
+MIN_LINEAS = 8
 
 # Interfaz: wofi con iconos (estética Hyprland vía CSS) y hyprlauncher como reserva
 WOFI = shutil.which("wofi")
@@ -716,11 +721,40 @@ def _entorno_wofi() -> dict[str, str]:
     return entorno
 
 
-def _ejecutar_wofi(lineas: list[str], prompt: str) -> str | None:
+def _alto_monitor() -> int:
+    """Altura en píxeles del monitor enfocado (1080 si no se puede averiguar)."""
+    monitores = _hyprctl_json("monitors")
+    if isinstance(monitores, list):
+        for m in monitores:
+            if isinstance(m, dict) and m.get("focused"):
+                alto = int(m.get("height") or 0)
+                if alto > 0:
+                    return alto
+        for m in monitores:
+            if isinstance(m, dict):
+                alto = int(m.get("height") or 0)
+                if alto > 0:
+                    return alto
+    return 1080
+
+
+def _lineas_visibles(total: int) -> int:
+    """Número de filas que muestra el menú.
+
+    La ventana crece con la lista: caben tantas filas como quepan en el monitor
+    (hasta un máximo cómodo) y nunca menos de las que hay, de modo que las
+    listas largas no quedan recortadas a un número fijo de elementos.
+    """
+    alto = _alto_monitor()
+    maximo = max(MIN_LINEAS, min(MAX_LINEAS, (alto - 120) // ALTO_FILA))
+    return max(MIN_LINEAS, min(max(total, MIN_LINEAS), maximo))
+
+
+def _ejecutar_wofi(lineas: list[str], prompt: str, visibles: int) -> str | None:
     """Lanza wofi como ventana normal, la enfoca e instala la detección de clic fuera."""
     try:
         proceso = subprocess.Popen(
-            [WOFI, "--conf", str(WOFI_CONF), "--prompt", prompt],
+            [WOFI, "--conf", str(WOFI_CONF), "--prompt", prompt, "--lines", str(visibles)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, env=_entorno_wofi(),
         )
@@ -784,7 +818,7 @@ def _elegir_wofi(opciones: list[tuple[str, Path | None]], prompt: str) -> str | 
     if follow_original is not None:
         _set_follow_mouse(0)
     try:
-        return _ejecutar_wofi(lineas, prompt)
+        return _ejecutar_wofi(lineas, prompt, _lineas_visibles(len(opciones)))
     finally:
         _quitar_bind_click()
         if follow_original is not None:

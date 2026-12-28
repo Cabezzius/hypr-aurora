@@ -163,6 +163,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 - Categorías: Recientes (según caché de hyprlauncher), **Configuración**, Desarrollo, Juegos, Gráficos, Multimedia, Oficina, Internet, Sistema, Utilidades, Otros y Todas las aplicaciones.
 - La categoría **Configuración** ofrece accesos directos al panel de control de Hyprland: **Panel de control de Hyprland** (`hypr-panel open`), **Atajos de teclado** (`hypr-panel atajos`), **Ajustes del escritorio** (`hypr-panel ajustes`), **Temas y fondos** (`hypr-panel temas`), **Colores del tema** (`hypr-panel colores`), **Red y Bluetooth** (`hypr-panel red`), **Notificaciones** (`hypr-panel notificaciones`), **Portapapeles** (`hyprlauncher-menu --clipboard`) y **Bienvenida y guía de inicio** (`hypr-bienvenida open`).
 - Listas ordenadas alfabéticamente; «Volver» para regresar; si hay más de 45 apps se dividen en rangos (Todas → A–N / O–Z).
+- **La ventana crece con la lista**: el número de filas visibles se calcula según el monitor (hasta 24 filas, mínimo 8), de modo que las listas largas (portapapeles, fondos, categorías con muchas apps) no quedan recortadas a un número fijo de elementos. Si aun así hay más elementos de los que caben, se llega con la rueda del ratón o con las flechas del teclado y `Esc`/clic fuera cierra.
 - Se escribe para filtrar, `Enter`/clic para lanzar, `Esc` o **clic fuera** para cerrar. El clic fuera da el foco a la ventana pulsada.
 - Mientras el menú está abierto se pone `follow_mouse=0` temporalmente y se instala un bind no consumible de clic izquierdo; al cerrar se restaura todo.
 - Si un archivo `.desktop` no tiene icono propio, se usa la ficha genérica (`cat-generica.png`).
@@ -201,6 +202,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 
 ### Historial del portapapeles (`SUPER+SHIFT+V` o menú → Configuración → Portapapeles)
 - `~/.local/bin/hyprlauncher-menu --clipboard` lista `cliphist list` en el mismo wofi estilizado, con icono de Oficina para texto y de Gráficos para imágenes/binarios. Se abre con `SUPER+SHIFT+V` o desde el menú de aplicaciones (`SUPER+ALT+R`) → **Configuración** → **Portapapeles**.
+- La ventana se abre con tantas filas como quepan en el monitor, así que se ve todo el historial (o casi todo) sin desplazamiento.
 - Se filtra escribiendo; `Enter`/clic decodifica la entrada (`cliphist decode <id>`) y la copia con `wl-copy`; `Esc`/clic fuera cierra.
 - Los vigilantes `wl-paste --type text|image --watch cliphist store` se lanzan en el autostart de Hyprland.
 
