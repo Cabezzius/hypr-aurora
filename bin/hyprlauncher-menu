@@ -220,23 +220,29 @@ def apps_configuracion() -> list[dict]:
     if not panel.exists():
         return []
     base = str(panel)
+    bienvenida = str(panel.parent / "hypr-bienvenida")
+    if not Path(bienvenida).exists():
+        encontrada = shutil.which("hypr-bienvenida")
+        if encontrada:
+            bienvenida = encontrada
     entradas = [
-        ("hypr-panel", "Panel de control de Hyprland", "Configuración del escritorio", "open", "preferences-system"),
-        ("hypr-panel-atajos", "Atajos de teclado", "Editor gráfico de atajos", "atajos", "preferences-desktop-keyboard"),
-        ("hypr-panel-ajustes", "Ajustes del escritorio", "Apariencia, layout y teclado", "ajustes", "preferences-system"),
-        ("hypr-panel-temas", "Temas y fondos", "Fondos, colores y rotación", "temas", "preferences-desktop-theme"),
-        ("hypr-panel-red", "Red y Bluetooth", "Wi-Fi, conexiones y Bluetooth", "red", "preferences-system-network"),
-        ("hypr-panel-notificaciones", "Notificaciones", "Historial de notificaciones", "notificaciones", "dialog-information"),
+        ("hypr-panel", "Panel de control de Hyprland", "Configuración del escritorio", base, "open", "preferences-system"),
+        ("hypr-panel-atajos", "Atajos de teclado", "Editor gráfico de atajos", base, "atajos", "preferences-desktop-keyboard"),
+        ("hypr-panel-ajustes", "Ajustes del escritorio", "Apariencia, layout y teclado", base, "ajustes", "preferences-system"),
+        ("hypr-panel-temas", "Temas y fondos", "Fondos, colores y rotación", base, "temas", "preferences-desktop-theme"),
+        ("hypr-panel-red", "Red y Bluetooth", "Wi-Fi, conexiones y Bluetooth", base, "red", "preferences-system-network"),
+        ("hypr-panel-notificaciones", "Notificaciones", "Historial de notificaciones", base, "notificaciones", "dialog-information"),
+        ("hypr-bienvenida", "Bienvenida y guía de inicio", "Primeros pasos y atajos básicos", bienvenida, "open", "help-contents"),
     ]
     salida: list[dict] = []
-    for stem, nombre, generico, accion, icono in entradas:
+    for stem, nombre, generico, binario, accion, icono in entradas:
         salida.append({
             "stem": stem,
             "desktop_path": str(HOME / ".local" / "share" / "applications" / f"{stem}.desktop"),
             "raw_name": nombre,
             "name": nombre,
             "generic": generico,
-            "exec": shlex.join([base, accion]),
+            "exec": shlex.join([binario, accion]),
             "icon": icono,
             "path": "",
             "wm_class": "",

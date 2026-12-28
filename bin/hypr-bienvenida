@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""Ventana de bienvenida dinámica de hypr-aurora.
+
+Muestra un resumen del escritorio y los primeros pasos usando datos reales:
+atajos actuales, tema, fondos, monitor, audio, red, layout y estado del sistema.
+
+Uso: hypr-bienvenida [toggle|open|close|status|--start|--restart|--datos|--auto|--reset]
+  --auto    Abre la bienvenida solo una vez (primera sesión tras instalar)
+  --datos   Imprime en JSON los datos dinámicos que muestra la ventana
+  --reset   Borra la marca de «ya vista» para que --auto vuelva a mostrarla
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG_DIR = HOME / ".config" / "hypr"
+MARCADOR = CONFIG_DIR / ".bienvenida_vista"
+BIN_DIR = Path(__file__).resolve().parent
+QS = shutil.which("qs") or shutil.which("quickshell") or "/usr/bin/qs"
+CONFIG = "bienvenida"
+TARGET = "bienvenida"
+
+MESES = [
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+]
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+def _preparar_entorno() -> None:
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    os.environ.setdefault("XDG_RUNTIME_DIR", runtime)
+    if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        try:
+            dirs = sorted(
+                (p for p in Path(runtime, "hypr").glob("*/") if p.is_dir()),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+        except OSError:
+            dirs = []
+        for d in dirs:
+            if (d / ".socket.sock").exists():
+                os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = d.name
+                break
+    if not os.environ.get("WAYLAND_DISPLAY"):
+        try:
+            for w in sorted(Path(runtime).glob("wayland-*")):
+                try:
+                    if stat.S_ISSOCK(w.stat().st_mode):
+                        os.environ["WAYLAND_DISPLAY"] = w.name
+                        break
+                except OSError:
+                    continue
+        except OSError:
+            pass
+    bus = Path(runtime) / "bus"
+    if not os.environ.get("DBUS_SESSION_BUS_ADDRESS") and bus.exists():
+        os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={bus}"
+
+
+def _run(args: list[str], timeout: float = 3.0):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _json(args: list[str], timeout: float = 4.0):
+    r = _run(args, timeout=timeout)
+    if not r or r.returncode != 0 or not r.stdout.strip():
+        return None
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return None
+
+
+def _qs(args: list[str], timeout: float = 4.0):
+    try:
+        return subprocess.run([QS, *args], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _matar_instancia() -> None:
+    """Mata una instancia colgada de una sesión anterior para poder arrancar otra."""
+    try:
+        subprocess.run([QS, "kill", "-c", CONFIG], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        subprocess.run(["pkill", "-f", f"{os.path.basename(QS)} -n -c {CONFIG} -d"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _arrancar(forzar: bool = False) -> None:
+    if not forzar:
+        r = _qs(["ipc", "-c", CONFIG, "call", TARGET, "isOpen"], timeout=2.0)
+        if r and r.returncode == 0:
+            return
+        _matar_instancia()
+        time.sleep(0.05)
+    try:
+        subprocess.Popen([QS, "-n", "-c", CONFIG, "-d"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _accion(accion: str) -> int:
+    _arrancar()
+    for _ in range(40):
+        r = _qs(["ipc", "-c", CONFIG, "call", TARGET, accion])
+        if r and r.returncode == 0:
+            return 0
+        time.sleep(0.15)
+    return 1
+
+
+def _atajos() -> dict[str, dict]:
+    datos = _json([str(BIN_DIR / "hypr-atajos"), "--list"])
+    mapa: dict[str, dict] = {}
+    if isinstance(datos, list):
+        for a in datos:
+            if isinstance(a, dict) and a.get("id"):
+                mapa[str(a["id"])] = a
+    return mapa
+
+
+def _clave(mapa: dict[str, dict], ident: str) -> str:
+    a = mapa.get(ident) or {}
+    tecla = str(a.get("tecla") or "").strip()
+    return tecla
+
+
+def _bonita(tecla: str) -> str:
+    if not tecla:
+        return ""
+    return re.sub(r"\b(left|right|up|down)\b", lambda m: {
+        "left": "←", "right": "→", "up": "↑", "down": "↓",
+    }[m.group(1)], tecla)
+
+
+def _combinar_flechas(mapa: dict[str, dict], ids: list[str]) -> str:
+    claves = [_clave(mapa, i) for i in ids]
+    if not all(claves):
+        disponibles = [_bonita(c) for c in claves if c]
+        return " · ".join(disponibles)
+    patron = re.compile(r"^(.*?)\s*\+\s*(left|right|up|down)$", re.IGNORECASE)
+    prefijos: list[str] = []
+    for c in claves:
+        m = patron.match(c.strip())
+        if not m:
+            return " · ".join(_bonita(c) for c in claves)
+        prefijos.append(m.group(1).strip())
+    if len(set(prefijos)) == 1:
+        return f"{prefijos[0]} + ←/→/↑/↓"
+    return " · ".join(_bonita(c) for c in claves)
+
+
+def _item(icono: str, titulo: str, tecla: str) -> dict:
+    tecla = _bonita(tecla)
+    return {"icono": icono, "titulo": titulo, "tecla": tecla, "asignado": bool(tecla)}
+
+
+def _datos() -> dict:
+    _preparar_entorno()
+    ahora = datetime.now()
+    hora = ahora.hour
+    if 6 <= hora < 12:
+        saludo = "Buenos días"
+    elif 12 <= hora < 20:
+        saludo = "Buenas tardes"
+    else:
+        saludo = "Buenas noches"
+    fecha = f"{DIAS[ahora.weekday()]}, {ahora.day} de {MESES[ahora.month - 1]} de {ahora.year}"
+    usuario = os.environ.get("USER") or Path.home().name
+
+    version = "Hyprland"
+    r = _run(["hyprctl", "version"])
+    if r and r.returncode == 0:
+        m = re.search(r"Hyprland\s+([0-9][^\s]*)", r.stdout)
+        if m:
+            version = f"Hyprland {m.group(1)}"
+
+    panel_data = _json([str(BIN_DIR / "hypr-panel-data")], timeout=5) or {}
+    mon = panel_data.get("monitor") or {}
+    monitor_txt = " ".join(x for x in (mon.get("name"), mon.get("mode")) if x) or "Monitor no detectado"
+    resumen = f"{version} · {monitor_txt}"
+
+    wall = _json([str(BIN_DIR / "hypr-wallpaper"), "--list"]) or {}
+    fondos = wall.get("fondos") if isinstance(wall.get("fondos"), list) else []
+    actual_txt = str(wall.get("actual") or "")
+    actual = Path(actual_txt).name if actual_txt else "—"
+    tema = wall.get("tema") if isinstance(wall.get("tema"), dict) else {}
+    rot = wall.get("rotacion") if isinstance(wall.get("rotacion"), dict) else {}
+
+    paleta_id = str(tema.get("paleta") or "auto")
+    if paleta_id == "auto":
+        paleta_nombre = "Automática (fondo)"
+    else:
+        paleta_nombre = paleta_id
+        for p in wall.get("paletas") or []:
+            if isinstance(p, dict) and p.get("id") == paleta_id:
+                paleta_nombre = str(p.get("nombre") or paleta_id)
+                break
+    esquema_id = str(tema.get("esquema") or "scheme-tonal-spot")
+    esquema_nombre = esquema_id
+    for e in wall.get("esquemas") or []:
+        if isinstance(e, list) and len(e) >= 2 and e[0] == esquema_id:
+            esquema_nombre = str(e[1])
+            break
+    modo_id = str(tema.get("modo") or "dark")
+    modo_nombre = {"dark": "Oscuro", "light": "Claro", "smart": "Automático"}.get(modo_id, modo_id)
+
+    ajustes = _json([str(BIN_DIR / "hypr-ajustes"), "--list"]) or {}
+    valores_aj = ajustes.get("valores") if isinstance(ajustes.get("valores"), dict) else {}
+    fuente = str(valores_aj.get("fuente") or "JetBrainsMono Nerd Font")
+    try:
+        escala = float(valores_aj.get("escala_fuente", 1.0))
+    except (TypeError, ValueError):
+        escala = 1.0
+
+    ws = _json(["hyprctl", "-j", "activeworkspace"]) or {}
+    layout_raw = str(ws.get("tiledLayout") or "dwindle").lower()
+    layout_nombre = {"dwindle": "Dwindle", "master": "Master", "scrolling": "Scrolling"}.get(layout_raw, layout_raw)
+    ws_id = ws.get("id", "—")
+    ws_windows = ws.get("windows", 0)
+
+    audio = panel_data.get("audio") if isinstance(panel_data.get("audio"), dict) else {}
+    sinks = audio.get("sinks") if isinstance(audio.get("sinks"), list) else []
+    sink = audio.get("sink") if isinstance(audio.get("sink"), dict) else {}
+    if sink:
+        icono_audio = "󰝟" if sink.get("mute") else "󰕾"
+        valor_audio = str(sink.get("desc") or "Salida de audio")
+        detalle_audio = f"Volumen {sink.get('vol', 0)}%"
+        if len(sinks) > 1:
+            detalle_audio = f"{len(sinks)} salidas · " + detalle_audio
+    else:
+        icono_audio = "󰝟"
+        valor_audio = "Sin salida de audio"
+        detalle_audio = "Conecta un dispositivo de audio"
+
+    net = panel_data.get("network") if isinstance(panel_data.get("network"), dict) else {}
+    if net.get("ifname"):
+        icono_red = "󰈀"
+        valor_red = f"{net.get('ifname')} · {net.get('ip', '—')}"
+        detalle_red = str(net.get("speed") or "Conectado")
+    else:
+        icono_red = "󰤭"
+        valor_red = "Sin conexión"
+        detalle_red = "Panel → Red/BT para configurar"
+
+    cpu = panel_data.get("cpu") if isinstance(panel_data.get("cpu"), dict) else {}
+    mem = panel_data.get("memory") if isinstance(panel_data.get("memory"), dict) else {}
+    uptime = str(panel_data.get("uptime") or "—")
+
+    tarjetas = [
+        {"icono": "󰏘", "titulo": "Tema", "valor": paleta_nombre,
+         "detalle": f"{esquema_nombre} · {modo_nombre}"},
+        {"icono": "󰉏", "titulo": "Fondos", "valor": f"{len(fondos)} fondos disponibles",
+         "detalle": f"{actual} · rotación {'activa cada ' + str(rot.get('minutos', '—')) + ' min' if rot.get('activo') else 'desactivada'}"},
+        {"icono": icono_audio, "titulo": "Audio", "valor": valor_audio, "detalle": detalle_audio},
+        {"icono": icono_red, "titulo": "Red", "valor": valor_red, "detalle": detalle_red},
+        {"icono": "󰍹", "titulo": "Layout", "valor": layout_nombre,
+         "detalle": f"Espacio {ws_id} · {ws_windows} ventana{'s' if ws_windows != 1 else ''}"},
+        {"icono": "󰍛", "titulo": "Sistema", "valor": f"CPU {cpu.get('usage', 0)}% · RAM {mem.get('pct', 0)}%",
+         "detalle": f"Encendido: {uptime}"},
+    ]
+
+    mapa = _atajos()
+    menu = _clave(mapa, "app_menu")
+    lanzador = _clave(mapa, "launcher")
+    terminal = _clave(mapa, "terminal")
+    archivos = _clave(mapa, "file_manager")
+    panel_tecla = _clave(mapa, "panel")
+    overview_tecla = _clave(mapa, "overview")
+    fondos_tecla = _clave(mapa, "wallpaper")
+    mixer_tecla = _clave(mapa, "mixer")
+    ayuda_tecla = _clave(mapa, "help")
+    lock_tecla = _clave(mapa, "lock")
+    close_tecla = _clave(mapa, "close")
+    layout_tecla = _clave(mapa, "layout_toggle_scrolling")
+    captura_tecla = _clave(mapa, "screenshot_region")
+    mover = _combinar_flechas(mapa, ["window_move_left", "window_move_right", "window_move_up", "window_move_down"])
+    foco = _combinar_flechas(mapa, ["focus_left", "focus_right", "focus_up", "focus_down"])
+
+    atajos = [
+        {"titulo": "Abrir y navegar", "icono": "󰍉", "items": [
+            _item("󰍉", "Menú de aplicaciones", menu),
+            _item("󰀻", "Lanzador rápido", lanzador),
+            _item("󰞷", "Terminal", terminal),
+            _item("󰉋", "Archivos", archivos),
+            _item("󰖯", "Overview", overview_tecla),
+        ]},
+        {"titulo": "Escritorio", "icono": "󰒓", "items": [
+            _item("󰒓", "Panel de control", panel_tecla),
+            _item("󰉏", "Fondos y temas", fondos_tecla),
+            _item("󰕾", "Mezclador de audio", mixer_tecla),
+            _item("󰋖", "Ayuda y atajos", ayuda_tecla),
+            _item("󰌾", "Bloquear pantalla", lock_tecla),
+        ]},
+        {"titulo": "Ventanas", "icono": "󰁁", "items": [
+            _item("󰁁", "Mover ventana", mover),
+            _item("󰆾", "Mover foco", foco),
+            _item("󰅖", "Cerrar ventana", close_tecla),
+            _item("󰔡", "Alternar layout", layout_tecla),
+            _item("󰹑", "Captura de región", captura_tecla),
+        ]},
+    ]
+
+    def con_tecla(tecla: str, texto: str) -> str:
+        return f"Pulsa {_bonita(tecla)} para {texto}" if tecla else texto.capitalize()
+
+    pasos = [
+        {"icono": "󰍉", "titulo": "Abre tus aplicaciones",
+         "detalle": con_tecla(menu, "abrir el menú por categorías") + ", o "
+                    + con_tecla(lanzador, "usar el lanzador rápido").replace("Pulsa ", "pulsa ")
+                    + f". También tienes {_bonita(terminal) or 'terminal'} y {_bonita(archivos) or 'archivos'}."},
+        {"icono": "󰒓", "titulo": "Controla tu escritorio",
+         "detalle": con_tecla(panel_tecla, "abrir el panel de control") + ": audio, brillo, atajos, temas y red. "
+                    + (f"Cambia el fondo con {_bonita(fondos_tecla)}." if fondos_tecla else "Cambia el fondo desde Panel → Temas.")},
+        {"icono": "󰁁", "titulo": "Organiza tus ventanas",
+         "detalle": (f"Mueve la ventana activa con {mover}; mueve el foco con {foco}." if mover or foco else "Usa el teclado o el ratón para organizar tus ventanas.")
+                    + (f" Cambia el layout con {_bonita(layout_tecla)}." if layout_tecla else "")},
+        {"icono": "󰋖", "titulo": "Aprende y personaliza",
+         "detalle": (f"Pulsa {_bonita(ayuda_tecla)} para abrir la ayuda completa. " if ayuda_tecla else "Pulsa F1 para abrir la ayuda completa. ")
+                    + "En Panel → Ajustes y Temas puedes dejar el escritorio a tu gusto."},
+    ]
+
+    if paleta_id != "auto":
+        consejo = "Tienes una paleta famosa fija: elige Automática en Panel → Temas para que los colores sigan al fondo."
+    elif rot.get("activo"):
+        consejo = f"Rotación activa: cada {rot.get('minutos', '—')} min cambiará el fondo y también los colores."
+    else:
+        consejo = "Activa la rotación automática en Panel → Temas para que el fondo y los colores cambien solos."
+
+    return {
+        "saludo": saludo,
+        "usuario": usuario,
+        "fecha": fecha,
+        "resumen": resumen,
+        "fuente": fuente,
+        "escala": max(0.8, min(1.3, escala)),
+        "pasos": pasos,
+        "tarjetas": tarjetas,
+        "atajos": atajos,
+        "consejo": consejo,
+    }
+
+
+def main() -> int:
+    arg = sys.argv[1].lower() if len(sys.argv) > 1 else "toggle"
+    if arg == "--datos":
+        print(json.dumps(_datos(), ensure_ascii=False))
+        return 0
+    if arg == "--reset":
+        try:
+            MARCADOR.unlink()
+        except OSError:
+            pass
+        return 0
+    if arg == "--auto":
+        if MARCADOR.exists():
+            return 0
+        try:
+            MARCADOR.parent.mkdir(parents=True, exist_ok=True)
+            MARCADOR.write_text(datetime.now().isoformat(timespec="seconds") + "\n", encoding="utf-8")
+        except OSError:
+            pass
+        return _accion("open")
+    if arg in ("--start", "start"):
+        _arrancar()
+        return 0
+    if arg in ("--restart", "restart"):
+        _matar_instancia()
+        time.sleep(0.25)
+        _arrancar(forzar=True)
+        return 0
+    if arg == "status":
+        r = _qs(["ipc", "-c", CONFIG, "call", TARGET, "isOpen"])
+        if r and r.returncode == 0:
+            print(r.stdout.strip())
+        else:
+            print("false")
+        return 0
+    accion = {"toggle": "toggle", "open": "open", "close": "close"}.get(arg, "toggle")
+    return _accion(accion)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

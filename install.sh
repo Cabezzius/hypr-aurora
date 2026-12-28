@@ -238,6 +238,7 @@ render_file "$REPO_DIR/config/quickshell/overview/shell.qml" "$CONFIG_DIR/quicks
 render_file "$REPO_DIR/config/quickshell/panel/shell.qml" "$CONFIG_DIR/quickshell/panel/shell.qml" 644
 copy_file   "$REPO_DIR/config/quickshell/panel/Deslizador.qml" "$CONFIG_DIR/quickshell/panel/Deslizador.qml" 644
 render_file "$REPO_DIR/config/quickshell/ayuda/shell.qml" "$CONFIG_DIR/quickshell/ayuda/shell.qml" 644
+render_file "$REPO_DIR/config/quickshell/bienvenida/shell.qml" "$CONFIG_DIR/quickshell/bienvenida/shell.qml" 644
 
 if [[ -d "$REPO_DIR/config/matugen/templates" ]]; then
     if [[ $DRY_RUN -eq 1 ]]; then
@@ -358,7 +359,8 @@ else
         "$CONFIG_DIR/hypr/hyprlock-colores.conf" \
         "$CONFIG_DIR/quickshell/overview/Colores.js" \
         "$CONFIG_DIR/quickshell/panel/Colores.js" \
-        "$CONFIG_DIR/quickshell/ayuda/Colores.js"; do
+        "$CONFIG_DIR/quickshell/ayuda/Colores.js" \
+        "$CONFIG_DIR/quickshell/bienvenida/Colores.js"; do
         if [[ ! -f "$f" ]]; then
             warn "No se generó: $f"
             faltan_gen=1

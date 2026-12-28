@@ -39,3 +39,8 @@ post_hook = "(command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2
 input_path = "@HOME@/.config/matugen/templates/quickshell-colores.js"
 output_path = "@HOME@/.config/quickshell/ayuda/Colores.js"
 post_hook = "(command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && @HOME@/.local/bin/hypr-ayuda --restart) >/dev/null 2>&1 || true"
+
+[templates.quickshell_bienvenida]
+input_path = "@HOME@/.config/matugen/templates/quickshell-colores.js"
+output_path = "@HOME@/.config/quickshell/bienvenida/Colores.js"
+post_hook = "(command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && @HOME@/.local/bin/hypr-bienvenida --restart) >/dev/null 2>&1 || true"

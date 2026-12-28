@@ -105,6 +105,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("@HOME@/.local/bin/hypr-overview --start")
     hl.exec_cmd("@HOME@/.local/bin/hypr-panel --start")
     hl.exec_cmd("@HOME@/.local/bin/hypr-ayuda --start")
+    hl.exec_cmd("@HOME@/.local/bin/hypr-bienvenida --auto")
 end)
 
 

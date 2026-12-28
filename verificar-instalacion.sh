@@ -86,7 +86,7 @@ else
 fi
 
 REQ_SCRIPTS=(
-    hypr-panel hypr-overview hypr-ayuda hypr-wallpaper hypr-atajos hypr-ajustes
+    hypr-bienvenida hypr-panel hypr-overview hypr-ayuda hypr-wallpaper hypr-atajos hypr-ajustes
     hypr-mixer hypr-red-bt hypr-notificaciones hyprlauncher-menu
     hypr-window-manager hypr-screenshot hypr-record hypr-dnd hypr-idle
     hypr-brightness hypr-gpu-info hypr-mic-status hypr-network-menu
@@ -117,6 +117,7 @@ REQ_FILES=(
     quickshell/overview/shell.qml quickshell/overview/Colores.js
     quickshell/panel/shell.qml quickshell/panel/Colores.js
     quickshell/ayuda/shell.qml quickshell/ayuda/Colores.js
+    quickshell/bienvenida/shell.qml quickshell/bienvenida/Colores.js
 )
 faltan=()
 for f in "${REQ_FILES[@]}"; do
@@ -324,6 +325,22 @@ if timeout 8 hypr-red-bt --list >"$TMP/red.json" 2>/dev/null \
     ok "hypr-red-bt --list devuelve estado de red/Bluetooth válido"
 else
     warn "hypr-red-bt --list no respondió (¿NetworkManager/BlueZ no están activos?)"
+fi
+
+if timeout 8 hypr-bienvenida --datos >"$TMP/bienvenida.json" 2>/dev/null \
+   && python3 - "$TMP/bienvenida.json" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    raise SystemExit(1)
+claves = ["saludo", "usuario", "fecha", "resumen", "pasos", "tarjetas", "atajos", "consejo"]
+raise SystemExit(0 if all(k in d for k in claves) and d.get("pasos") and d.get("tarjetas") and d.get("atajos") else 1)
+PY
+then
+    ok "hypr-bienvenida --datos genera la bienvenida dinámica"
+else
+    bad "hypr-bienvenida --datos no devolvió los datos esperados"
 fi
 
 echo
