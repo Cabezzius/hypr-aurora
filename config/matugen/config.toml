@@ -4,7 +4,7 @@ reload_apps = false
 [templates.waybar]
 input_path = "@HOME@/.config/matugen/templates/waybar.css"
 output_path = "@HOME@/.config/waybar/style.css"
-post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true; (command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && pkill -SIGUSR2 -x waybar) >/dev/null 2>&1 || true"
+post_hook = "@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-reload >/dev/null 2>&1 || true; @HOME@/.local/bin/hypr-barra --sync --no-reload >/dev/null 2>&1 || true; (command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && pkill -SIGUSR2 -x waybar) >/dev/null 2>&1 || true"
 
 [templates.wofi]
 input_path = "@HOME@/.config/matugen/templates/wofi.css"

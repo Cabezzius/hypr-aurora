@@ -1,5 +1,6 @@
 {
   "posicion": "top",
   "grosor_horizontal": 44,
-  "grosor_vertical": 68
+  "grosor_vertical": 68,
+  "opacidad": 0.86
 }

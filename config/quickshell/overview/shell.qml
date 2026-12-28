@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import "Colores.js" as Paleta
@@ -34,12 +35,23 @@ PanelWindow {
     property bool abierto: false
     property string hora: ""
     property string fecha: ""
+    property bool vistasPrevias: true
+    property int monitorAncho: 1920
+    property int monitorAlto: 1080
+    property int monitorX: 0
+    property int monitorY: 0
+    readonly property int anchoMiniatura: 278
+    readonly property int altoMiniatura: Math.max(120, Math.min(240, Math.round(anchoMiniatura * monitorAlto / Math.max(1, monitorAncho))))
 
     function actualizar() {
         procEspacios.running = false
         procEspacios.running = true
         procVentanas.running = false
         procVentanas.running = true
+        try {
+            Hyprland.refreshToplevels()
+        } catch (e) {
+        }
     }
 
     function reconstruir() {
@@ -56,6 +68,16 @@ PanelWindow {
                 porId[w.id] = { id: w.id, nombre: w.name || String(w.id), activo: false, ventanas: [] }
             porId[w.id].activo = !!w.active
         }
+        var mapaToplevels = {}
+        try {
+            var listaToplevels = (Hyprland.toplevels && Hyprland.toplevels.values) ? Hyprland.toplevels.values : []
+            for (var t = 0; t < listaToplevels.length; t++) {
+                var top = listaToplevels[t]
+                if (top && top.address)
+                    mapaToplevels[String(top.address).replace(/^0x/i, "")] = top
+            }
+        } catch (e) {
+        }
         for (var k = 0; k < raiz.ventanas.length; k++) {
             var c = raiz.ventanas[k]
             if (!c || c.mapped === false || c.hidden)
@@ -65,11 +87,19 @@ PanelWindow {
                 continue
             if (!porId[wid])
                 porId[wid] = { id: wid, nombre: String(wid), activo: false, ventanas: [] }
+            var pos = c.at || [0, 0]
+            var tam = c.size || [0, 0]
             porId[wid].ventanas.push({
                 direccion: c.address || "",
                 titulo: c.title || c.class || "Ventana",
                 clase: c.class || "",
-                activa: !!c.active
+                activa: !!c.active,
+                x: Number(pos[0] || 0),
+                y: Number(pos[1] || 0),
+                w: Number(tam[0] || 0),
+                h: Number(tam[1] || 0),
+                flotante: !!c.floating,
+                toplevel: mapaToplevels[String(c.address || "").replace(/^0x/i, "")] || null
             })
         }
         var ids = Object.keys(porId).map(function (x) { return parseInt(x, 10) })
@@ -87,6 +117,10 @@ PanelWindow {
         timerMatar.stop()
         raiz.abierto = true
         raiz.visible = true
+        procAjustes.running = false
+        procAjustes.running = true
+        procMonitores.running = false
+        procMonitores.running = true
         raiz.actualizar()
         // refrescar también tras un instante para captar el estado actual
         refrescoInicial.restart()
@@ -146,6 +180,41 @@ PanelWindow {
                     raiz.ventanas = []
                 }
                 raiz.reconstruir()
+            }
+        }
+    }
+
+    Process {
+        id: procAjustes
+        command: ["@HOME@/.local/bin/hypr-ajustes", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var d = JSON.parse(this.text)
+                    if (d && d.valores)
+                        raiz.vistasPrevias = d.valores.overview_vistas_previas !== false
+                } catch (e) {
+                }
+            }
+        }
+    }
+
+    Process {
+        id: procMonitores
+        command: ["hyprctl", "-j", "monitors"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var monitores = JSON.parse(this.text)
+                    if (monitores && monitores.length) {
+                        var m = monitores.find(function (x) { return x && x.focused }) || monitores[0]
+                        raiz.monitorAncho = Number(m.width || 1920)
+                        raiz.monitorAlto = Number(m.height || 1080)
+                        raiz.monitorX = Number(m.x || 0)
+                        raiz.monitorY = Number(m.y || 0)
+                    }
+                } catch (e) {
+                }
             }
         }
     }
@@ -280,7 +349,7 @@ PanelWindow {
                     font.letterSpacing: 2
                 }
                 Text {
-                    text: "Vista general de ventanas · Hyprland"
+                    text: raiz.vistasPrevias ? "Vista general en vivo de espacios y ventanas · Hyprland" : "Vista general de ventanas · Hyprland"
                     color: Paleta.onSurfaceVariant
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 13
@@ -389,7 +458,7 @@ PanelWindow {
                     property var espacio: modelData
                     property int numVentanas: Math.max(1, espacio.ventanas.length)
                     width: 310
-                    height: 78 + numVentanas * 50 + 16
+                    height: raiz.vistasPrevias ? (78 + raiz.altoMiniatura + 16) : (78 + numVentanas * 50 + 16)
                     radius: 16
                     color: espacio.activo ? Paleta.panelAlto : Paleta.panel
                     border.width: espacio.activo ? 2 : 1
@@ -454,82 +523,188 @@ PanelWindow {
                             }
                         }
 
-                        // Ventanas del espacio
-                        Repeater {
-                            model: tarjeta.espacio.ventanas
-                            delegate: Rectangle {
-                                id: fila
-                                property bool encima: false
-                                width: parent.width
-                                height: 44
-                                radius: 10
-                                color: encima ? Paleta.acentoSuave : "transparent"
-                                border.width: filaModel.activa ? 1 : 0
-                                border.color: filaModel.activa ? Paleta.primary : "transparent"
+                        // Vista previa en vivo del espacio (mini-mapa de ventanas)
+                        Rectangle {
+                            id: miniaturaEspacio
+                            visible: raiz.vistasPrevias
+                            width: parent.width
+                            height: raiz.altoMiniatura
+                            radius: 10
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+                            clip: true
 
-                                property var filaModel: modelData
+                            readonly property real escala: Math.min(width / Math.max(1, raiz.monitorAncho),
+                                                                     height / Math.max(1, raiz.monitorAlto))
+                            readonly property real offsetX: (width - raiz.monitorAncho * escala) / 2
+                            readonly property real offsetY: (height - raiz.monitorAlto * escala) / 2
+                            readonly property real anchoLienzo: raiz.monitorAncho * escala
+                            readonly property real altoLienzo: raiz.monitorAlto * escala
 
-                                MouseArea {
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    onEntered: fila.encima = true
-                                    onExited: fila.encima = false
-                                    onClicked: raiz.enfocarVentana(filaModel.direccion)
-                                }
+                            Rectangle {
+                                x: miniaturaEspacio.offsetX
+                                y: miniaturaEspacio.offsetY
+                                width: miniaturaEspacio.anchoLienzo
+                                height: miniaturaEspacio.altoLienzo
+                                color: "transparent"
+                                border.width: 1
+                                border.color: Paleta.borde
+                                opacity: 0.6
+                            }
 
-                                Row {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 6
-                                    anchors.rightMargin: 6
-                                    spacing: 8
+                            Repeater {
+                                model: tarjeta.espacio.ventanas
+                                delegate: Rectangle {
+                                    id: tilePreview
+                                    property var ventana: modelData
+                                    property bool encima: false
+                                    readonly property real escala: miniaturaEspacio.escala
+                                    readonly property real bx: Math.max(0, Math.min(miniaturaEspacio.anchoLienzo - 12,
+                                                                                  (ventana.x - raiz.monitorX) * escala))
+                                    readonly property real by: Math.max(0, Math.min(miniaturaEspacio.altoLienzo - 10,
+                                                                                  (ventana.y - raiz.monitorY) * escala))
+                                    x: miniaturaEspacio.offsetX + bx
+                                    y: miniaturaEspacio.offsetY + by
+                                    width: Math.max(12, Math.min(miniaturaEspacio.anchoLienzo - bx,
+                                                                 ventana.w * escala))
+                                    height: Math.max(10, Math.min(miniaturaEspacio.altoLienzo - by,
+                                                                  ventana.h * escala))
+                                    z: ventana.flotante ? 2 : 1
+                                    radius: 4
+                                    color: Paleta.surface
+                                    border.width: (encima || ventana.activa) ? 2 : 1
+                                    border.color: (encima || ventana.activa) ? Paleta.primary : Paleta.outlineVariant
+                                    clip: true
 
-                                    Rectangle {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 8
-                                        height: 8
-                                        radius: 4
-                                        color: fila.filaModel.activa ? Paleta.primary : Paleta.onSurfaceVariant
-                                        opacity: fila.filaModel.activa ? 1.0 : 0.55
+                                    Text {
+                                        anchors.centerIn: parent
+                                        width: Math.max(0, parent.width - 6)
+                                        visible: !capturaVentana.hasContent
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideRight
+                                        text: ventana.clase || ventana.titulo || "Ventana"
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: 8
                                     }
 
-                                    Column {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: parent.width - 22
-                                        spacing: 1
-                                        Text {
-                                            width: parent.width
-                                            text: fila.filaModel.titulo
-                                            elide: Text.ElideRight
-                                            color: fila.filaModel.activa ? Paleta.onSurface : Paleta.onSurfaceVariant
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 12
-                                            font.bold: true
+                                    ScreencopyView {
+                                        id: capturaVentana
+                                        anchors.fill: parent
+                                        captureSource: (raiz.abierto && raiz.vistasPrevias
+                                                        && tilePreview.ventana.toplevel
+                                                        && tilePreview.ventana.toplevel.wayland)
+                                                       ? tilePreview.ventana.toplevel.wayland : null
+                                        live: raiz.abierto && raiz.vistasPrevias
+                                        paintCursor: false
+                                        constraintSize: Qt.size(Math.max(1, Math.round(width)),
+                                                                Math.max(1, Math.round(height)))
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onEntered: tilePreview.encima = true
+                                        onExited: tilePreview.encima = false
+                                        onClicked: raiz.enfocarVentana(tilePreview.ventana.direccion)
+                                    }
+                                }
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                visible: tarjeta.espacio.ventanas.length === 0
+                                text: "Sin ventanas"
+                                color: Paleta.onSurfaceVariant
+                                opacity: 0.6
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 11
+                            }
+                        }
+
+                        // Lista de ventanas cuando las vistas previas están desactivadas
+                        Column {
+                            visible: !raiz.vistasPrevias
+                            width: parent.width
+                            spacing: 10
+
+                            Repeater {
+                                model: tarjeta.espacio.ventanas
+                                delegate: Rectangle {
+                                    id: fila
+                                    property bool encima: false
+                                    width: parent.width
+                                    height: 44
+                                    radius: 10
+                                    color: encima ? Paleta.acentoSuave : "transparent"
+                                    border.width: filaModel.activa ? 1 : 0
+                                    border.color: filaModel.activa ? Paleta.primary : "transparent"
+
+                                    property var filaModel: modelData
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onEntered: fila.encima = true
+                                        onExited: fila.encima = false
+                                        onClicked: raiz.enfocarVentana(filaModel.direccion)
+                                    }
+
+                                    Row {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+                                        spacing: 8
+
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 8
+                                            height: 8
+                                            radius: 4
+                                            color: fila.filaModel.activa ? Paleta.primary : Paleta.onSurfaceVariant
+                                            opacity: fila.filaModel.activa ? 1.0 : 0.55
                                         }
-                                        Text {
-                                            width: parent.width
-                                            text: fila.filaModel.clase
-                                            elide: Text.ElideRight
-                                            color: Paleta.onSurfaceVariant
-                                            opacity: 0.75
-                                            font.family: "JetBrainsMono Nerd Font"
-                                            font.pixelSize: 10
+
+                                        Column {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: parent.width - 22
+                                            spacing: 1
+                                            Text {
+                                                width: parent.width
+                                                text: fila.filaModel.titulo
+                                                elide: Text.ElideRight
+                                                color: fila.filaModel.activa ? Paleta.onSurface : Paleta.onSurfaceVariant
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: 12
+                                                font.bold: true
+                                            }
+                                            Text {
+                                                width: parent.width
+                                                text: fila.filaModel.clase
+                                                elide: Text.ElideRight
+                                                color: Paleta.onSurfaceVariant
+                                                opacity: 0.75
+                                                font.family: "JetBrainsMono Nerd Font"
+                                                font.pixelSize: 10
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        Text {
-                            visible: tarjeta.espacio.ventanas.length === 0
-                            width: parent.width
-                            height: 40
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            text: "Sin ventanas"
-                            color: Paleta.onSurfaceVariant
-                            opacity: 0.55
-                            font.family: "JetBrainsMono Nerd Font"
-                            font.pixelSize: 12
+                            Text {
+                                visible: tarjeta.espacio.ventanas.length === 0
+                                width: parent.width
+                                height: 40
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                text: "Sin ventanas"
+                                color: Paleta.onSurfaceVariant
+                                opacity: 0.55
+                                font.family: "JetBrainsMono Nerd Font"
+                                font.pixelSize: 12
+                            }
                         }
                     }
                 }

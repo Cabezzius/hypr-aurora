@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Configura la posición y el grosor de Waybar y adapta Waybar y mako.
+"""Configura la posición, el grosor y la opacidad de Waybar y adapta mako.
 
 Posiciones: arriba (top), abajo (bottom), izquierda (left), derecha (right).
 El estado se guarda en ~/.config/hypr/barra_usuario.json y se reaplica tras
@@ -9,6 +9,7 @@ Uso:
   hypr-barra --list
   hypr-barra --set-posicion top|bottom|left|right [--no-reload]
   hypr-barra --set-grosor N [--no-reload]
+  hypr-barra --set-opacidad PCT [--no-reload]
   hypr-barra --sync [--no-reload]
 """
 
@@ -25,10 +26,12 @@ from pathlib import Path
 HOME = Path.home()
 CONFIG_DIR = HOME / ".config"
 WAYBAR_CONFIG = CONFIG_DIR / "waybar" / "config.jsonc"
+WAYBAR_CSS = CONFIG_DIR / "waybar" / "style.css"
 MAKO_CONFIG = CONFIG_DIR / "mako" / "config"
 STATE = CONFIG_DIR / "hypr" / "barra_usuario.json"
 SYSTEMCTL = shutil.which("systemctl") or "/usr/bin/systemctl"
 MAKOCTL = shutil.which("makoctl")
+PKILL = shutil.which("pkill")
 
 POSICIONES = [
     ("top", "Arriba"),
@@ -39,6 +42,9 @@ POSICIONES = [
 POSICIONES_VALIDAS = {p[0] for p in POSICIONES}
 GROSOR_MIN_HORIZONTAL, GROSOR_MIN_LATERAL = 28, 68
 GROSOR_MIN, GROSOR_MAX, GROSOR_DEFECTO = GROSOR_MIN_HORIZONTAL, 120, 44
+OPACIDAD_MIN, OPACIDAD_MAX, OPACIDAD_DEFECTO = 20, 100, 86
+INICIO_CSS = "/* hypr-aurora: opacidad de barra */"
+FIN_CSS = "/* fin opacidad de barra */"
 
 
 def _min_para(posicion: str) -> int:
@@ -55,6 +61,7 @@ def leer_estado() -> dict:
         "posicion": "top",
         "grosor_horizontal": GROSOR_DEFECTO,
         "grosor_vertical": GROSOR_MIN_LATERAL,
+        "opacidad": round(OPACIDAD_DEFECTO / 100.0, 2),
     }
     try:
         cargado = json.loads(STATE.read_text(encoding="utf-8"))
@@ -62,6 +69,14 @@ def leer_estado() -> dict:
             pos = str(cargado.get("posicion", "top"))
             if pos in POSICIONES_VALIDAS:
                 datos["posicion"] = pos
+            try:
+                op = float(cargado.get("opacidad", OPACIDAD_DEFECTO / 100.0))
+                if 1.0 < op <= 100.0:
+                    op = op / 100.0
+                if 0.20 <= op <= 1.0:
+                    datos["opacidad"] = round(op, 2)
+            except (TypeError, ValueError):
+                pass
             if "grosor_horizontal" in cargado or "grosor_vertical" in cargado:
                 try:
                     h = int(cargado.get("grosor_horizontal", GROSOR_DEFECTO))
@@ -99,6 +114,7 @@ def escribir_estado(estado: dict) -> None:
         "posicion": estado["posicion"],
         "grosor_horizontal": int(estado["grosor_horizontal"]),
         "grosor_vertical": int(estado["grosor_vertical"]),
+        "opacidad": round(float(estado.get("opacidad", 0.86)), 2),
     }, indent=2) + "\n", encoding="utf-8")
     tmp.replace(STATE)
 
@@ -174,9 +190,32 @@ def aplicar_mako(texto: str, posicion: str, grosor: int) -> str:
     return final
 
 
-def _aplicar_archivos(posicion: str, grosor: int) -> tuple[bool, bool]:
+def aplicar_css(texto: str, opacidad: float) -> str:
+    bloque = "\n".join([
+        INICIO_CSS,
+        ".modules-left,",
+        ".modules-right,",
+        "window#waybar.top .modules-center,",
+        "window#waybar.bottom .modules-center,",
+        "window#waybar.left #mpris,",
+        "window#waybar.right #mpris {",
+        f"    background: alpha(@surface_lowest, {opacidad:.2f});",
+        "}",
+        FIN_CSS,
+    ])
+    if INICIO_CSS in texto and FIN_CSS in texto:
+        ini = texto.index(INICIO_CSS)
+        fin = texto.index(FIN_CSS, ini) + len(FIN_CSS)
+        nuevo = texto[:ini] + bloque + texto[fin:]
+    else:
+        nuevo = texto.rstrip() + "\n\n" + bloque + "\n"
+    return nuevo
+
+
+def _aplicar_archivos(posicion: str, grosor: int, opacidad: float) -> tuple[bool, bool, bool]:
     cambio_waybar = False
     cambio_mako = False
+    cambio_css = False
     if WAYBAR_CONFIG.exists():
         try:
             original = WAYBAR_CONFIG.read_text(encoding="utf-8")
@@ -191,7 +230,14 @@ def _aplicar_archivos(posicion: str, grosor: int) -> tuple[bool, bool]:
             cambio_mako = _escribir_si_cambia(MAKO_CONFIG, nuevo)
         except OSError:
             pass
-    return cambio_waybar, cambio_mako
+    if WAYBAR_CSS.exists():
+        try:
+            original = WAYBAR_CSS.read_text(encoding="utf-8")
+            nuevo = aplicar_css(original, opacidad)
+            cambio_css = _escribir_si_cambia(WAYBAR_CSS, nuevo)
+        except OSError:
+            pass
+    return cambio_waybar, cambio_mako, cambio_css
 
 
 def _reiniciar_waybar() -> bool:
@@ -215,6 +261,17 @@ def _recargar_mako() -> bool:
         return False
 
 
+def _recargar_estilo_waybar() -> bool:
+    if not PKILL:
+        return False
+    try:
+        r = subprocess.run([PKILL, "-SIGUSR2", "-x", "waybar"],
+                           capture_output=True, text=True, timeout=4)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _mensaje_posicion(posicion: str) -> str:
     return {
         "top": "Barra movida arriba",
@@ -224,13 +281,17 @@ def _mensaje_posicion(posicion: str) -> str:
     }.get(posicion, "Posición aplicada")
 
 
-def _aplicar_y_recargar(posicion: str, grosor: int, recargar: bool, mensaje: str) -> int:
-    cambio_waybar, cambio_mako = _aplicar_archivos(posicion, grosor)
+def _aplicar_y_recargar(posicion: str, grosor: int, opacidad: float,
+                        recargar: bool, mensaje: str) -> int:
+    cambio_waybar, cambio_mako, cambio_css = _aplicar_archivos(posicion, grosor, opacidad)
     waybar_ok = True
     mako_ok = True
+    estilo_ok = True
     if recargar:
         if cambio_waybar:
             waybar_ok = _reiniciar_waybar()
+        elif cambio_css:
+            estilo_ok = _recargar_estilo_waybar()
         if cambio_mako:
             mako_ok = _recargar_mako()
     return _json({
@@ -238,9 +299,12 @@ def _aplicar_y_recargar(posicion: str, grosor: int, recargar: bool, mensaje: str
         "mensaje": mensaje,
         "posicion": posicion,
         "grosor": grosor,
+        "opacidad": round(opacidad, 2),
+        "opacidad_pct": round(opacidad * 100),
         "waybar_recargado": waybar_ok,
+        "estilo_recargado": estilo_ok,
         "mako_recargado": mako_ok,
-        "cambios": {"waybar": cambio_waybar, "mako": cambio_mako},
+        "cambios": {"waybar": cambio_waybar, "mako": cambio_mako, "css": cambio_css},
     })
 
 
@@ -251,9 +315,13 @@ def listar() -> int:
         "ok": True,
         "posicion": pos,
         "grosor": grosor_actual(estado),
+        "opacidad": round(float(estado["opacidad"]), 2),
+        "opacidad_pct": round(float(estado["opacidad"]) * 100),
         "posiciones": [[p, n] for p, n in POSICIONES],
         "grosor_min": _min_para(pos),
         "grosor_max": GROSOR_MAX,
+        "opacidad_min": OPACIDAD_MIN,
+        "opacidad_max": OPACIDAD_MAX,
     })
 
 
@@ -276,7 +344,8 @@ def main() -> int:
         estado["posicion"] = pos
         grosor = grosor_actual(estado)
         escribir_estado(estado)
-        return _aplicar_y_recargar(pos, grosor, not no_reload, _mensaje_posicion(pos))
+        return _aplicar_y_recargar(pos, grosor, estado["opacidad"], not no_reload,
+                                   _mensaje_posicion(pos))
     if cmd in ("--set-grosor", "--grosor"):
         if len(args) < 2:
             return _json({"ok": False, "error": "Uso: hypr-barra --set-grosor N"}, 2)
@@ -292,11 +361,26 @@ def main() -> int:
         else:
             estado["grosor_horizontal"] = grosor
         escribir_estado(estado)
-        return _aplicar_y_recargar(estado["posicion"], grosor, not no_reload,
+        return _aplicar_y_recargar(estado["posicion"], grosor, estado["opacidad"], not no_reload,
                                    f"Grosor de barra: {grosor} px")
+    if cmd in ("--set-opacidad", "--opacidad"):
+        if len(args) < 2:
+            return _json({"ok": False, "error": "Uso: hypr-barra --set-opacidad 20..100"}, 2)
+        try:
+            valor = float(args[1].rstrip("%"))
+        except ValueError:
+            return _json({"ok": False, "error": "La opacidad debe ser un número (20–100 %)"}, 2)
+        pct = round(valor * 100) if 0.0 < valor <= 1.0 else round(valor)
+        if not (OPACIDAD_MIN <= pct <= OPACIDAD_MAX):
+            return _json({"ok": False, "error": f"La opacidad debe estar entre {OPACIDAD_MIN} y {OPACIDAD_MAX} %"}, 2)
+        estado["opacidad"] = round(pct / 100.0, 2)
+        escribir_estado(estado)
+        return _aplicar_y_recargar(estado["posicion"], grosor_actual(estado),
+                                   estado["opacidad"], not no_reload,
+                                   f"Opacidad de barra: {pct} %")
     if cmd == "--sync":
-        return _aplicar_y_recargar(estado["posicion"], grosor_actual(estado), not no_reload,
-                                   "Barra sincronizada")
+        return _aplicar_y_recargar(estado["posicion"], grosor_actual(estado),
+                                   estado["opacidad"], not no_reload, "Barra sincronizada")
     return _json({"ok": False, "error": f"Opción desconocida: {cmd}"}, 2)
 
 

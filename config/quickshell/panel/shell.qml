@@ -53,6 +53,9 @@ PanelWindow {
     property int barraGrosor: 44
     property int barraGrosorMin: 28
     property int barraGrosorMax: 120
+    property int barraOpacidad: 86
+    property int barraOpacidadMin: 20
+    property int barraOpacidadMax: 100
     property var barraOpciones: []
     property string mensajeAjustes: ""
     property bool cargandoAjustes: false
@@ -360,6 +363,9 @@ PanelWindow {
                 raiz.barraGrosor = Number(d.grosor || 44)
                 raiz.barraGrosorMin = Number(d.grosor_min || 28)
                 raiz.barraGrosorMax = Number(d.grosor_max || 120)
+                raiz.barraOpacidad = Number(d.opacidad_pct || 86)
+                raiz.barraOpacidadMin = Number(d.opacidad_min || 20)
+                raiz.barraOpacidadMax = Number(d.opacidad_max || 100)
                 raiz.barraOpciones = d.posiciones || []
             }
         } catch (e) {
@@ -377,6 +383,13 @@ PanelWindow {
         raiz.barraGrosor = Math.round(Number(n))
         raiz.mensajeAjustes = "Aplicando grosor de barra…"
         procBarraOp.command = ["@HOME@/.local/bin/hypr-barra", "--set-grosor", String(Math.round(Number(n)))]
+        procBarraOp.running = true
+    }
+
+    function fijarBarraOpacidad(n) {
+        raiz.barraOpacidad = Math.round(Number(n))
+        raiz.mensajeAjustes = "Aplicando opacidad de barra…"
+        procBarraOp.command = ["@HOME@/.local/bin/hypr-barra", "--set-opacidad", String(Math.round(Number(n)))]
         procBarraOp.running = true
     }
 
@@ -1858,6 +1871,7 @@ PanelWindow {
         function toggleAuto(categoria: string): void { raiz.alternarAuto(categoria) }
         function setBarPosition(pos: string): void { raiz.fijarBarraPosicion(pos) }
         function setBarThickness(n: string): void { raiz.fijarBarraGrosor(Number(n)) }
+        function setBarOpacity(n: string): void { raiz.fijarBarraOpacidad(Number(n)) }
         function resetAllSettings(): void { raiz.restablecerAjustes() }
         function reloadSettings(): void { raiz.cargarAjustes() }
         function openTemas(): void { raiz.abrirTemas() }
@@ -1975,7 +1989,7 @@ PanelWindow {
                         text: raiz.vista === "atajos"
                               ? "Personaliza las combinaciones · se aplican al instante"
                               : (raiz.vista === "ajustes"
-                                 ? "Perfiles, barra, apariencia, entrada y teclado · se aplican al instante"
+                                 ? "Perfiles, barra, overview, apariencia, entrada y teclado · se aplican al instante"
                                  : (raiz.vista === "temas"
                                     ? "Fondo, esquema de color, modo y contraste · matugen"
                                     : (raiz.vista === "red"
@@ -5496,7 +5510,7 @@ PanelWindow {
                                         font.letterSpacing: 1.4
                                     }
                                     Text {
-                                        text: "Posición: " + raiz.nombrePosicionBarra(raiz.barraPosicion) + " · Grosor: " + raiz.barraGrosor + " px"
+                                        text: "Posición: " + raiz.nombrePosicionBarra(raiz.barraPosicion) + " · Grosor: " + raiz.barraGrosor + " px · Opacidad: " + raiz.barraOpacidad + " %"
                                         color: Paleta.onSurfaceVariant
                                         font.family: raiz.fuenteUI
                                         font.pixelSize: raiz.fs(10)
@@ -5586,6 +5600,48 @@ PanelWindow {
                                     }
                                 }
 
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.preferredWidth: 120
+                                        text: "Opacidad del fondo"
+                                        color: Paleta.onSurface
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                    }
+                                    Deslizador {
+                                        id: sliderOpacidadBarra
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        from: raiz.barraOpacidadMin
+                                        to: raiz.barraOpacidadMax
+                                        stepSize: 2
+                                        value: raiz.barraOpacidad
+                                        onPressedChanged: {
+                                            if (pressed) {
+                                                raiz.arrastrando = true
+                                            } else {
+                                                raiz.arrastrando = false
+                                                var nuevo = Math.round(Number(value))
+                                                if (Math.abs(nuevo - raiz.barraOpacidad) >= 2)
+                                                    raiz.fijarBarraOpacidad(nuevo)
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        Layout.preferredWidth: 44
+                                        horizontalAlignment: Text.AlignRight
+                                        text: Math.round(sliderOpacidadBarra.value) + " %"
+                                        color: Paleta.primary
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                }
+
                                 Text {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
@@ -5594,6 +5650,92 @@ PanelWindow {
                                     font.family: raiz.fuenteUI
                                     font.pixelSize: raiz.fs(9)
                                     wrapMode: Text.WordWrap
+                                }
+                            }
+
+                            // ----- Overview: vista previa de espacios -----
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 6
+
+                                Text {
+                                    text: "OVERVIEW (SUPER + TAB)"
+                                    color: Paleta.primary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                Rectangle {
+                                    id: tileOverviewVistas
+                                    property bool activo: raiz.ajustesValores.overview_vistas_previas !== false
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredHeight: 56
+                                    radius: 11
+                                    color: areaOverviewVistas.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer
+                                    border.width: 1
+                                    border.color: activo ? Paleta.primary : Paleta.outlineVariant
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        spacing: 8
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            spacing: 0
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: "Vista previa de los espacios de trabajo"
+                                                color: Paleta.onSurface
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(10)
+                                                font.bold: true
+                                                elide: Text.ElideRight
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: "Miniaturas en vivo de las ventanas en cada tarjeta del overview; desactivado muestra solo los títulos"
+                                                color: Paleta.onSurfaceVariant
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(8)
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 36
+                                            Layout.preferredHeight: 20
+                                            radius: 10
+                                            color: tileOverviewVistas.activo ? Paleta.primary : Paleta.panel
+                                            border.width: 1
+                                            border.color: tileOverviewVistas.activo ? Paleta.primary : Paleta.outlineVariant
+
+                                            Rectangle {
+                                                width: 14
+                                                height: 14
+                                                radius: 7
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                x: tileOverviewVistas.activo ? parent.width - width - 3 : 3
+                                                color: tileOverviewVistas.activo ? Paleta.onPrimary : Paleta.onSurfaceVariant
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: areaOverviewVistas
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onClicked: raiz.alternarAjuste("overview_vistas_previas")
+                                    }
                                 }
                             }
 

@@ -377,8 +377,8 @@ else
 fi
 
 if timeout 8 hypr-barra --list >"$TMP/barra-config.json" 2>/dev/null \
-   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("ok") and d.get("posicion") in ("top","bottom","left","right") and isinstance(d.get("grosor"), int)' "$TMP/barra-config.json" 2>/dev/null; then
-    ok "hypr-barra --list devuelve posición y grosor válidos"
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("ok") and d.get("posicion") in ("top","bottom","left","right") and isinstance(d.get("grosor"), int) and isinstance(d.get("opacidad"), (int, float))' "$TMP/barra-config.json" 2>/dev/null; then
+    ok "hypr-barra --list devuelve posición, grosor y opacidad válidos"
 else
     bad "hypr-barra --list falló"
 fi
