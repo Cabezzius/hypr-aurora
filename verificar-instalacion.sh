@@ -91,7 +91,7 @@ REQ_SCRIPTS=(
     hypr-window-manager hypr-screenshot hypr-record hypr-dnd hypr-idle
     hypr-brightness hypr-gpu-info hypr-mic-status hypr-network-menu
     hypr-session-menu hypr-panel-data hypr-rendimiento hypr-perfil-auto hypr-modulos
-    hypr-modo-juego hypr-luz-nocturna hypr-captura-texto hypr-recordatorio
+    hypr-modo-juego hypr-luz-nocturna hypr-captura-texto hypr-recordatorio hypr-barra-toggle
     hypr_ui.py hypr_nvml.py
 )
 faltan=()
@@ -343,7 +343,7 @@ except Exception:
     raise SystemExit(1)
 mods = d.get("modulos") or []
 ids = {m.get("id") for m in mods if isinstance(m, dict)}
-raise SystemExit(0 if d.get("ok") and {"modo-juego", "recordatorios", "captura-texto", "luz-nocturna"} <= ids
+raise SystemExit(0 if d.get("ok") and {"modo-juego", "recordatorios", "captura-texto", "luz-nocturna", "barra-toggle"} <= ids
                  and isinstance(d.get("activos"), list) else 1)
 PY
 then
@@ -357,6 +357,13 @@ if timeout 8 hypr-modo-juego status >"$TMP/juego.json" 2>/dev/null \
     ok "hypr-modo-juego responde con estado válido"
 else
     bad "hypr-modo-juego status falló"
+fi
+
+if timeout 8 hypr-barra-toggle status >"$TMP/barra.json" 2>/dev/null \
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert isinstance(d.get("ok"), bool)' "$TMP/barra.json" 2>/dev/null; then
+    ok "hypr-barra-toggle responde con estado válido"
+else
+    bad "hypr-barra-toggle status falló"
 fi
 
 if timeout 8 hypr-ajustes --list >"$TMP/ajustes.json" 2>/dev/null \

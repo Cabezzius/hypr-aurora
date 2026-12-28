@@ -41,6 +41,7 @@ Esta guía documenta todo lo que se ha configurado en el escritorio, dónde est�
 | `hypr-recordatorio` | Recordatorios con `systemd-run` y notificaciones (`5 "Té"`, `-i`, `show --json`, `clear`); idea adaptada de Omarchy (MIT). |
 | `hypr-captura-texto` | OCR de una región con `slurp` + `grim` + `tesseract` + `wl-copy` (`--check`); idea adaptada de Omarchy (MIT). |
 | `hypr-luz-nocturna` | Luz nocturna con `hyprsunset` a 4000 K / 6500 K (`toggle|on|off|status`); idea adaptada de Omarchy (MIT). |
+| `hypr-barra-toggle` | Muestra u oculta Waybar con `SIGUSR1` (`toggle|on|off|status`), recordando el estado por PID. |
 | `hypr_nvml.py` | Módulo compartido para leer la GPU NVIDIA por NVML con `ctypes` (<1 ms) y reserva a `nvidia-smi`; lo usan `hypr-gpu-info`, `hypr-rendimiento` y `hypr-panel-data`. |
 | `hypr-bienvenida` | Ventana de bienvenida dinámica con saludo, monitor, tema, fondos, audio, red, layout, sistema, primeros pasos y atajos actuales (`toggle|open|close|status|--datos|--auto|--reset`). `--auto` la muestra una sola vez al entrar. |
 
@@ -477,17 +478,19 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 
 ### Módulos y herramientas activables (`hypr-modulos`)
 
-- Catálogo declarativo en `~/.config/hypr/modulos/catalogo.json` (instalado desde `config/modulos/catalogo.json`). Cada módulo declara `id`, nombre, descripción, categoría, origen, licencia, dependencias (`requiere`), atajo y estado por defecto.
-- Estado en `~/.config/hypr/modulos_usuario.json` y Lua generado `~/.config/hypr/modulos_usuario.lua`; `hyprland.lua` lo carga con `pcall(require, "modulos_usuario")` y **solo registra los atajos de los módulos activos**. Si un módulo está desactivado no queda atajo, proceso ni consumo.
-- En **Panel → Ajustes → MÓDULOS Y HERRAMIENTAS** hay una tarjeta por módulo con su atajo, licencia y dependencias que faltan; si falta un comando la tarjeta lo indica y `--enable` devuelve el error sin activarlo. Activar/desactivar aplica `hyprctl reload` y revierte si `configerrors` falla.
-- CLI: `hypr-modulos --list`, `--enable ID`, `--disable ID`, `--sync`, `--no-reload`. Al desactivar `modo-juego` o `luz-nocturna` se llama a su comando `off` para limpiar el estado.
+- Catálogo declarativo en `~/.config/hypr/modulos/catalogo.json` (instalado desde `config/modulos/catalogo.json`). Cada módulo declara `id`, nombre, descripción, categoría, origen, licencia, dependencias (`requiere`), paquetes sugeridos (`paquetes`), atajo, comando y estado por defecto.
+- **Módulos locales/extras:** si existe `~/.config/hypr/modulos/extras.json` se fusiona con el catálogo base (puede añadir ids nuevos o reemplazar uno existente). El formato está en `extras.ejemplo.json`, que se instala como plantilla: basta copiarlo a `extras.json` y definir `id`, `nombre`, `descripcion`, `requiere`, `atajo` y `comando`; el panel lo muestra y `hypr-modulos` genera su atajo sin tocar `hyprland.lua` ni QML. Los módulos externos son responsabilidad del usuario (cada uno con su licencia).
+- Estado en `~/.config/hypr/modulos_usuario.json` y Lua generado `~/.config/hypr/modulos_usuario.lua` con `activos` y `atajos` (tecla + comando expandido con `@HOME@`). `hyprland.lua` lo carga con `pcall(require, "modulos_usuario")` y **solo registra los atajos generados para los módulos activos**; si un módulo está desactivado no queda atajo, proceso ni consumo.
+- En **Panel → Ajustes → MÓDULOS Y HERRAMIENTAS** hay una tarjeta por módulo con su atajo, licencia y dependencias que faltan; si falta un comando la tarjeta lo indica y `--enable` devuelve el error sin activarlo, sugiriendo el paquete `pacman` si está declarado en `paquetes`. Activar/desactivar aplica `hyprctl reload` y revierte si `configerrors` falla.
+- CLI: `hypr-modulos --list`, `--enable ID`, `--disable ID`, `--sync`, `--no-reload`. Al desactivar `modo-juego`, `luz-nocturna` o `barra-toggle` se llama a su comando de limpieza (`off`/`on`) para restaurar el estado.
 - **Primera tanda (todo MIT):**
   - **Modo juego** (`modo-juego`, atajo `SUPER + ALT + G`): `hypr-modo-juego` guarda `ajustes_usuario.lua`, aplica el perfil **Rendimiento** y activa `allow_tearing` en tiempo de ejecución; al pulsar de nuevo restaura el archivo y recarga Hyprland. Propuesta propia de hypr-aurora.
-  - **Recordatorios** (`recordatorios`, `SUPER + CTRL + R`): `hypr-recordatorio`; idea adaptada de Omarchy (MIT). `hypr-recordatorio 5 "Té"`, `-i` (zenity), `show --json`, `clear`; usa `systemd-run --user --on-active` y notificaciones de mako.
+  - **Recordatorios** (`recordatorios`, `SUPER + CTRL + R`): `hypr-recordatorio`; idea adaptada de Omarchy (MIT). `hypr-recordatorio 5 "Té"`, `-i` (zenity), `show --json`, `clear`; usa `systemd-run --user --on-active` y notificaciones de mako; los temporizadores vencidos se ignoran.
   - **Captura de texto / OCR** (`captura-texto`, `SUPER + CTRL + PRINT`): `hypr-captura-texto`; idea adaptada de Omarchy (MIT). Congela la pantalla con `hyprpicker`, selecciona con `slurp`, captura con `grim`, reconoce con `tesseract` (`HYPR_OCR_LANGS`, por defecto `spa+eng` filtrado a los instalados) y copia con `wl-copy`; `--check` informa de dependencias que faltan.
   - **Luz nocturna** (`luz-nocturna`, `SUPER + SHIFT + N`): `hypr-luz-nocturna`; idea adaptada de Omarchy (MIT). Arranca `hyprsunset` si hace falta y alterna 4000 K ↔ 6500 K (`identity`); `status` devuelve JSON. Requiere el paquete `hyprsunset` y `config/hypr/hyprsunset.conf`.
+  - **Ocultar barra** (`barra-toggle`, `SUPER + SHIFT + B`): `hypr-barra-toggle`; idea adaptada de Omarchy (MIT). Alterna la visibilidad de Waybar con `SIGUSR1` y recuerda el estado por PID; `on` la muestra y `off` la oculta.
 - Atribuciones y licencia de Omarchy (MIT, Copyright (c) David Heinemeier Hansson) en `THIRD_PARTY_LICENSES.md`; el resto del proyecto sigue siendo MIT. Se parte siempre de proyectos compatibles con MIT (Omarchy); las ideas de proyectos GPL se reimplementan sin copiar código.
-- `hypr-modulos --list` devuelve `modulos` con `disponible`, `faltan` y `activo`; el panel lo consume por IPC. `hypr-modulos --sync` regenera el Lua tras instalar sin perder módulos activos.
+- `hypr-modulos --list` devuelve `modulos` con `disponible`, `faltan` y `activo`; el panel lo consume por IPC. `hypr-modulos --sync` regenera el Lua tras instalar sin perder módulos activos ni atajos.
 
 
 ---

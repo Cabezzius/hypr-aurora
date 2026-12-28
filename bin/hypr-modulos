@@ -25,6 +25,7 @@ from pathlib import Path
 HOME = Path.home()
 CONFIG_DIR = HOME / ".config" / "hypr"
 CATALOG_USER = CONFIG_DIR / "modulos" / "catalogo.json"
+CATALOG_EXTRAS = CONFIG_DIR / "modulos" / "extras.json"
 CATALOG_REPO = Path(__file__).resolve().parent.parent / "config" / "modulos" / "catalogo.json"
 STATE_JSON = CONFIG_DIR / "modulos_usuario.json"
 STATE_LUA = CONFIG_DIR / "modulos_usuario.lua"
@@ -34,6 +35,7 @@ BIN_DIR = Path(__file__).resolve().parent
 AL_DESACTIVAR = {
     "modo-juego": ["hypr-modo-juego", "off"],
     "luz-nocturna": ["hypr-luz-nocturna", "off"],
+    "barra-toggle": ["hypr-barra-toggle", "on"],
 }
 
 
@@ -48,9 +50,9 @@ def _catalogo_path() -> Path:
     return CATALOG_REPO
 
 
-def _leer_catalogo() -> list[dict]:
-    datos = json.loads(_catalogo_path().read_text(encoding="utf-8"))
-    modulos = datos.get("modulos") if isinstance(datos, dict) else None
+def _leer_lista(ruta: Path) -> list[dict]:
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    modulos = datos.get("modulos") if isinstance(datos, dict) else datos
     if not isinstance(modulos, list):
         raise ValueError("El catálogo de módulos no tiene la clave «modulos»")
     salida = []
@@ -58,6 +60,25 @@ def _leer_catalogo() -> list[dict]:
         if isinstance(mod, dict) and isinstance(mod.get("id"), str) and mod["id"]:
             salida.append(mod)
     return salida
+
+
+def _leer_catalogo() -> list[dict]:
+    base = _leer_lista(_catalogo_path())
+    extras: list[dict] = []
+    if CATALOG_EXTRAS.exists():
+        try:
+            extras = _leer_lista(CATALOG_EXTRAS)
+        except (OSError, ValueError, json.JSONDecodeError):
+            extras = []
+    # Los módulos locales pueden añadir nuevos ids o reemplazar uno existente.
+    por_id = {str(m["id"]): m for m in base}
+    orden = [str(m["id"]) for m in base]
+    for mod in extras:
+        ident = str(mod["id"])
+        if ident not in por_id:
+            orden.append(ident)
+        por_id[ident] = mod
+    return [por_id[ident] for ident in orden]
 
 
 def _leer_estado() -> list[str]:
@@ -75,22 +96,44 @@ def _escape_lua(texto: str) -> str:
     return texto.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def _escribir_estado(activos: list[str]) -> None:
+def _escribir_estado(activos: list[str], catalogo: list[dict] | None = None) -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     ordenados = sorted(set(activos))
     tmp_json = STATE_JSON.with_suffix(".json.tmp")
     tmp_json.write_text(json.dumps({"activos": ordenados}, indent=2, ensure_ascii=False) + "\n",
                         encoding="utf-8")
     tmp_json.replace(STATE_JSON)
+    if catalogo is None:
+        try:
+            catalogo = _leer_catalogo()
+        except (OSError, ValueError, json.JSONDecodeError):
+            catalogo = []
     lineas = [
         "-- Módulos activos de hypr-aurora (generado por hypr-modulos)",
         "-- No editar a mano: usa el panel (Ajustes → Módulos) o hypr-modulos",
         "return {",
+        "    activos = {",
     ]
     for ident in ordenados:
-        lineas.append(f'    ["{_escape_lua(ident)}"] = true,')
-    lineas.append("}")
-    lineas.append("")
+        lineas.append(f'        ["{_escape_lua(ident)}"] = true,')
+    lineas += [
+        "    },",
+        "    atajos = {",
+    ]
+    por_id = {str(m.get("id")): m for m in catalogo if isinstance(m, dict)}
+    for ident in ordenados:
+        mod = por_id.get(ident) or {}
+        tecla = str(mod.get("atajo") or "").strip()
+        comando = str(mod.get("comando") or "").strip().replace("@HOME@", str(HOME))
+        if tecla and comando:
+            lineas.append(
+                f'        {{ tecla = "{_escape_lua(tecla)}", comando = "{_escape_lua(comando)}" }},'
+            )
+    lineas += [
+        "    },",
+        "}",
+        "",
+    ]
     tmp_lua = STATE_LUA.with_suffix(".lua.tmp")
     tmp_lua.write_text("\n".join(lineas), encoding="utf-8")
     tmp_lua.replace(STATE_LUA)
@@ -128,15 +171,15 @@ def _limpiar_modulo(ident: str) -> None:
         pass
 
 
-def _guardar(activos: list[str], recargar_hypr: bool) -> None:
+def _guardar(activos: list[str], recargar_hypr: bool, catalogo: list[dict] | None = None) -> None:
     anteriores = _leer_estado()
-    _escribir_estado(activos)
+    _escribir_estado(activos, catalogo)
     if not recargar_hypr:
         return
     try:
         _recargar()
     except RuntimeError:
-        _escribir_estado(anteriores)
+        _escribir_estado(anteriores, catalogo)
         try:
             _recargar()
         except RuntimeError:
@@ -149,7 +192,8 @@ def listar() -> int:
         catalogo = _leer_catalogo()
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         return _json({"ok": False, "error": f"No se pudo leer el catálogo: {exc}"}, 1)
-    activos = set(_leer_estado())
+    validos = {m["id"] for m in catalogo}
+    activos = {x for x in _leer_estado() if x in validos}
     modulos = []
     for mod in catalogo:
         faltan = _faltantes(mod)
@@ -178,9 +222,12 @@ def _cambiar(ident: str, activar: bool, recargar_hypr: bool) -> int:
     if activar:
         faltan = _faltantes(modulo)
         if faltan:
+            paquetes = [str(p) for p in modulo.get("paquetes", []) if str(p).strip()]
+            sugerencia = (" Instala con: sudo pacman -S " + " ".join(paquetes)) if paquetes else ""
             return _json({
                 "ok": False,
-                "error": "Faltan dependencias para «" + str(modulo.get("nombre", ident)) + "»: " + ", ".join(faltan),
+                "error": "Faltan dependencias para «" + str(modulo.get("nombre", ident)) + "»: "
+                         + ", ".join(faltan) + "." + sugerencia,
             }, 1)
         if ident in activos:
             return _json({"ok": True, "mensaje": f"El módulo ya está activo: {modulo.get('nombre', ident)}"})
@@ -190,7 +237,7 @@ def _cambiar(ident: str, activar: bool, recargar_hypr: bool) -> int:
             return _json({"ok": True, "mensaje": f"El módulo ya está desactivado: {modulo.get('nombre', ident)}"})
         activos.discard(ident)
     try:
-        _guardar(sorted(activos), recargar_hypr)
+        _guardar(sorted(activos), recargar_hypr, catalogo)
     except RuntimeError as exc:
         return _json({"ok": False, "error": str(exc)}, 1)
     if not activar:
@@ -211,7 +258,7 @@ def sincronizar() -> int:
         return _json({"ok": False, "error": f"No se pudo leer el catálogo: {exc}"}, 1)
     validos = {m["id"] for m in catalogo}
     activos = [x for x in _leer_estado() if x in validos]
-    _escribir_estado(activos)
+    _escribir_estado(activos, catalogo)
     return _json({"ok": True, "activos": activos})
 
 

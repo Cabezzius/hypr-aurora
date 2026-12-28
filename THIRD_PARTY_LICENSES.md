@@ -9,6 +9,7 @@ Este proyecto reutiliza ideas y adapta pequeños fragmentos de lógica de
   `bin/omarchy-toggle-nightlight` y `config/hypr/hyprsunset.conf`.
 - `bin/hypr-captura-texto`: adaptado de `bin/omarchy-capture-text`.
 - `bin/hypr-recordatorio`: adaptado de `bin/omarchy-reminder`.
+- `bin/hypr-barra-toggle`: idea del toggle de barra de Omarchy, implementación propia.
 - El enfoque de catálogo de módulos activables está inspirado en el sistema de
   plugins de Omarchy, reimplementado con la arquitectura de hypr-aurora.
 

@@ -86,7 +86,7 @@ Al entrar en Hyprland:
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
   (`hypr-notificaciones`), inhibidor (`hypr-idle`), rendimiento (`hypr-rendimiento` y
   `hypr_nvml.py`), módulos/herramientas (`hypr-modulos`, `hypr-modo-juego`,
-  `hypr-recordatorio`, `hypr-captura-texto`, `hypr-luz-nocturna`),
+  `hypr-recordatorio`, `hypr-captura-texto`, `hypr-luz-nocturna`, `hypr-barra-toggle`),
   bienvenida/overview/panel/ayuda, gestor de
   ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
   (`hyprlauncher-menu`). La extensión `src/wofi-scroll.c` se compila al instalar en
@@ -128,11 +128,14 @@ Al entrar en Hyprland:
   (`SUPER + ALT + G`: Rendimiento + tearing y restauración automática),
   **Recordatorios** (`SUPER + CTRL + R`, `hypr-recordatorio` con systemd-run),
   **Captura de texto OCR** (`SUPER + CTRL + PRINT`, `hypr-captura-texto` con
-  Tesseract) y **Luz nocturna** (`SUPER + SHIFT + N`, `hypr-luz-nocturna` con
-  hyprsunset). Catálogo declarativo en `config/modulos/catalogo.json`, estado en
-  `~/.config/hypr/modulos_usuario.json` y atajos condicionales en
-  `modulos_usuario.lua`. Las ideas de Recordatorios/OCR/Luz nocturna están
-  adaptadas de Omarchy (MIT) con atribución en `THIRD_PARTY_LICENSES.md`.
+  Tesseract), **Luz nocturna** (`SUPER + SHIFT + N`, `hypr-luz-nocturna` con
+  hyprsunset) y **Ocultar barra** (`SUPER + SHIFT + B`, `hypr-barra-toggle`).
+  Catálogo declarativo en `config/modulos/catalogo.json` con extensión local
+  `extras.json` (`extras.ejemplo.json` como plantilla); el estado vive en
+  `~/.config/hypr/modulos_usuario.json` y los atajos se generan automáticamente
+  en `modulos_usuario.lua` a partir del catálogo. Las ideas de
+  Recordatorios/OCR/Luz nocturna/Barra están adaptadas de Omarchy (MIT) con
+  atribución en `THIRD_PARTY_LICENSES.md`.
 - **Menú de apps:** iconos de categoría 64×64 con glifo Nerd Font centrado y
   colores de la paleta matugen actual; se regeneran solos al cambiar el tema.
   Incluye una categoría **Configuración** con accesos directos al panel de control,

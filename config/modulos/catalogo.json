@@ -10,6 +10,7 @@
       "licencia": "MIT",
       "requiere": ["hyprctl"],
       "atajo": "SUPER + ALT + G",
+      "comando": "@HOME@/.local/bin/hypr-modo-juego toggle",
       "por_defecto": false
     },
     {
@@ -21,6 +22,7 @@
       "licencia": "MIT",
       "requiere": ["systemd-run", "notify-send", "zenity"],
       "atajo": "SUPER + CTRL + R",
+      "comando": "@HOME@/.local/bin/hypr-recordatorio -i",
       "por_defecto": false
     },
     {
@@ -31,7 +33,9 @@
       "origen": "Idea de Omarchy (MIT), adaptación propia",
       "licencia": "MIT",
       "requiere": ["tesseract", "grim", "slurp", "wl-copy", "hyprpicker"],
+      "paquetes": ["tesseract", "tesseract-data-spa"],
       "atajo": "SUPER + CTRL + PRINT",
+      "comando": "@HOME@/.local/bin/hypr-captura-texto",
       "por_defecto": false
     },
     {
@@ -42,7 +46,21 @@
       "origen": "Idea de Omarchy (MIT), adaptación propia",
       "licencia": "MIT",
       "requiere": ["hyprsunset", "hyprctl"],
+      "paquetes": ["hyprsunset"],
       "atajo": "SUPER + SHIFT + N",
+      "comando": "@HOME@/.local/bin/hypr-luz-nocturna toggle",
+      "por_defecto": false
+    },
+    {
+      "id": "barra-toggle",
+      "nombre": "Ocultar barra",
+      "descripcion": "Muestra u oculta Waybar con un atajo (SIGUSR1), útil para presentaciones o pantalla completa.",
+      "categoria": "Escritorio",
+      "origen": "Idea de Omarchy (MIT), implementación propia",
+      "licencia": "MIT",
+      "requiere": ["waybar", "pgrep"],
+      "atajo": "SUPER + SHIFT + B",
+      "comando": "@HOME@/.local/bin/hypr-barra-toggle toggle",
       "por_defecto": false
     }
   ]

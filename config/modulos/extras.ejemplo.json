@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "modulos": [
+    {
+      "id": "mi-herramienta",
+      "nombre": "Mi herramienta",
+      "descripcion": "Ejemplo de módulo local: copia este archivo a extras.json y edita comando, atajo y requisitos.",
+      "categoria": "Personalizado",
+      "origen": "Local",
+      "licencia": "MIT",
+      "requiere": [],
+      "atajo": "SUPER + ALT + F12",
+      "comando": "mi-comando --opcional",
+      "por_defecto": false
+    }
+  ]
+}
