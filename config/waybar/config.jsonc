@@ -7,7 +7,7 @@
 
     "modules-left": [
         "custom/launcher",
-        "hyprland/workspaces",
+        "cffi/espacios",
         "hyprland/window",
         "hyprland/language"
     ],
@@ -41,32 +41,8 @@
         "on-click-right": "hyprlauncher"
     },
 
-    "hyprland/workspaces": {
-        "disable-scroll": true,
-        "all-outputs": true,
-        "warp-on-scroll": false,
-        "format": "{name} {windows}",
-        "format-window-separator": " ",
-        "window-rewrite-default": "󰖯",
-        "window-rewrite": {
-            "[Kk]itty": "󰆍",
-            "[Gg]odot": "󰊗",
-            "[Bb]rave|[Cc]hromium|[Cc]hrome": "󰈹",
-            "[Dd]olphin": "󰉋",
-            "[Ss]team|[Cc]lustertruck": "󰓓",
-            "[Dd]iscover": "󰏖",
-            "[Oo]pencode": "󰚩"
-        },
-        "on-click": "activate",
-        "sort-by": "number",
-        "tooltip": true,
-        "tooltips": {
-            "default": "Espacio {name} · {windows}",
-            "empty": "Espacio {name} (vacío)"
-        },
-        "persistent-workspaces": {
-            "*": 5
-        }
+    "cffi/espacios": {
+        "module_path": "@HOME@/.config/waybar/cffi/waybar-espacios.so"
     },
 
     "hyprland/window": {

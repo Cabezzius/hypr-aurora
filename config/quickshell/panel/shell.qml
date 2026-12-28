@@ -5660,7 +5660,7 @@ PanelWindow {
                                 spacing: 6
 
                                 Text {
-                                    text: "OVERVIEW (SUPER + TAB)"
+                                    text: "OVERVIEW (SUPER + TAB) Y WAYBAR"
                                     color: Paleta.primary
                                     font.family: raiz.fuenteUI
                                     font.pixelSize: raiz.fs(12)
@@ -5735,6 +5735,76 @@ PanelWindow {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         onClicked: raiz.alternarAjuste("overview_vistas_previas")
+                                    }
+                                }
+
+                                Rectangle {
+                                    id: tileWaybarVistas
+                                    property bool activo: raiz.ajustesValores.waybar_vistas_previas !== false
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredHeight: 56
+                                    radius: 11
+                                    color: areaWaybarVistas.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer
+                                    border.width: 1
+                                    border.color: activo ? Paleta.primary : Paleta.outlineVariant
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        spacing: 8
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            spacing: 0
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: "Vista previa al pasar por los espacios de Waybar"
+                                                color: Paleta.onSurface
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(10)
+                                                font.bold: true
+                                                elide: Text.ElideRight
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: "Al pasar el puntero por un icono de espacio muestra su miniatura en vivo; desactivado no mantiene proceso de vista previa"
+                                                color: Paleta.onSurfaceVariant
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(8)
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 36
+                                            Layout.preferredHeight: 20
+                                            radius: 10
+                                            color: tileWaybarVistas.activo ? Paleta.primary : Paleta.panel
+                                            border.width: 1
+                                            border.color: tileWaybarVistas.activo ? Paleta.primary : Paleta.outlineVariant
+
+                                            Rectangle {
+                                                width: 14
+                                                height: 14
+                                                radius: 7
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                x: tileWaybarVistas.activo ? parent.width - width - 3 : 3
+                                                color: tileWaybarVistas.activo ? Paleta.onPrimary : Paleta.onSurfaceVariant
+                                            }
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: areaWaybarVistas
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onClicked: raiz.alternarAjuste("waybar_vistas_previas")
                                     }
                                 }
                             }

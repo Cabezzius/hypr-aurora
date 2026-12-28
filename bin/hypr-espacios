@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Datos de espacios y ventanas de Hyprland para Waybar y la vista previa.
+
+Uso:
+  hypr-espacios --waybar-stream   flujo de líneas para el módulo CFFI de Waybar
+  hypr-espacios --posicion        geometría del cursor, monitor y barra (JSON)
+  hypr-espacios --activar ID      cambia al espacio indicado
+  hypr-espacios --datos           estado de espacios en JSON (depuración)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import select
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+BARRA = shutil.which("hypr-barra") or str(HOME / ".local" / "bin" / "hypr-barra")
+
+# Mismo mapeo que window-rewrite de ~/.config/waybar/config.jsonc
+REGLAS_VENTANA = [
+    (re.compile(r"[Kk]itty"), "󰆍"),
+    (re.compile(r"[Gg]odot"), "󰊗"),
+    (re.compile(r"[Bb]rave|[Cc]hromium|[Cc]hrome"), "󰈹"),
+    (re.compile(r"[Dd]olphin"), "󰉋"),
+    (re.compile(r"[Ss]team|[Cc]lustertruck"), "󰓓"),
+    (re.compile(r"[Dd]iscover"), "󰏖"),
+    (re.compile(r"[Oo]pencode"), "󰚩"),
+]
+ICONO_POR_DEFECTO = "󰖯"
+
+
+def _entorno() -> None:
+    """Asegura XDG_RUNTIME_DIR y la firma activa de Hyprland."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    os.environ["XDG_RUNTIME_DIR"] = runtime
+    sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+    socket_path = Path(runtime) / "hypr" / sig / ".socket.sock" if sig else None
+    if socket_path and socket_path.exists():
+        return
+    try:
+        r = subprocess.run([HYPRCTL, "instances", "-j"], capture_output=True, text=True, timeout=2)
+        datos = json.loads(r.stdout)
+        if isinstance(datos, list):
+            for inst in sorted(datos, key=lambda x: float(x.get("time", 0)), reverse=True):
+                nombre = str(inst.get("instance", ""))
+                if nombre and (Path(runtime) / "hypr" / nombre / ".socket.sock").exists():
+                    os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = nombre
+                    return
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+
+
+def _hyprctl(args: list[str], timeout: float = 3.0) -> subprocess.CompletedProcess[str] | None:
+    _entorno()
+    try:
+        return subprocess.run([HYPRCTL, *args], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _hyprctl_json(args: list[str], defecto):
+    r = _hyprctl(["-j", *args])
+    if r is None or r.returncode != 0:
+        return defecto
+    try:
+        return json.loads(r.stdout)
+    except (ValueError, TypeError):
+        return defecto
+
+
+def _icono_ventana(clase: str) -> str:
+    for patron, icono in REGLAS_VENTANA:
+        if patron.search(clase or ""):
+            return icono
+    return ICONO_POR_DEFECTO
+
+
+def _limpiar_campo(texto: str) -> str:
+    return str(texto).replace("\t", " ").replace("\r", " ").replace("\n", " ")
+
+
+def construir_estado() -> list[dict]:
+    """Devuelve los espacios que muestra Waybar (1–5 persistentes y existentes)."""
+    activa = _hyprctl_json(["activeworkspace"], {})
+    activa_id = activa.get("id") if isinstance(activa, dict) else 0
+    try:
+        activa_id = int(activa_id)
+    except (TypeError, ValueError):
+        activa_id = 0
+    espacios = _hyprctl_json(["workspaces"], [])
+    if not isinstance(espacios, list):
+        espacios = []
+    clientes = _hyprctl_json(["clients"], [])
+    if not isinstance(clientes, list):
+        clientes = []
+
+    nombres: dict[int, str] = {}
+    for w in espacios:
+        if not isinstance(w, dict):
+            continue
+        wid = w.get("id")
+        if isinstance(wid, int) and wid > 0:
+            nombres[wid] = str(w.get("name") or wid)
+
+    por_espacio: dict[int, list[str]] = {}
+    for c in clientes:
+        if not isinstance(c, dict) or c.get("mapped") is False or c.get("hidden"):
+            continue
+        ws = c.get("workspace") or {}
+        wid = ws.get("id") if isinstance(ws, dict) else None
+        if not isinstance(wid, int) or wid <= 0:
+            continue
+        por_espacio.setdefault(wid, []).append(_icono_ventana(str(c.get("class") or "")))
+
+    ids = sorted(set(range(1, 6)) | set(nombres) | set(por_espacio))
+    salida: list[dict] = []
+    for wid in ids:
+        iconos = por_espacio.get(wid, [])
+        flags = ""
+        if wid == activa_id:
+            flags += "a"
+        if not iconos:
+            flags += "e"
+        salida.append({
+            "id": wid,
+            "nombre": _limpiar_campo(nombres.get(wid, str(wid))),
+            "flags": flags,
+            "iconos": _limpiar_campo(" ".join(iconos)),
+        })
+    return salida
+
+
+def _emitir_estado() -> None:
+    for w in construir_estado():
+        print(f"W\t{w['id']}\t{w['nombre']}\t{w['flags']}\t{w['iconos']}", flush=True)
+    print("F", flush=True)
+
+
+def _waybar_stream() -> int:
+    """Emite cambios de espacios por stdout para el módulo CFFI de Waybar."""
+    _entorno()
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+    sock_path = runtime / "hypr" / sig / ".socket2.sock"
+    sock: socket.socket | None = None
+    ultimo_envio = 0.0
+    pendiente = 0.0
+    try:
+        while True:
+            if sock is None:
+                try:
+                    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    sock.connect(str(sock_path))
+                    sock.setblocking(False)
+                    _emitir_estado()
+                    ultimo_envio = time.monotonic()
+                    pendiente = 0.0
+                except OSError:
+                    if sock is not None:
+                        try:
+                            sock.close()
+                        except OSError:
+                            pass
+                        sock = None
+                    time.sleep(0.5)
+                    continue
+            try:
+                listos, _, _ = select.select([sock], [], [], 0.25)
+            except (OSError, ValueError):
+                sock.close()
+                sock = None
+                continue
+            ahora = time.monotonic()
+            if listos:
+                try:
+                    datos = sock.recv(8192)
+                except OSError:
+                    datos = b""
+                if not datos:
+                    sock.close()
+                    sock = None
+                    continue
+                # Cualquier evento de Hyprland puede cambiar espacios o ventanas
+                pendiente = ahora + 0.06
+            if pendiente and ahora >= pendiente:
+                _emitir_estado()
+                ultimo_envio = ahora
+                pendiente = 0.0
+            if ahora - ultimo_envio >= 3.0:
+                _emitir_estado()
+                ultimo_envio = ahora
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+
+def _posicion() -> int:
+    monitores = _hyprctl_json(["monitors"], [])
+    if not isinstance(monitores, list) or not monitores:
+        monitores = []
+    m = next((x for x in monitores if isinstance(x, dict) and x.get("focused")), None)
+    if m is None and monitores:
+        m = monitores[0] if isinstance(monitores[0], dict) else {}
+    m = m or {}
+    cursor = _hyprctl(["cursorpos"])
+    cx, cy = 0, 0
+    if cursor is not None and cursor.stdout:
+        try:
+            partes = cursor.stdout.strip().split(",")
+            cx = int(float(partes[0].strip()))
+            cy = int(float(partes[1].strip()))
+        except (ValueError, IndexError):
+            pass
+    barra = {"posicion": "top", "grosor": 44}
+    try:
+        r = subprocess.run([BARRA, "--list"], capture_output=True, text=True, timeout=2)
+        datos = json.loads(r.stdout)
+        barra["posicion"] = str(datos.get("posicion", "top"))
+        barra["grosor"] = int(datos.get("grosor", 44))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    activa = _hyprctl_json(["activeworkspace"], {})
+    activa_id = activa.get("id") if isinstance(activa, dict) else 0
+    try:
+        activa_id = int(activa_id)
+    except (TypeError, ValueError):
+        activa_id = 0
+    print(json.dumps({
+        "cursor_x": cx,
+        "cursor_y": cy,
+        "monitor_x": int(m.get("x", 0) or 0),
+        "monitor_y": int(m.get("y", 0) or 0),
+        "ancho": int(m.get("width", 1920) or 1920),
+        "alto": int(m.get("height", 1080) or 1080),
+        "posicion": barra["posicion"],
+        "grosor": barra["grosor"],
+        "activa": activa_id,
+    }))
+    return 0
+
+
+def _activar(valor: str) -> int:
+    try:
+        wid = int(valor)
+    except ValueError:
+        return 2
+    r = _hyprctl(["eval", f"hl.dispatch(hl.dsp.focus({{ workspace = {wid} }}))"])
+    if r is not None and r.returncode == 0:
+        return 0
+    r = _hyprctl(["dispatch", "workspace", str(wid)])
+    return 0 if r is not None and r.returncode == 0 else 1
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("Uso: hypr-espacios --waybar-stream|--posicion|--activar ID|--datos", file=sys.stderr)
+        return 2
+    arg = sys.argv[1]
+    if arg == "--waybar-stream":
+        return _waybar_stream()
+    if arg == "--posicion":
+        return _posicion()
+    if arg == "--activar":
+        if len(sys.argv) < 3:
+            return 2
+        return _activar(sys.argv[2])
+    if arg == "--datos":
+        print(json.dumps(construir_estado(), ensure_ascii=False))
+        return 0
+    print(f"Opción desconocida: {arg}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

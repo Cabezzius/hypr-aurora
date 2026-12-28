@@ -91,6 +91,7 @@ REQ_SCRIPTS=(
     hypr-window-manager hypr-screenshot hypr-record hypr-dnd hypr-idle
     hypr-brightness hypr-gpu-info hypr-mic-status hypr-network-menu
     hypr-session-menu hypr-panel-data hypr-rendimiento hypr-perfil-auto hypr-barra
+    hypr-espacios hypr-vista-previa
     hypr_ui.py hypr_nvml.py
 )
 faltan=()
@@ -107,6 +108,11 @@ if [[ -f "$HOME/.local/bin/hypr-wofi-scroll.so" ]]; then
 else
     warn "No existe ~/.local/bin/hypr-wofi-scroll.so; wofi funcionará sin rueda/clic extendidos"
 fi
+if [[ -f "$HOME/.config/waybar/cffi/waybar-espacios.so" ]]; then
+    ok "Módulo CFFI de espacios para Waybar compilado"
+else
+    bad "No existe ~/.config/waybar/cffi/waybar-espacios.so (ejecuta ./install.sh)"
+fi
 
 seccion "Archivos y tema"
 REQ_FILES=(
@@ -120,6 +126,8 @@ REQ_FILES=(
     quickshell/panel/shell.qml quickshell/panel/Colores.js quickshell/panel/GraficaLinea.qml
     quickshell/ayuda/shell.qml quickshell/ayuda/Colores.js
     quickshell/bienvenida/shell.qml quickshell/bienvenida/Colores.js
+    quickshell/vista-previa/shell.qml quickshell/vista-previa/Colores.js
+    waybar/cffi/waybar-espacios.so
 )
 faltan=()
 for f in "${REQ_FILES[@]}"; do
@@ -381,6 +389,20 @@ if timeout 8 hypr-barra --list >"$TMP/barra-config.json" 2>/dev/null \
     ok "hypr-barra --list devuelve posición, grosor y opacidad válidos"
 else
     bad "hypr-barra --list falló"
+fi
+
+if timeout 8 hypr-espacios --datos >"$TMP/espacios.json" 2>/dev/null \
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); ids={x.get("id") for x in d if isinstance(x, dict)}; assert isinstance(d, list) and {1,2,3,4,5} <= ids and all("flags" in x and "iconos" in x for x in d)' "$TMP/espacios.json" 2>/dev/null; then
+    ok "hypr-espacios --datos devuelve los espacios 1–5 con iconos y clases"
+else
+    bad "hypr-espacios --datos no devolvió el estado esperado"
+fi
+
+if timeout 8 hypr-ajustes --list >"$TMP/ajustes.json" 2>/dev/null \
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); v=d.get("valores") or {}; assert "waybar_vistas_previas" in v and "overview_vistas_previas" in v' "$TMP/ajustes.json" 2>/dev/null; then
+    ok "Ajustes de vista previa (overview y Waybar) presentes"
+else
+    bad "Faltan los ajustes de vista previa en hypr-ajustes --list"
 fi
 
 if timeout 8 hypr-rendimiento --datos >"$TMP/rend.json" 2>/dev/null \

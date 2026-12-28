@@ -245,6 +245,7 @@ copy_file   "$REPO_DIR/config/quickshell/panel/Deslizador.qml" "$CONFIG_DIR/quic
 copy_file   "$REPO_DIR/config/quickshell/panel/GraficaLinea.qml" "$CONFIG_DIR/quickshell/panel/GraficaLinea.qml" 644
 render_file "$REPO_DIR/config/quickshell/ayuda/shell.qml" "$CONFIG_DIR/quickshell/ayuda/shell.qml" 644
 render_file "$REPO_DIR/config/quickshell/bienvenida/shell.qml" "$CONFIG_DIR/quickshell/bienvenida/shell.qml" 644
+render_file "$REPO_DIR/config/quickshell/vista-previa/shell.qml" "$CONFIG_DIR/quickshell/vista-previa/shell.qml" 644
 
 if [[ -d "$REPO_DIR/config/matugen/templates" ]]; then
     if [[ $DRY_RUN -eq 1 ]]; then
@@ -286,6 +287,30 @@ if [[ -f "$WOFI_SCROLL_SRC" ]]; then
         fi
     else
         warn "Falta gcc, pkg-config o las cabeceras de GTK3; instala gcc pkgconf gtk3 para la extensión de wofi."
+    fi
+fi
+
+# ---------- Módulo CFFI de Waybar: espacios con vista previa al pasar ----------
+ESPACIOS_SRC="$REPO_DIR/src/waybar-espacios.c"
+ESPACIOS_SO="$CONFIG_DIR/waybar/cffi/waybar-espacios.so"
+if [[ -f "$ESPACIOS_SRC" ]]; then
+    log "Compilando módulo de espacios para Waybar..."
+    if [[ $DRY_RUN -eq 1 ]]; then
+        echo "    (dry-run) src/waybar-espacios.c -> .config/waybar/cffi/waybar-espacios.so"
+    elif command -v gcc >/dev/null 2>&1 && command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk+-3.0; then
+        mkdir -p "$(dirname "$ESPACIOS_SO")"
+        read -r -a GTK_CFLAGS <<< "$(pkg-config --cflags gtk+-3.0)"
+        read -r -a GTK_LIBS <<< "$(pkg-config --libs gtk+-3.0)"
+        if gcc -O2 -Wall -Wextra -fstack-protector-strong -D_FORTIFY_SOURCE=2 -shared -fPIC \
+                -Wl,-z,relro -Wl,-z,now \
+                -o "$ESPACIOS_SO" "$ESPACIOS_SRC" \
+                "${GTK_CFLAGS[@]}" "${GTK_LIBS[@]}"; then
+            chmod 755 "$ESPACIOS_SO"
+        else
+            warn "No se pudo compilar waybar-espacios.so; los espacios de Waybar no estarán disponibles."
+        fi
+    else
+        warn "Falta gcc, pkg-config o las cabeceras de GTK3; instala gcc pkgconf gtk3 para el módulo de espacios de Waybar."
     fi
 fi
 
@@ -369,7 +394,8 @@ else
         "$CONFIG_DIR/quickshell/overview/Colores.js" \
         "$CONFIG_DIR/quickshell/panel/Colores.js" \
         "$CONFIG_DIR/quickshell/ayuda/Colores.js" \
-        "$CONFIG_DIR/quickshell/bienvenida/Colores.js"; do
+        "$CONFIG_DIR/quickshell/bienvenida/Colores.js" \
+        "$CONFIG_DIR/quickshell/vista-previa/Colores.js"; do
         if [[ ! -f "$f" ]]; then
             warn "No se generó: $f"
             faltan_gen=1

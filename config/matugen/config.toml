@@ -44,3 +44,8 @@ post_hook = "sh -c '(command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev
 input_path = "@HOME@/.config/matugen/templates/quickshell-colores.js"
 output_path = "@HOME@/.config/quickshell/bienvenida/Colores.js"
 post_hook = "sh -c '(command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && @HOME@/.local/bin/hypr-bienvenida --restart) >/dev/null 2>&1 || true'"
+
+[templates.quickshell_vista_previa]
+input_path = "@HOME@/.config/matugen/templates/quickshell-colores.js"
+output_path = "@HOME@/.config/quickshell/vista-previa/Colores.js"
+post_hook = "sh -c '@HOME@/.local/bin/hypr-vista-previa recargar >/dev/null 2>&1 || true'"

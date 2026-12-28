@@ -124,10 +124,11 @@ ESQUEMA: dict[str, dict] = {
     "gestures_workspace_swipe_distance": {"tipo": "int", "defecto": 300, "min": 80, "max": 1200, "paso": 10},
     "kb_numlock": {"tipo": "bool", "defecto": False},
     "overview_vistas_previas": {"tipo": "bool", "defecto": True},
+    "waybar_vistas_previas": {"tipo": "bool", "defecto": True},
 }
 
 VALORES_POR_DEFECTO = {k: v["defecto"] for k, v in ESQUEMA.items()}
-CLAVES_UI = {"overview_vistas_previas"}
+CLAVES_UI = {"overview_vistas_previas", "waybar_vistas_previas"}
 
 ETIQUETAS_OPCIONES = {
     "follow_mouse": [[0, "Solo teclado"], [1, "Puntero"], [2, "Puntero suave"]],
@@ -647,6 +648,17 @@ def aplicar_perfil(perfil_id: str, recargar_hypr: bool = True) -> int:
     return aplicar_perfiles([perfil_id], recargar_hypr)
 
 
+def _aplicar_vista_previa() -> None:
+    """Arranca o detiene la vista previa de Waybar según el ajuste actual."""
+    script = HOME / ".local" / "bin" / "hypr-vista-previa"
+    if not script.exists():
+        return
+    try:
+        subprocess.run([str(script), "aplicar"], capture_output=True, text=True, timeout=4)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def fijar(clave: str, valor_crudo: str, recargar_hypr: bool = True) -> int:
     try:
         valor = _validar(clave, valor_crudo)
@@ -655,6 +667,8 @@ def fijar(clave: str, valor_crudo: str, recargar_hypr: bool = True) -> int:
     overrides = leer_overrides()
     actual = overrides.get(clave, VALORES_POR_DEFECTO[clave])
     if valor == actual:
+        if clave == "waybar_vistas_previas":
+            _aplicar_vista_previa()
         return _json({"ok": True, "mensaje": f"Sin cambios: {clave} = {valor}"})
     nuevo = dict(overrides)
     if valor == VALORES_POR_DEFECTO[clave]:
@@ -667,6 +681,8 @@ def fijar(clave: str, valor_crudo: str, recargar_hypr: bool = True) -> int:
         guardar(nuevo, recargar_hypr)
     except RuntimeError as exc:
         return _json({"ok": False, "error": str(exc)}, 1)
+    if clave == "waybar_vistas_previas":
+        _aplicar_vista_previa()
     return _json({"ok": True, "mensaje": f"Ajuste aplicado: {clave} = {valor}", "valores": {
         **VALORES_POR_DEFECTO, **nuevo
     }})
@@ -677,6 +693,8 @@ def restablecer(clave: str, recargar_hypr: bool = True) -> int:
         return _json({"ok": False, "error": f"Ajuste desconocido: {clave}"}, 1)
     overrides = leer_overrides()
     if clave not in overrides:
+        if clave == "waybar_vistas_previas":
+            _aplicar_vista_previa()
         return _json({"ok": True, "mensaje": f"«{clave}» ya usa su valor por defecto"})
     nuevo = dict(overrides)
     nuevo.pop(clave, None)
@@ -686,17 +704,21 @@ def restablecer(clave: str, recargar_hypr: bool = True) -> int:
         guardar(nuevo, recargar_hypr)
     except RuntimeError as exc:
         return _json({"ok": False, "error": str(exc)}, 1)
+    if clave == "waybar_vistas_previas":
+        _aplicar_vista_previa()
     return _json({"ok": True, "mensaje": f"Restablecido: {clave} = {VALORES_POR_DEFECTO[clave]}"})
 
 
 def restablecer_todo(recargar_hypr: bool = True) -> int:
     if not leer_overrides():
         aplicar_tipografia()
+        _aplicar_vista_previa()
         return _json({"ok": True, "mensaje": "No hay ajustes personalizados"})
     try:
         guardar({}, recargar_hypr)
     except RuntimeError as exc:
         return _json({"ok": False, "error": str(exc)}, 1)
+    _aplicar_vista_previa()
     return _json({"ok": True, "mensaje": "Ajustes restablecidos a los valores por defecto"})
 
 

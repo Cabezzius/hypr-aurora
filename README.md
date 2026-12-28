@@ -46,12 +46,14 @@ Al entrar en Hyprland:
   `preferred`; ajústalo con `--mode` o en `hyprland.lua`).
 - **Layouts por espacio:** 11 = master, 12 y `special:magic` = scrolling con columnas a ancho
   completo; `SUPER + ALT + S` alterna el espacio activo entre scrolling y dwindle.
-- **Waybar**: workspaces con iconos por aplicación, CPU/RAM/temperatura, brillo DDC,
-  GPU NVIDIA, red, volumen, micrófono, inhibidor de inactividad, grabación, historial
-  de notificaciones (icono `󰋚` + contador; clic abre la vista Notificaciones del panel
-  y clic derecho descarta las visibles), No molestar, idioma, reloj y apagado.
-  Tooltips detallados y menús al clic derecho.
-- **Quickshell bajo demanda**: solo existe el proceso de la ventana abierta y se cierra al salir (en reposo no ocupa memoria; se liberan ~440 MB frente a tener las cuatro instancias permanentes).
+- **Waybar**: workspaces con iconos por aplicación mediante módulo CFFI propio
+  (`src/waybar-espacios.c`); al pasar el puntero por un icono de espacio se muestra una
+  vista previa en vivo junto a la barra (configurable en Ajustes → **Waybar**), además
+  de CPU/RAM/temperatura, brillo DDC, GPU NVIDIA, red, volumen, micrófono, inhibidor de
+  inactividad, grabación, historial de notificaciones (icono `󰋚` + contador; clic abre
+  la vista Notificaciones del panel y clic derecho descarta las visibles), No molestar,
+  idioma, reloj y apagado. Tooltips detallados y menús al clic derecho.
+- **Quickshell bajo demanda**: solo existe el proceso de la ventana abierta y se cierra al salir (se liberan ~440 MB frente a tener las cuatro instancias permanentes). La única excepción opcional es la vista previa de Waybar, que mantiene un proceso `vista-previa` mientras su ajuste está activo (~67 MB PSS en la VM) y se detiene al desactivarlo.
   - `bienvenida` (primera sesión o `hypr-bienvenida`): ventana dinámica con saludo, monitor y versión de Hyprland, tema/fondo/rotación, audio, red, layout, sistema, primeros pasos y los atajos actuales; se muestra una sola vez tras instalar y se puede reabrir o reiniciar con `hypr-bienvenida --reset`.
   - `overview` (`SUPER+Tab`): tarjetas por espacio con ventanas clicables.
   - `panel` (`SUPER+ALT+D`): audio maestro, **selección de salida de audio** y mezcla **por aplicación**, brillo, acciones
@@ -85,13 +87,15 @@ Al entrar en Hyprland:
   (`hypr-screenshot`), red y Bluetooth (`hypr-network-menu`, `hypr-red-bt`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
   (`hypr-notificaciones`), inhibidor (`hypr-idle`), rendimiento (`hypr-rendimiento` y
-  `hypr_nvml.py`, `hypr-barra`), bienvenida/overview/panel/ayuda, gestor de
+  `hypr_nvml.py`, `hypr-barra`), espacios y vista previa de Waybar (`hypr-espacios` y
+  `hypr-vista-previa`), bienvenida/overview/panel/ayuda, gestor de
   ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
   (`hyprlauncher-menu`). La extensión `src/wofi-scroll.c` se compila al instalar en
   `~/.local/bin/hypr-wofi-scroll.so` y hace que la rueda del ratón mueva la selección
   en wofi (un elemento por muesca) y que un clic dentro del menú active la selección
   actual aunque no caiga sobre el elemento; las listas del panel y la ayuda también se
-  desplazan con la rueda.
+  desplazan con la rueda. `src/waybar-espacios.c` se compila a
+  `~/.config/waybar/cffi/waybar-espacios.so` para los iconos de espacio con hover.
 - **Atajos editables:** 138 acciones predefinidas (aplicaciones, ventanas, espacios,
   layout, grupos/pestañas, paneles, escritorio, sistema y capturas; 60 extra sin
   combinación por defecto basadas en dispatchers de Hyprland) más **atajos nuevos**
@@ -133,6 +137,12 @@ Al entrar en Hyprland:
   Cada espacio muestra un mini-mapa en vivo con las ventanas en su posición y
   tamaño reales (`ScreencopyView` + `Hyprland.toplevels`, con respaldo de la
   clase si no hay captura); desactivada vuelve a la lista de títulos.
+- **Vista previa en los iconos de espacio de Waybar:** configurable en Ajustes →
+  **Waybar** (`waybar_vistas_previas`, activada por defecto). Al pasar el
+  puntero por un icono de espacio, una tarjeta Quickshell (`vista-previa`) muestra
+  el mini-mapa en vivo del espacio junto a la barra, respetando su posición
+  (arriba/abajo/izquierda/derecha) y sin bloquear clics; desactivada detiene el
+  proceso de vista previa y libera su memoria.
 - **Menú de apps:** iconos de categoría 64×64 con glifo Nerd Font centrado y
   colores de la paleta matugen actual; se regeneran solos al cambiar el tema.
   Incluye una categoría **Configuración** con accesos directos al panel de control,
@@ -244,12 +254,13 @@ ayuda (`F1`/`SUPER+F1`).
 ```
 bin/                         scripts hypr* (se instalan en ~/.local/bin)
 src/wofi-scroll.c            extensión LD_PRELOAD para rueda/clic en wofi (se compila al instalar)
+src/waybar-espacios.c        módulo CFFI de Waybar: iconos de espacio con vista previa al pasar
 config/hypr/                 hyprland.lua, hypridle, hyprlock, hyprpaper, hyprlauncher, atajos_usuario.lua, atajos_custom.lua, ajustes_usuario.lua, tema_usuario.json
 config/waybar/config.jsonc   módulos y acciones de Waybar
 config/wofi/hypr-menu.conf   configuración del menú wofi
 config/matugen/              config.toml + plantillas de Waybar, wofi, mako,
                              bordes Hyprland y paleta Quickshell
-config/quickshell/           bienvenida/, overview/, panel/ y ayuda/ (QML)
+config/quickshell/           bienvenida/, overview/, panel/, ayuda/ y vista-previa/ (QML)
 assets/wallpapers/           8 fondos libres originales CC0 (fondo-*.png)
 docs/instalacion.md          guía de instalación paso a paso
 docs/uso-paso-a-paso.md      guía de uso diaria paso a paso
@@ -291,8 +302,10 @@ Los archivos **generados** (`waybar/style.css`, `wofi/hypr-menu.css`,
 - **Rendimiento**: Waybar usa intervalos largos y señales `RTMIN` para sus módulos
   custom (GPU por NVML cada 5 s, brillo con caché de 120 s, micrófono 10 s,
   notificaciones 5 s, grabación/No molestar/inhibidor 30 s); en el equipo de
-  desarrollo `waybar.service` baja de ~15,9 % a ~3,9 % de un núcleo y en reposo no
-  quedan procesos Quickshell. Detalles en `docs/guia-uso.md`.
+  desarrollo `waybar.service` baja de ~15,9 % a ~3,9 % de un núcleo. Sin ventanas
+  abiertas no hay procesos Quickshell de overview/panel/ayuda/bienvenida; si la vista
+  previa de Waybar está activada queda sólo `qs -n -c vista-previa -d` (~67 MB PSS en
+  la VM) y al desactivar el ajuste se detiene. Detalles en `docs/guia-uso.md`.
 - **Fondos libres**: los 8 fondos `assets/wallpapers/fondo-*.png` son originales
   generados por código para este proyecto y se publican bajo CC0/dominio público; no
   dependen de imágenes externas.
