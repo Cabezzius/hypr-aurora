@@ -105,6 +105,8 @@ hl.on("hyprland.start", function ()
     -- Los paneles Quickshell se cargan bajo demanda y se cierran al salir de ellos
     -- para no mantener instancias ocultas consumiendo memoria en reposo.
     hl.exec_cmd("@HOME@/.local/bin/hypr-bienvenida --auto")
+    -- Aplica perfiles automáticos si están activados (batería/touchpad)
+    hl.exec_cmd("@HOME@/.local/bin/hypr-perfil-auto --start")
 end)
 
 

@@ -109,7 +109,11 @@ Al entrar en Hyprland:
   Rendimiento (sin blur/sombras/animaciones), Equilibrado y Bonito (cristal,
   sombras, animaciones y bordes redondeados). **Perfiles de entrada**: Touchpad
   (scroll natural, toque, clic por dedos, drag lock y gestos), Ratón y Teclado
-  puro (`follow_mouse=0`). Incluye gaps, borde, redondeo, opacidades, blur,
+  puro (`follow_mouse=0`). Incluye combinaciones rápidas (**Clásico**,
+  **Portátil**, **Sobremesa** y **Foco**) y **perfiles automáticos**: batería →
+  Rendimiento / corriente → Bonito y touchpad detectado → Touchpad / si no →
+  Ratón (`hypr-perfil-auto`, daemon solo activo si alguna automatización está
+  encendida; configuración en `~/.config/hypr/perfil_auto.json`). Incluye gaps, borde, redondeo, opacidades, blur,
   sombras, animaciones, smart gaps, layout, ancho de columna en scrolling (1.0
   por defecto: ancho completo, también en el espacio mágico), escala de fuente,
   9 fuentes de interfaz (panel, Waybar, wofi, mako y bloqueo), force_split,

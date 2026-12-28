@@ -90,7 +90,7 @@ REQ_SCRIPTS=(
     hypr-mixer hypr-red-bt hypr-notificaciones hyprlauncher-menu
     hypr-window-manager hypr-screenshot hypr-record hypr-dnd hypr-idle
     hypr-brightness hypr-gpu-info hypr-mic-status hypr-network-menu
-    hypr-session-menu hypr-panel-data hypr-rendimiento hypr_ui.py hypr_nvml.py
+    hypr-session-menu hypr-panel-data hypr-rendimiento hypr-perfil-auto hypr_ui.py hypr_nvml.py
 )
 faltan=()
 for s in "${REQ_SCRIPTS[@]}"; do
@@ -341,15 +341,37 @@ except Exception:
 perfiles = d.get("perfiles") or {}
 esc = [p.get("id") for p in perfiles.get("escritorio", [])]
 ent = [p.get("id") for p in perfiles.get("entrada", [])]
+comb = [p.get("id") for p in perfiles.get("combinados", [])]
 activo = d.get("perfil_activo") or {}
+auto = d.get("auto") or {}
 raise SystemExit(0 if {"rendimiento", "equilibrado", "bonito"} <= set(esc)
                  and {"touchpad", "raton", "teclado"} <= set(ent)
-                 and "escritorio" in activo and "entrada" in activo else 1)
+                 and {"clasico", "portatil", "foco"} <= set(comb)
+                 and "escritorio" in activo and "entrada" in activo and "combinado" in activo
+                 and "escritorio" in auto and "entrada" in auto else 1)
 PY
 then
-    ok "hypr-ajustes --list incluye los perfiles de escritorio y entrada"
+    ok "hypr-ajustes --list incluye perfiles, combinaciones y modo automático"
 else
     bad "hypr-ajustes --list no devolvió los perfiles esperados"
+fi
+
+if timeout 8 hypr-perfil-auto --status >"$TMP/auto.json" 2>/dev/null \
+   && python3 - "$TMP/auto.json" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    raise SystemExit(1)
+estado = d.get("estado") or {}
+auto = d.get("auto") or {}
+raise SystemExit(0 if d.get("ok") and estado.get("energia") in ("bateria", "corriente")
+                 and "touchpad" in estado and "escritorio" in auto and "entrada" in auto else 1)
+PY
+then
+    ok "hypr-perfil-auto --status detecta energía y touchpad"
+else
+    bad "hypr-perfil-auto --status no devolvió el estado esperado"
 fi
 
 if timeout 8 hypr-rendimiento --datos >"$TMP/rend.json" 2>/dev/null \

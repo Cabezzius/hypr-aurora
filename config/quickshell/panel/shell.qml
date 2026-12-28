@@ -46,8 +46,9 @@ PanelWindow {
     property var ajustesDefectos: ({})
     property var ajustesOpciones: ({ layout: [], force_split: [], kb_layout: [], kb_options: [], fuente: [], follow_mouse: [], touchpad_drag_lock: [] })
     property var ajustesSobrescritos: []
-    property var ajustesPerfiles: ({ escritorio: [], entrada: [] })
-    property var ajustesPerfilActivo: ({ escritorio: "personalizado", entrada: "personalizado" })
+    property var ajustesPerfiles: ({ escritorio: [], entrada: [], combinados: [] })
+    property var ajustesPerfilActivo: ({ escritorio: "personalizado", entrada: "personalizado", combinado: "personalizado" })
+    property var ajustesAuto: ({ escritorio: false, entrada: false })
     property string mensajeAjustes: ""
     property bool cargandoAjustes: false
     property string temasActual: ""
@@ -353,8 +354,9 @@ PanelWindow {
                 raiz.ajustesDefectos = d.defectos || ({})
                 raiz.ajustesOpciones = d.opciones || ({ layout: [], force_split: [], kb_layout: [], kb_options: [], fuente: [], follow_mouse: [], touchpad_drag_lock: [] })
                 raiz.ajustesSobrescritos = d.sobrescritos || []
-                raiz.ajustesPerfiles = d.perfiles || ({ escritorio: [], entrada: [] })
-                raiz.ajustesPerfilActivo = d.perfil_activo || ({ escritorio: "personalizado", entrada: "personalizado" })
+                raiz.ajustesPerfiles = d.perfiles || ({ escritorio: [], entrada: [], combinados: [] })
+                raiz.ajustesPerfilActivo = d.perfil_activo || ({ escritorio: "personalizado", entrada: "personalizado", combinado: "personalizado" })
+                raiz.ajustesAuto = d.auto || ({ escritorio: false, entrada: false })
             }
         } catch (e) {
         }
@@ -404,6 +406,28 @@ PanelWindow {
                 return lista[i].nombre
         }
         return "Personalizado"
+    }
+
+    function alternarAuto(categoria) {
+        var activo = raiz.ajustesAuto && raiz.ajustesAuto[categoria] === true
+        raiz.mensajeAjustes = activo ? "Desactivando modo automático…" : "Activando modo automático…"
+        procAutoOp.command = ["@HOME@/.local/bin/hypr-perfil-auto", "--" + categoria, activo ? "off" : "on"]
+        procAutoOp.running = true
+    }
+
+    function procesarRespuestaAuto(texto) {
+        try {
+            var r = JSON.parse(texto)
+            if (r && r.ok)
+                raiz.mensajeAjustes = r.mensaje || "Automatización actualizada"
+            else if (r && r.error)
+                raiz.mensajeAjustes = "Error: " + r.error
+            else
+                raiz.mensajeAjustes = "Respuesta inesperada"
+        } catch (e) {
+            raiz.mensajeAjustes = "Error al procesar la respuesta"
+        }
+        raiz.cargarAjustes()
     }
 
     function restablecerAjustes() {
@@ -1487,6 +1511,14 @@ PanelWindow {
     }
 
     Process {
+        id: procAutoOp
+        command: ["@HOME@/.local/bin/hypr-perfil-auto", "--status"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRespuestaAuto(this.text)
+        }
+    }
+
+    Process {
         id: procTemasList
         command: ["@HOME@/.local/bin/hypr-wallpaper", "--list"]
         stdout: StdioCollector {
@@ -1744,6 +1776,7 @@ PanelWindow {
         function closeAjustes(): void { raiz.volverPrincipal() }
         function setSetting(clave: string, valor: string): void { raiz.fijarAjuste(clave, valor) }
         function applyProfile(id: string): void { raiz.aplicarPerfil(id) }
+        function toggleAuto(categoria: string): void { raiz.alternarAuto(categoria) }
         function resetAllSettings(): void { raiz.restablecerAjustes() }
         function reloadSettings(): void { raiz.cargarAjustes() }
         function openTemas(): void { raiz.abrirTemas() }
@@ -5118,6 +5151,246 @@ PanelWindow {
                                                     onClicked: raiz.aplicarPerfil(tarjetaPerfilEntrada.perfil.id)
                                                 }
                                             }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ----- Combinaciones rápidas (escritorio + entrada) -----
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 6
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "COMBINACIONES RÁPIDAS"
+                                        color: Paleta.primary
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
+                                        font.bold: true
+                                        font.letterSpacing: 1.4
+                                    }
+                                    Text {
+                                        text: "Actual: " + raiz.nombrePerfilActivo("combinado")
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 6
+
+                                    Repeater {
+                                        model: raiz.ajustesPerfiles.combinados || []
+                                        delegate: Rectangle {
+                                            id: tarjetaCombinado
+                                            property var perfil: modelData
+                                            property bool sel: raiz.ajustesPerfilActivo && raiz.ajustesPerfilActivo.combinado === perfil.id
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredHeight: 58
+                                            radius: 10
+                                            color: sel ? Paleta.acentoSuave : (areaCombinado.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer)
+                                            border.width: 1
+                                            border.color: sel ? Paleta.primary : (areaCombinado.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+
+                                            ColumnLayout {
+                                                anchors.fill: parent
+                                                anchors.margins: 9
+                                                spacing: 2
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: tarjetaCombinado.perfil.nombre
+                                                    color: tarjetaCombinado.sel ? Paleta.primary : Paleta.onSurface
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(11)
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: tarjetaCombinado.perfil.descripcion
+                                                    color: Paleta.onSurfaceVariant
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(8)
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            MouseArea {
+                                                id: areaCombinado
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                onClicked: raiz.aplicarPerfil(tarjetaCombinado.perfil.id)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ----- Perfiles automáticos -----
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 6
+
+                                Text {
+                                    text: "PERFILES AUTOMÁTICOS"
+                                    color: Paleta.primary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 8
+
+                                    Rectangle {
+                                        id: tileAutoEscritorio
+                                        property bool activo: raiz.ajustesAuto && raiz.ajustesAuto.escritorio === true
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredHeight: 56
+                                        radius: 11
+                                        color: areaAutoEscritorio.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer
+                                        border.width: 1
+                                        border.color: activo ? Paleta.primary : Paleta.outlineVariant
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.margins: 10
+                                            spacing: 8
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                spacing: 0
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: "Escritorio automático"
+                                                    color: Paleta.onSurface
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(10)
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: "Batería → Rendimiento · corriente → Bonito"
+                                                    color: Paleta.onSurfaceVariant
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(8)
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 36
+                                                Layout.preferredHeight: 20
+                                                radius: 10
+                                                color: tileAutoEscritorio.activo ? Paleta.primary : Paleta.panel
+                                                border.width: 1
+                                                border.color: tileAutoEscritorio.activo ? Paleta.primary : Paleta.outlineVariant
+
+                                                Rectangle {
+                                                    width: 14
+                                                    height: 14
+                                                    radius: 7
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    x: tileAutoEscritorio.activo ? parent.width - width - 3 : 3
+                                                    color: tileAutoEscritorio.activo ? Paleta.onPrimary : Paleta.onSurfaceVariant
+                                                }
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: areaAutoEscritorio
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.alternarAuto("escritorio")
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        id: tileAutoEntrada
+                                        property bool activo: raiz.ajustesAuto && raiz.ajustesAuto.entrada === true
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredHeight: 56
+                                        radius: 11
+                                        color: areaAutoEntrada.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer
+                                        border.width: 1
+                                        border.color: activo ? Paleta.primary : Paleta.outlineVariant
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.margins: 10
+                                            spacing: 8
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                spacing: 0
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: "Entrada automática"
+                                                    color: Paleta.onSurface
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(10)
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: "Touchpad detectado → Touchpad · si no → Ratón"
+                                                    color: Paleta.onSurfaceVariant
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(8)
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 36
+                                                Layout.preferredHeight: 20
+                                                radius: 10
+                                                color: tileAutoEntrada.activo ? Paleta.primary : Paleta.panel
+                                                border.width: 1
+                                                border.color: tileAutoEntrada.activo ? Paleta.primary : Paleta.outlineVariant
+
+                                                Rectangle {
+                                                    width: 14
+                                                    height: 14
+                                                    radius: 7
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    x: tileAutoEntrada.activo ? parent.width - width - 3 : 3
+                                                    color: tileAutoEntrada.activo ? Paleta.onPrimary : Paleta.onSurfaceVariant
+                                                }
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: areaAutoEntrada
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.alternarAuto("entrada")
                                         }
                                     }
                                 }

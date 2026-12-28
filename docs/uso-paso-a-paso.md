@@ -117,9 +117,11 @@ Botón **Ajustes** en la cabecera. La vista es desplazable con la rueda y empiez
 
 - **Modo de escritorio:** **Rendimiento** (sin blur, sombras ni animaciones), **Equilibrado** (por defecto) y **Bonito** (cristal, sombras, animaciones y esquinas redondeadas).
 - **Perfil de entrada:** **Touchpad** (scroll natural, toque, clic por dedos, drag lock y gestos), **Ratón** (puntero clásico) y **Teclado puro** (el foco no sigue al ratón).
+- **Combinaciones rápidas:** **Clásico** (Equilibrado + Ratón), **Portátil** (Bonito + Touchpad), **Sobremesa** (Bonito + Ratón) y **Foco** (Rendimiento + Teclado puro); aplican ambos ámbitos de una vez.
+- **Perfiles automáticos:** activa **Escritorio automático** (batería → Rendimiento, corriente → Bonito) y/o **Entrada automática** (touchpad detectado → Touchpad, si no → Ratón). Vienen desactivados por defecto; al activarlos se aplica el perfil y queda un daemon ligero que reacciona cuando cambia la energía o se conecta/desconecta un touchpad.
 - Si cambias un ajuste a mano, el perfil de ese ámbito pasa a **Personalizado**; los perfiles no tocan fuente, layout, teclado ni atajos.
 - Debajo puedes ajustar márgenes, borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, redimensionar desde el borde, conservar división, sensibilidad y scroll del touchpad, foco del puntero, layout, `force_split`, distribución del teclado, opciones XKB, fuente y escala de fuente.
-- También por consola: `hypr-ajustes --perfil rendimiento`, `--perfil bonito`, `--perfil touchpad`, `--perfil teclado`, etc.
+- También por consola: `hypr-ajustes --perfil rendimiento`, `--perfil bonito`, `--perfil touchpad`, `--perfil portatil`, `--perfil foco`, `--perfil rendimiento touchpad`, etc. Para los automáticos: `hypr-perfil-auto --escritorio on|off`, `--entrada on|off` y `--status`.
 
 Cada cambio se guarda en `~/.config/hypr/ajustes_usuario.lua` y se aplica con `hyprctl reload`, revirtiendo si Hyprland devuelve errores.
 
@@ -252,6 +254,12 @@ hypr-ajustes --perfil rendimiento
 hypr-ajustes --perfil bonito
 hypr-ajustes --perfil touchpad
 hypr-ajustes --perfil teclado
+hypr-ajustes --perfil portatil
+hypr-ajustes --perfil foco
+hypr-ajustes --perfil rendimiento touchpad
+hypr-perfil-auto --status
+hypr-perfil-auto --escritorio on
+hypr-perfil-auto --entrada on
 
 # Panel y vistas
 hypr-panel open

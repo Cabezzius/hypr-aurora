@@ -10,7 +10,9 @@ Uso:
   hypr-ajustes --set CLAVE VALOR [--no-reload]
   hypr-ajustes --reset CLAVE [--no-reload]
   hypr-ajustes --reset-all [--no-reload]
-  hypr-ajustes --perfil ID [--no-reload]
+  hypr-ajustes --perfil ID [ID2 ...] [--no-reload]
+    IDs: rendimiento, equilibrado, bonito, touchpad, raton, teclado,
+         clasico, portatil, sobremesa, foco (combinados)
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from pathlib import Path
 
 HOME = Path.home()
 CONFIG = HOME / ".config" / "hypr" / "ajustes_usuario.lua"
+AUTO_CONFIG = HOME / ".config" / "hypr" / "perfil_auto.json"
 HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
 
 LAYOUTS = [
@@ -251,6 +254,38 @@ PERFILES: dict[str, list[dict]] = {
         },
     ],
 }
+
+# Combinaciones de un clic: aplican un perfil de escritorio y uno de entrada.
+COMBINADOS: list[dict] = [
+    {
+        "id": "clasico",
+        "nombre": "Clásico",
+        "descripcion": "Equilibrado + Ratón",
+        "escritorio": "equilibrado",
+        "entrada": "raton",
+    },
+    {
+        "id": "portatil",
+        "nombre": "Portátil",
+        "descripcion": "Bonito + Touchpad",
+        "escritorio": "bonito",
+        "entrada": "touchpad",
+    },
+    {
+        "id": "sobremesa",
+        "nombre": "Sobremesa",
+        "descripcion": "Bonito + Ratón",
+        "escritorio": "bonito",
+        "entrada": "raton",
+    },
+    {
+        "id": "foco",
+        "nombre": "Foco",
+        "descripcion": "Rendimiento + Teclado puro",
+        "escritorio": "rendimiento",
+        "entrada": "teclado",
+    },
+]
 
 
 def _run(args: list[str], timeout: float = 8.0):
@@ -501,12 +536,49 @@ def _perfil_activo(overrides: dict, categoria: str) -> str:
     return "personalizado"
 
 
-def _buscar_perfil(perfil_id: str):
+def _combinado_activo(overrides: dict) -> str:
+    escritorio = _perfil_activo(overrides, "escritorio")
+    entrada = _perfil_activo(overrides, "entrada")
+    for combo in COMBINADOS:
+        if combo["escritorio"] == escritorio and combo["entrada"] == entrada:
+            return combo["id"]
+    return "personalizado"
+
+
+def _perfil_por_id(categoria: str, perfil_id: str):
+    for perfil in PERFILES.get(categoria, []):
+        if perfil["id"] == perfil_id:
+            return perfil
+    return None
+
+
+def _resolver_perfil(perfil_id: str):
     for categoria, lista in PERFILES.items():
         for perfil in lista:
             if perfil["id"] == perfil_id:
-                return categoria, perfil
-    return None, None
+                return [(categoria, perfil)]
+    for combo in COMBINADOS:
+        if combo["id"] == perfil_id:
+            resueltos = []
+            for categoria in ("escritorio", "entrada"):
+                perfil = _perfil_por_id(categoria, combo[categoria])
+                if perfil is not None:
+                    resueltos.append((categoria, perfil))
+            if len(resueltos) == 2:
+                return resueltos
+    return None
+
+
+def _leer_auto() -> dict:
+    datos = {"escritorio": False, "entrada": False}
+    try:
+        cargado = json.loads(AUTO_CONFIG.read_text(encoding="utf-8"))
+        if isinstance(cargado, dict):
+            datos["escritorio"] = bool(cargado.get("escritorio", False))
+            datos["entrada"] = bool(cargado.get("entrada", False))
+    except (OSError, ValueError):
+        pass
+    return datos
 
 
 def listar() -> int:
@@ -526,38 +598,51 @@ def listar() -> int:
             "fuente": [[k, t] for k, t in FUENTES],
             **{k: v for k, v in ETIQUETAS_OPCIONES.items()},
         },
-        "perfiles": PERFILES,
+        "perfiles": {**PERFILES, "combinados": COMBINADOS},
         "perfil_activo": {
-            categoria: _perfil_activo(overrides, categoria) for categoria in PERFILES
+            **{categoria: _perfil_activo(overrides, categoria) for categoria in PERFILES},
+            "combinado": _combinado_activo(overrides),
         },
+        "auto": _leer_auto(),
     }, ensure_ascii=False))
     return 0
 
 
-def aplicar_perfil(perfil_id: str, recargar_hypr: bool = True) -> int:
-    categoria, perfil = _buscar_perfil(perfil_id)
-    if perfil is None:
-        return _json({"ok": False, "error": f"Perfil desconocido: {perfil_id}"}, 1)
+def aplicar_perfiles(ids: list[str], recargar_hypr: bool = True) -> int:
     nuevo = dict(leer_overrides())
-    for clave, valor in perfil["valores"].items():
-        try:
-            valor_valido = _validar(clave, valor)
-        except ValueError as exc:
-            return _json({"ok": False, "error": f"Perfil inválido: {exc}"}, 1)
-        if valor_valido == VALORES_POR_DEFECTO[clave]:
-            nuevo.pop(clave, None)
-        else:
-            nuevo[clave] = valor_valido
+    nombres: list[str] = []
+    categorias: list[str] = []
+    for perfil_id in ids:
+        resueltos = _resolver_perfil(perfil_id)
+        if resueltos is None:
+            return _json({"ok": False, "error": f"Perfil desconocido: {perfil_id}"}, 1)
+        for categoria, perfil in resueltos:
+            categorias.append(categoria)
+            nombres.append(perfil["nombre"])
+            for clave, valor in perfil["valores"].items():
+                try:
+                    valor_valido = _validar(clave, valor)
+                except ValueError as exc:
+                    return _json({"ok": False, "error": f"Perfil inválido: {exc}"}, 1)
+                if valor_valido == VALORES_POR_DEFECTO[clave]:
+                    nuevo.pop(clave, None)
+                else:
+                    nuevo[clave] = valor_valido
     try:
         guardar(nuevo, recargar_hypr)
     except RuntimeError as exc:
         return _json({"ok": False, "error": str(exc)}, 1)
+    mensaje = f"Perfil aplicado: {nombres[0]}" if len(nombres) == 1 else "Perfiles aplicados: " + " + ".join(nombres)
     return _json({
         "ok": True,
-        "mensaje": f"Perfil aplicado: {perfil['nombre']}",
-        "perfil": perfil_id,
-        "categoria": categoria,
+        "mensaje": mensaje,
+        "perfiles": ids,
+        "categorias": categorias,
     })
+
+
+def aplicar_perfil(perfil_id: str, recargar_hypr: bool = True) -> int:
+    return aplicar_perfiles([perfil_id], recargar_hypr)
 
 
 def fijar(clave: str, valor_crudo: str, recargar_hypr: bool = True) -> int:
@@ -632,8 +717,8 @@ def main() -> int:
         return restablecer_todo(not no_reload)
     if cmd == "--perfil":
         if len(args) < 2:
-            return _json({"ok": False, "error": "Uso: hypr-ajustes --perfil ID"}, 2)
-        return aplicar_perfil(args[1], not no_reload)
+            return _json({"ok": False, "error": "Uso: hypr-ajustes --perfil ID [ID2 ...]"}, 2)
+        return aplicar_perfiles(args[1:], not no_reload)
     if cmd == "--aplicar-tipografia":
         return _json(aplicar_tipografia())
     return _json({"ok": False, "error": f"Opción desconocida: {cmd}"}, 2)

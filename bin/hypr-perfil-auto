@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""Perfiles automáticos de hypr-aurora según energía y hardware de entrada.
+
+Reglas por defecto:
+  - Escritorio: con batería usa «rendimiento»; con corriente usa «bonito».
+  - Entrada: si detecta un touchpad usa «touchpad»; si no, usa «raton».
+
+La configuración se guarda en ~/.config/hypr/perfil_auto.json y el daemon solo
+se mantiene vivo mientras alguna de las dos automatizaciones está activada.
+
+Uso:
+  hypr-perfil-auto --start
+  hypr-perfil-auto --once
+  hypr-perfil-auto --status
+  hypr-perfil-auto --escritorio on|off
+  hypr-perfil-auto --entrada on|off
+  hypr-perfil-auto --stop
+
+Para pruebas se pueden forzar las lecturas con las variables de entorno
+HYPR_PERFIL_AUTO_ENERGIA=bateria|corriente y HYPR_PERFIL_AUTO_TOUCHPAD=0|1.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = HOME / ".config" / "hypr" / "perfil_auto.json"
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+STATE = RUNTIME / "hypr-perfil-auto.estado"
+PIDFILE = RUNTIME / "hypr-perfil-auto.pid"
+LOGFILE = RUNTIME / "hypr-perfil-auto.log"
+BIN = Path(__file__).resolve().parent
+AJUSTES = BIN / "hypr-ajustes"
+INTERVALO = 5.0
+
+
+def _json(datos: dict, code: int = 0) -> int:
+    print(json.dumps(datos, ensure_ascii=False))
+    return code
+
+
+def _log(texto: str) -> None:
+    try:
+        LOGFILE.parent.mkdir(parents=True, exist_ok=True)
+        with LOGFILE.open("a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + texto + "\n")
+    except OSError:
+        pass
+
+
+def _leer_config() -> dict:
+    cfg = {"escritorio": False, "entrada": False}
+    try:
+        datos = json.loads(CONFIG.read_text(encoding="utf-8"))
+        if isinstance(datos, dict):
+            cfg["escritorio"] = bool(datos.get("escritorio", False))
+            cfg["entrada"] = bool(datos.get("entrada", False))
+    except (OSError, ValueError):
+        pass
+    return cfg
+
+
+def _guardar_config(cfg: dict) -> None:
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({
+        "escritorio": bool(cfg.get("escritorio", False)),
+        "entrada": bool(cfg.get("entrada", False)),
+    }, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(CONFIG)
+
+
+def detectar_energia() -> str:
+    """Devuelve «bateria» si hay batería y no hay corriente; si no, «corriente»."""
+    forzado = os.environ.get("HYPR_PERFIL_AUTO_ENERGIA", "").strip().lower()
+    if forzado in ("bateria", "corriente"):
+        return forzado
+    bateria = False
+    corriente = False
+    try:
+        for suministro in Path("/sys/class/power_supply").iterdir():
+            try:
+                tipo = (suministro / "type").read_text(encoding="utf-8").strip().lower()
+            except OSError:
+                continue
+            if tipo == "battery":
+                bateria = True
+            elif tipo in ("mains", "usb", "usb_c", "usb-c", "wireless"):
+                try:
+                    if (suministro / "online").read_text(encoding="utf-8").strip() == "1":
+                        corriente = True
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    if bateria:
+        return "corriente" if corriente else "bateria"
+    return "corriente"
+
+
+def detectar_touchpad() -> bool:
+    forzado = os.environ.get("HYPR_PERFIL_AUTO_TOUCHPAD", "").strip().lower()
+    if forzado in ("1", "true", "si", "sí", "yes", "on"):
+        return True
+    if forzado in ("0", "false", "no", "off"):
+        return False
+    nombres: list[str] = []
+    try:
+        for ruta in Path("/sys/class/input").glob("input*/name"):
+            try:
+                nombres.append(ruta.read_text(encoding="utf-8").strip().lower())
+            except OSError:
+                pass
+    except OSError:
+        pass
+    try:
+        for linea in Path("/proc/bus/input/devices").read_text(encoding="utf-8", errors="ignore").splitlines():
+            if linea.startswith("N: Name="):
+                nombres.append(linea.split("=", 1)[1].strip().lower())
+    except OSError:
+        pass
+    return any(("touchpad" in n or "trackpad" in n or "touch pad" in n) for n in nombres)
+
+
+def estado_sistema() -> dict:
+    return {"energia": detectar_energia(), "touchpad": detectar_touchpad()}
+
+
+def _firma(cfg: dict, estado: dict) -> str:
+    return json.dumps([
+        bool(cfg.get("escritorio")),
+        bool(cfg.get("entrada")),
+        estado.get("energia"),
+        bool(estado.get("touchpad")),
+    ], ensure_ascii=False)
+
+
+def _ids_auto(cfg: dict, estado: dict) -> list[str]:
+    ids: list[str] = []
+    if cfg.get("escritorio"):
+        ids.append("rendimiento" if estado.get("energia") == "bateria" else "bonito")
+    if cfg.get("entrada"):
+        ids.append("touchpad" if estado.get("touchpad") else "raton")
+    return ids
+
+
+def _escribir_estado(firma: str) -> None:
+    try:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        STATE.write_text(firma, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _borrar_estado() -> None:
+    try:
+        STATE.unlink()
+    except OSError:
+        pass
+
+
+def aplicar_auto(forzar: bool = False) -> dict:
+    cfg = _leer_config()
+    estado = estado_sistema()
+    if not cfg.get("escritorio") and not cfg.get("entrada"):
+        _borrar_estado()
+        return {
+            "ok": True,
+            "aplicado": False,
+            "mensaje": "Modo automático desactivado",
+            "auto": cfg,
+            "estado": estado,
+        }
+    firma = _firma(cfg, estado)
+    if not forzar:
+        try:
+            if STATE.exists() and STATE.read_text(encoding="utf-8").strip() == firma:
+                return {
+                    "ok": True,
+                    "aplicado": False,
+                    "mensaje": "Sin cambios",
+                    "auto": cfg,
+                    "estado": estado,
+                }
+        except OSError:
+            pass
+    ids = _ids_auto(cfg, estado)
+    try:
+        r = subprocess.run([str(AJUSTES), "--perfil", *ids],
+                           capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "aplicado": False, "error": f"No se pudo ejecutar hypr-ajustes: {exc}",
+                "auto": cfg, "estado": estado}
+    if r.returncode != 0:
+        detalle = (r.stdout.strip() or r.stderr.strip() or "hypr-ajustes falló")
+        try:
+            detalle = json.loads(detalle).get("error", detalle)
+        except ValueError:
+            pass
+        return {"ok": False, "aplicado": False, "error": detalle, "auto": cfg, "estado": estado}
+    _escribir_estado(firma)
+    return {
+        "ok": True,
+        "aplicado": True,
+        "mensaje": "Perfiles automáticos aplicados: " + " + ".join(ids),
+        "perfiles": ids,
+        "auto": cfg,
+        "estado": estado,
+    }
+
+
+def _daemon_pid() -> int | None:
+    try:
+        pid = int(PIDFILE.read_text(encoding="utf-8").strip())
+        if pid <= 1:
+            return None
+        os.kill(pid, 0)
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="ignore")
+        if "hypr-perfil-auto" not in cmdline:
+            return None
+        return pid
+    except (OSError, ValueError):
+        return None
+
+
+def iniciar_daemon() -> None:
+    cfg = _leer_config()
+    if not cfg.get("escritorio") and not cfg.get("entrada"):
+        return
+    if _daemon_pid() is not None:
+        return
+    try:
+        LOGFILE.parent.mkdir(parents=True, exist_ok=True)
+        log = LOGFILE.open("ab")
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--daemon"],
+                         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                         start_new_session=True, close_fds=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        _log(f"no se pudo iniciar el daemon: {exc}")
+
+
+def detener_daemon() -> None:
+    pid = _daemon_pid()
+    if pid is not None:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+        for _ in range(10):
+            if _daemon_pid() is None:
+                break
+            time.sleep(0.05)
+    try:
+        PIDFILE.unlink()
+    except OSError:
+        pass
+
+
+def _bucle_daemon() -> int:
+    if _daemon_pid() is not None:
+        return 0
+    try:
+        PIDFILE.parent.mkdir(parents=True, exist_ok=True)
+        PIDFILE.write_text(str(os.getpid()), encoding="utf-8")
+    except OSError:
+        return 1
+    parar = {"valor": False}
+
+    def _senal(_sig, _frame):
+        parar["valor"] = True
+
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        try:
+            signal.signal(sig, _senal)
+        except (OSError, ValueError):
+            pass
+    # Dar un instante a que el proceso que arrancó el daemon termine de aplicar
+    # su configuración inicial y evitar dos recargas seguidas.
+    time.sleep(1.0)
+    while not parar["valor"]:
+        cfg = _leer_config()
+        if not cfg.get("escritorio") and not cfg.get("entrada"):
+            break
+        resultado = aplicar_auto()
+        if not resultado.get("ok", False):
+            _log(resultado.get("error", "error desconocido"))
+        for _ in range(10):
+            if parar["valor"]:
+                break
+            time.sleep(INTERVALO / 10.0)
+    try:
+        if PIDFILE.exists() and PIDFILE.read_text(encoding="utf-8").strip() == str(os.getpid()):
+            PIDFILE.unlink()
+    except OSError:
+        pass
+    return 0
+
+
+def _cambiar(categoria: str, valor: str) -> int:
+    activar = valor.strip().lower() in ("on", "si", "sí", "true", "1", "enable", "activar")
+    desactivar = valor.strip().lower() in ("off", "no", "false", "0", "disable", "desactivar")
+    if not activar and not desactivar:
+        return _json({"ok": False, "error": "Uso: --escritorio|--entrada on|off"}, 2)
+    cfg = _leer_config()
+    cfg[categoria] = activar
+    _guardar_config(cfg)
+    if cfg.get("escritorio") or cfg.get("entrada"):
+        resultado = aplicar_auto(forzar=True)
+        iniciar_daemon()
+        return _json(resultado, 0 if resultado.get("ok") else 1)
+    detener_daemon()
+    _borrar_estado()
+    return _json({
+        "ok": True,
+        "aplicado": False,
+        "mensaje": "Automatización desactivada",
+        "auto": cfg,
+        "estado": estado_sistema(),
+    })
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    cmd = args[0].lower()
+    if cmd == "--daemon":
+        return _bucle_daemon()
+    if cmd == "--start":
+        cfg = _leer_config()
+        if not cfg.get("escritorio") and not cfg.get("entrada"):
+            return _json({"ok": True, "mensaje": "Automatización desactivada", "auto": cfg})
+        resultado = aplicar_auto(forzar=True)
+        iniciar_daemon()
+        return _json(resultado, 0 if resultado.get("ok") else 1)
+    if cmd == "--once":
+        resultado = aplicar_auto(forzar=True)
+        return _json(resultado, 0 if resultado.get("ok") else 1)
+    if cmd == "--stop":
+        detener_daemon()
+        return _json({"ok": True, "mensaje": "Daemon detenido"})
+    if cmd == "--status":
+        cfg = _leer_config()
+        estado = estado_sistema()
+        return _json({
+            "ok": True,
+            "auto": cfg,
+            "estado": estado,
+            "daemon": _daemon_pid() is not None,
+            "perfiles_objetivo": _ids_auto(cfg, estado),
+        })
+    if cmd in ("--escritorio", "--entrada"):
+        if len(args) < 2:
+            return _json({"ok": False, "error": f"Uso: {cmd} on|off"}, 2)
+        return _cambiar(cmd[2:], args[1])
+    return _json({"ok": False, "error": f"Opción desconocida: {cmd}"}, 2)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

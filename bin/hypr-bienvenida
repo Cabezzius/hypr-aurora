@@ -357,7 +357,7 @@ def _datos() -> dict:
                     + (f" Cambia el layout con {_bonita(layout_tecla)}." if layout_tecla else "")},
         {"icono": "󰋖", "titulo": "Aprende y personaliza",
          "detalle": (f"Pulsa {_bonita(ayuda_tecla)} para abrir la ayuda completa. " if ayuda_tecla else "Pulsa F1 para abrir la ayuda completa. ")
-                    + "En Panel → Ajustes puedes elegir perfiles (Rendimiento, Bonito, Touchpad, Teclado puro…) y en Temas cambiar el fondo."},
+                    + "En Panel → Ajustes puedes elegir perfiles, combinaciones y modo automático (Rendimiento/Bonito, Touchpad/Teclado puro…), y en Temas cambiar el fondo."},
     ]
 
     if paleta_id != "auto":
