@@ -45,7 +45,9 @@ Al entrar en Hyprland:
   ventanas, blur/sombras/animaciones y modo de monitor detectado al instalar (o
   `preferred`; ajústalo con `--mode` o en `hyprland.lua`).
 - **Layouts por espacio:** 11 = master, 12 y `special:magic` = scrolling con columnas a ancho
-  completo; `SUPER + ALT + S` alterna el espacio activo entre scrolling y dwindle.
+  completo; `SUPER + ALT + S` alterna el espacio activo entre scrolling y dwindle y el
+  cambio se persiste en `~/.local/state/hypr-aurora/layouts_espacios.lua`, sobreviviendo a
+  cambios de fondo/color y recargas de configuración.
 - **Waybar**: workspaces con iconos por aplicación mediante módulo CFFI propio
   (`src/waybar-espacios.c`); al pasar el puntero por un icono de espacio se muestra una
   vista previa en vivo junto a la barra (configurable en Ajustes → **Waybar**), además
@@ -130,9 +132,11 @@ Al entrar en Hyprland:
   (28–120 px; 68 px mínimo en lateral) y la **opacidad del fondo** (20–100 %,
   86 % por defecto). Hyprland reserva el hueco y adapta ventanas/mitades; en
   lateral los espacios se apilan y cada módulo queda en una cajita centrada que
-  se adapta al grosor (bloque CSS generado por `hypr-barra`), y mako reancla sus
-  notificaciones. Estado en `~/.config/hypr/barra_usuario.json`; CLI
-  `hypr-barra --set-posicion`, `--set-grosor`, `--set-opacidad`, `--list`, `--sync`.
+  se adapta al grosor exacto de la barra, sin ensancharla ni provocar saltos de
+  pantalla al cambiar de ventana activa (bloque CSS y `max-length` dinámicos
+  generados por `hypr-barra`), y mako reancla sus notificaciones. Estado en
+  `~/.config/hypr/barra_usuario.json`; CLI `hypr-barra --set-posicion`,
+  `--set-grosor`, `--set-opacidad`, `--list`, `--sync`.
 - **Vista previa de espacios en el overview (`SUPER+Tab`):** configurable en
   Ajustes → **Overview** (`overview_vistas_previas`, activada por defecto).
   Cada espacio muestra un mini-mapa en vivo con las ventanas en su posición y

@@ -405,6 +405,20 @@ else
     bad "Faltan los ajustes de vista previa en hypr-ajustes --list"
 fi
 
+if timeout 8 hypr-ajustes --aplicar-colores >"$TMP/colores.json" 2>/dev/null \
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("ok") is True' "$TMP/colores.json" 2>/dev/null; then
+    ok "hypr-ajustes --aplicar-colores actualiza bordes sin recargar Hyprland"
+else
+    bad "hypr-ajustes --aplicar-colores falló"
+fi
+
+if grep -q 'layouts_espacios.lua' "$HOME/.config/hypr/hyprland.lua" 2>/dev/null \
+   && grep -q -- '--aplicar-colores' "$HOME/.config/matugen/config.toml" 2>/dev/null; then
+    ok "Layouts de espacios persistentes y hook de colores sin recarga completa"
+else
+    bad "Falta la persistencia de layouts o el hook --aplicar-colores"
+fi
+
 if timeout 8 hypr-rendimiento --datos >"$TMP/rend.json" 2>/dev/null \
    && python3 - "$TMP/rend.json" <<'PY'
 import json, sys

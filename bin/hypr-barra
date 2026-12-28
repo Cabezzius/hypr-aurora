@@ -140,9 +140,29 @@ def _escribir_si_cambia(ruta: Path, texto: str) -> bool:
         return False
 
 
+def _fijar_max_length(texto: str, modulo: str, valor: int) -> str:
+    patron = re.compile(
+        r'("' + re.escape(modulo) + r'"\s*:\s*\{)(.*?)(\n\s*\},?)',
+        re.DOTALL,
+    )
+
+    def reemplazar(m: re.Match[str]) -> str:
+        cuerpo = re.sub(r'("max-length"\s*:\s*)\d+', rf'\g<1>{valor}', m.group(2), count=1)
+        return m.group(1) + cuerpo + m.group(3)
+
+    return patron.sub(reemplazar, texto, count=1)
+
+
 def aplicar_waybar(texto: str, posicion: str, grosor: int) -> str:
     texto = re.sub(r'("position"\s*:\s*)"(?:top|bottom|left|right)"',
                    lambda m: m.group(1) + '"' + posicion + '"', texto, count=1)
+    # En lateral se acorta el texto de ventana/mpris para que la barra no cambie de ancho
+    if posicion in ("left", "right"):
+        max_largo = max(5, (int(grosor) - 32) // 6)
+    else:
+        max_largo = 55
+    texto = _fijar_max_length(texto, "hyprland/window", max_largo)
+    texto = _fijar_max_length(texto, "mpris", max_largo)
     lineas = texto.splitlines()
     salida: list[str] = []
     pos_idx: int | None = None
@@ -221,8 +241,9 @@ def aplicar_css(texto: str, opacidad: float, grosor_vertical: int) -> str:
         FIN_CSS,
     ])
     nuevo = _reemplazar_bloque(texto, INICIO_CSS, FIN_CSS, bloque)
-    # En lateral, las cajitas ocupan el ancho útil de la barra (68–120 px)
-    ancho_cajita = max(40, int(grosor_vertical) - 20)
+    # En lateral, las cajitas ocupan el ancho útil de la barra (68–120 px).
+    # Se descuentan márgenes, bordes, relleno y el spacing (6 px) de Waybar.
+    ancho_cajita = max(36, int(grosor_vertical) - 26)
     selectores: list[str] = []
     for lado in ("left", "right"):
         for modulo in MODULOS_LATERALES:

@@ -44,6 +44,44 @@ local function atajo(id, por_defecto)
     return por_defecto
 end
 
+-- Layouts de espacios guardados al alternar scrolling/dwindle (SUPER+ALT+S).
+-- Se guardan fuera de ~/.config/hypr para no provocar una recarga automática al escribirlos.
+local dirLayouts = "@HOME@/.local/state/hypr-aurora"
+local archivoLayouts = dirLayouts .. "/layouts_espacios.lua"
+local reglasLayoutDinamico = {}
+local layoutsGuardados = {}
+do
+    local ok, datos = pcall(dofile, archivoLayouts)
+    if ok and type(datos) == "table" then
+        for nombre, layout in pairs(datos) do
+            if type(nombre) == "string" and (layout == "dwindle" or layout == "master" or layout == "scrolling") then
+                layoutsGuardados[nombre] = layout
+            end
+        end
+    end
+end
+local function guardarLayouts()
+    os.execute('mkdir -p "' .. dirLayouts .. '"')
+    local claves = {}
+    for nombre in pairs(layoutsGuardados) do
+        table.insert(claves, nombre)
+    end
+    table.sort(claves)
+    local lineas = {
+        "-- Layouts de espacios guardados por hypr-aurora (no editar a mano)",
+        "return {",
+    }
+    for _, nombre in ipairs(claves) do
+        table.insert(lineas, string.format("    [%q] = %q,", nombre, layoutsGuardados[nombre]))
+    end
+    table.insert(lineas, "}")
+    local f = io.open(archivoLayouts, "w")
+    if f then
+        f:write(table.concat(lineas, "\n") .. "\n")
+        f:close()
+    end
+end
+
 -- Registro de despachadores para permitir combinaciones extra de una acción
 local accionesRegistradas = {}
 local function vincular(id, clave, despachador)
@@ -261,6 +299,11 @@ hl.workspace_rule({ workspace = "11", layout = "master" })
 hl.workspace_rule({ workspace = "12", layout = "scrolling" })
 -- El espacio mágico (scratchpad) usa scrolling para que cada ventana ocupe el ancho completo
 hl.workspace_rule({ workspace = "special:magic", layout = "scrolling" })
+
+-- Restaurar layouts alternados por el usuario (sobreviven a recargas de color/config)
+for nombre, layout in pairs(layoutsGuardados) do
+    reglasLayoutDinamico[nombre] = hl.workspace_rule({ workspace = nombre, layout = layout })
+end
 
 -- See https://wiki.hypr.land/configuring/layouts/scrolling-layout/ for more
 hl.config({
@@ -484,7 +527,6 @@ vincular("layout_fit", atajo("layout_fit", mainMod .. " + ALT + F"), function()
 end)
 
 -- Alternar el layout del espacio activo entre scrolling y dwindle (SUPER + ALT + S)
-local reglasLayoutDinamico = {}
 vincular("layout_toggle_scrolling", atajo("layout_toggle_scrolling", mainMod .. " + ALT + S"), function()
     local ws = hl.get_active_special_workspace() or hl.get_active_workspace()
     if not ws or not ws.name or ws.name == "" then return end
@@ -498,6 +540,8 @@ vincular("layout_toggle_scrolling", atajo("layout_toggle_scrolling", mainMod .. 
         anterior:set_enabled(false)
     end
     reglasLayoutDinamico[ws.name] = nueva
+    layoutsGuardados[ws.name] = destino
+    guardarLayouts()
 end)
 
 -- Bloquear la pantalla

@@ -19,7 +19,7 @@ post_hook = "sh -c '@HOME@/.local/bin/hypr-ajustes --aplicar-tipografia --no-rel
 [templates.hyprland]
 input_path = "@HOME@/.config/matugen/templates/hypr-colores.lua"
 output_path = "@HOME@/.config/hypr/colores.lua"
-post_hook = "sh -c '(command -v hyprctl >/dev/null 2>&1 && hyprctl version >/dev/null 2>&1 && hyprctl reload) >/dev/null 2>&1 || true'"
+post_hook = "sh -c '@HOME@/.local/bin/hypr-ajustes --aplicar-colores >/dev/null 2>&1 || true'"
 
 [templates.hyprlock]
 input_path = "@HOME@/.config/matugen/templates/hyprlock-colores.conf"

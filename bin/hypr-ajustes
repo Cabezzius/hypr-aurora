@@ -13,6 +13,7 @@ Uso:
   hypr-ajustes --perfil ID [ID2 ...] [--no-reload]
     IDs: rendimiento, equilibrado, bonito, touchpad, raton, teclado,
          clasico, portatil, sobremesa, foco (combinados)
+  hypr-ajustes --aplicar-colores
 """
 
 from __future__ import annotations
@@ -500,6 +501,22 @@ def aplicar_tipografia() -> dict:
     return {"ok": True, "fuente": fuente, "escala": escala, "cambios": cambios}
 
 
+def aplicar_colores() -> dict:
+    """Aplica colores.lua a los bordes sin recargar toda la config de Hyprland."""
+    codigo = (
+        'package.loaded["colores"] = nil; '
+        'local c = require("colores"); '
+        'hl.config({ general = { col = { active_border = c.active_border, '
+        'inactive_border = c.inactive_border } } })'
+    )
+    r = _run([HYPRCTL, "eval", codigo], timeout=4)
+    ok = bool(r and r.returncode == 0)
+    return {
+        "ok": ok,
+        "mensaje": "Colores aplicados sin recargar Hyprland" if ok else "No se pudieron aplicar los colores",
+    }
+
+
 def recargar() -> None:
     r = _run([HYPRCTL, "reload"], timeout=8)
     if not r or r.returncode != 0:
@@ -749,6 +766,9 @@ def main() -> int:
         return aplicar_perfiles(args[1:], not no_reload)
     if cmd == "--aplicar-tipografia":
         return _json(aplicar_tipografia())
+    if cmd == "--aplicar-colores":
+        resultado = aplicar_colores()
+        return _json(resultado, 0 if resultado.get("ok") else 1)
     return _json({"ok": False, "error": f"Opción desconocida: {cmd}"}, 2)
 
 
