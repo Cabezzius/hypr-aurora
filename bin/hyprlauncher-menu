@@ -721,6 +721,22 @@ def _entorno_wofi() -> dict[str, str]:
     return entorno
 
 
+def _zonas_reservadas(monitor: dict) -> list[tuple[int, int, int, int]]:
+    """Zonas exclusivas del monitor (barra de Waybar): rectángulos (x, y, w, h)."""
+    datos = monitor.get("reserved") or []
+    if (isinstance(datos, (list, tuple)) and len(datos) == 4
+            and all(isinstance(v, (int, float)) for v in datos)):
+        return [(int(v) for v in datos)]
+    zonas: list[tuple[int, int, int, int]] = []
+    for rect in datos:
+        if isinstance(rect, (list, tuple)) and len(rect) == 4:
+            try:
+                zonas.append(tuple(int(v) for v in rect))
+            except (TypeError, ValueError):
+                continue
+    return zonas
+
+
 def _alto_monitor() -> int:
     """Altura útil en píxeles del monitor enfocado, sin la barra de Waybar (1080 si no se sabe)."""
     monitores = _hyprctl_json("monitors")
@@ -733,11 +749,7 @@ def _alto_monitor() -> int:
             alto = int(focal.get("height") or 0)
             if alto > 0:
                 reservado = 0
-                for rect in (focal.get("reserved") or []):
-                    try:
-                        x, y, w, h = (int(v) for v in rect)
-                    except (TypeError, ValueError):
-                        continue
+                for x, y, w, h in _zonas_reservadas(focal):
                     if y <= 0 or y + h >= alto:
                         reservado += h
                 return max(alto - reservado, 0)
