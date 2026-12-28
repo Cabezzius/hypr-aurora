@@ -153,9 +153,9 @@ Al entrar en Hyprland:
   colores de la paleta matugen actual; se regeneran solos al cambiar el tema.
   Incluye una categoría **Configuración** con accesos directos al panel de control,
   atajos, ajustes, temas y fondos, colores, red/Bluetooth, notificaciones, portapapeles
-  y bienvenida. La ventana **crece con el contenido** (hasta 30 filas según el
-  monitor, sin tapar la barra de Waybar), así que las listas largas no se recortan
-  a un número fijo de elementos.
+  y bienvenida. La ventana **crece con el contenido** (16 filas por defecto, ajustables
+  con `hyprlauncher-menu --filas N`, sin tapar la barra de Waybar), así que las listas
+  largas no se recortan a un número fijo de elementos.
 - **Temas:** panel «Temas» con miniaturas de fondos, paleta **Automática**
   (10 esquemas de matugen: Tonal Spot, Vibrante, Expresivo, Fiel, Contenido,
   Neutro, Monocromo, Arcoíris, Ensalada de frutas, Inteligente; modo

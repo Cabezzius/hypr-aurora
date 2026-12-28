@@ -5,6 +5,10 @@ Flujo: categorías -> aplicaciones (con «Volver» para regresar) -> lanzar.
 Se dibuja con wofi en modo dmenu (CSS a juego con Waybar/Hyprland) mostrando
 el icono de cada app; si wofi no está disponible usa hyprlauncher -m como
 reserva (sin iconos). Uso: hyprlauncher-menu [--dump]
+
+Opciones:
+  --filas N        Fija el máximo de filas visibles del menú (8-40, por defecto 16).
+  --listar-filas   Muestra el valor actual de filas y su fichero de estado.
 """
 
 from __future__ import annotations
@@ -34,8 +38,11 @@ MAX_RECIENTES = 20
 # Altura adaptable de los menús: filas visibles según el monitor, sin recortar
 # las listas largas a un número fijo de elementos.
 ALTO_FILA = 30
-MAX_LINEAS = 30
 MIN_LINEAS = 8
+MAX_LINEAS = 30
+FILAS_DEFECTO = 16
+FILAS_MIN, FILAS_MAX = 8, 40
+MENU_ESTADO = HOME / ".config" / "hypr" / "menu_usuario.json"
 
 # Interfaz: wofi con iconos (estética Hyprland vía CSS) y hyprlauncher como reserva
 WOFI = shutil.which("wofi")
@@ -756,15 +763,36 @@ def _alto_monitor() -> int:
     return 1080
 
 
+def _max_filas() -> int:
+    """Máximo de filas que muestra el menú (ajustable por el usuario)."""
+    try:
+        datos = json.loads(MENU_ESTADO.read_text(encoding="utf-8"))
+        if isinstance(datos, dict):
+            filas = int(datos.get("filas", FILAS_DEFECTO))
+            return max(FILAS_MIN, min(FILAS_MAX, filas))
+    except (OSError, ValueError, TypeError):
+        pass
+    return FILAS_DEFECTO
+
+
+def _guardar_filas(filas: int) -> None:
+    """Guarda el número máximo de filas en ~/.config/hypr/menu_usuario.json."""
+    valor = max(FILAS_MIN, min(FILAS_MAX, int(filas)))
+    MENU_ESTADO.parent.mkdir(parents=True, exist_ok=True)
+    tmp = MENU_ESTADO.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"filas": valor}, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(MENU_ESTADO)
+
+
 def _lineas_visibles(total: int) -> int:
     """Número de filas que muestra el menú.
 
     La ventana crece con la lista: caben tantas filas como quepan en el monitor
-    (hasta un máximo cómodo) y nunca menos de las que hay, de modo que las
-    listas largas no quedan recortadas a un número fijo de elementos.
+    (hasta el máximo que haya pedido el usuario) y nunca menos de las que hay,
+    de modo que las listas largas no quedan recortadas a un número fijo.
     """
     alto = _alto_monitor()
-    maximo = max(MIN_LINEAS, min(MAX_LINEAS, (alto - 160) // ALTO_FILA))
+    maximo = max(MIN_LINEAS, min(_max_filas(), (alto - 160) // ALTO_FILA))
     return max(MIN_LINEAS, min(max(total, MIN_LINEAS), maximo))
 
 
@@ -1299,6 +1327,20 @@ def main() -> int:
     if "--dump" in sys.argv:
         apps = cargar_aplicaciones()
         volcar(apps, agrupar(apps), buscar_iconos({(e.get("icon") or "").strip() for e in apps}))
+        return 0
+    if "--filas" in sys.argv:
+        try:
+            valor = int(sys.argv[sys.argv.index("--filas") + 1])
+        except (IndexError, ValueError):
+            print(json.dumps({"ok": False, "error": "Uso: hyprlauncher-menu --filas N"},
+                             ensure_ascii=False))
+            return 2
+        _guardar_filas(valor)
+        print(json.dumps({"ok": True, "filas": _max_filas()}, ensure_ascii=False))
+        return 0
+    if "--listar-filas" in sys.argv:
+        print(json.dumps({"ok": True, "filas": _max_filas(),
+                          "fichero": str(MENU_ESTADO)}, ensure_ascii=False))
         return 0
     if not _tomar_lock():
         return 0
