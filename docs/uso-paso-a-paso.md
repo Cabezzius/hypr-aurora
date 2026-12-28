@@ -113,7 +113,7 @@ Se abre a pantalla completa con una tarjeta central. **Solo se cierra al pulsar 
 
 ### Ajustes del escritorio
 
-Botón **Ajustes** en la cabecera. La vista es desplazable con la rueda y empieza por **perfiles modulares** de un clic:
+En el panel (`SUPER+ALT+D`), elige **Ajustes** en la **barra lateral izquierda**. La vista tiene dos pestañas: **Escritorio y barra** (perfiles, combinaciones, automáticos, barra Waybar y overview) e **Interfaz, ventanas y teclado** (apariencia, efectos, tipografía, distribución de ventanas, entrada y teclado). El panel permanece abierto al cambiar cualquier ajuste; solo se cierra al pulsar fuera de la tarjeta o con Esc desde Inicio. Empieza por **perfiles modulares** de un clic:
 
 - **Modo de escritorio:** **Rendimiento** (sin blur, sombras ni animaciones), **Equilibrado** (por defecto) y **Bonito** (cristal, sombras, animaciones y esquinas redondeadas).
 - **Perfil de entrada:** **Touchpad** (scroll natural, toque, clic por dedos, drag lock y gestos), **Ratón** (puntero clásico) y **Teclado puro** (el foco no sigue al ratón).

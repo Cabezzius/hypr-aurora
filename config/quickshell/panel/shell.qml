@@ -49,6 +49,7 @@ PanelWindow {
     property var ajustesPerfiles: ({ escritorio: [], entrada: [], combinados: [] })
     property var ajustesPerfilActivo: ({ escritorio: "personalizado", entrada: "personalizado", combinado: "personalizado" })
     property var ajustesAuto: ({ escritorio: false, entrada: false })
+    property string ajustesSeccion: "general"
     property string barraPosicion: "top"
     property int barraGrosor: 44
     property int barraGrosorMin: 28
@@ -357,14 +358,70 @@ PanelWindow {
         raiz.lanzar(["@HOME@/.local/bin/hypr-ayuda", "open"])
     }
 
-    function abrirAjustes() {
+    function abrirAjustes(seccion) {
+        raiz.ajustesSeccion = (seccion === "interfaz") ? "interfaz" : "general"
         raiz.vista = "ajustes"
         raiz.capturandoId = ""
         raiz.dialogoNuevo = false
+        raiz.dialogoWifi = false
         raiz.mensajeAjustes = ""
         raiz.cargandoAjustes = true
         raiz.cargarAjustes()
         raiz.cargarBarra()
+        focoEscape.forceActiveFocus()
+    }
+
+    function cambiarSeccionAjustes(seccion) {
+        raiz.ajustesSeccion = (seccion === "interfaz") ? "interfaz" : "general"
+        try {
+            flickAjustes.contentY = 0
+        } catch (e) {
+        }
+        focoEscape.forceActiveFocus()
+    }
+
+    function navegarPanel(id) {
+        if (id === "inicio") {
+            raiz.volverPrincipal()
+            raiz.actualizar()
+            refrescoInicial.restart()
+        } else if (id === "ajustes") {
+            raiz.abrirAjustes("general")
+        } else if (id === "temas") {
+            raiz.abrirTemas()
+        } else if (id === "colores") {
+            raiz.abrirColores()
+        } else if (id === "atajos") {
+            raiz.abrirAtajos()
+        } else if (id === "red") {
+            raiz.abrirRed()
+        } else if (id === "notificaciones") {
+            raiz.abrirNotificaciones()
+        } else if (id === "rendimiento") {
+            raiz.abrirRendimiento("cpu")
+        }
+        focoEscape.forceActiveFocus()
+    }
+
+    function abrirVistaExterna(vista, sub) {
+        raiz.abierto = true
+        raiz.visible = true
+        if (vista === "ajustes")
+            raiz.abrirAjustes(sub)
+        else if (vista === "temas")
+            raiz.abrirTemas()
+        else if (vista === "colores")
+            raiz.abrirColores()
+        else if (vista === "atajos")
+            raiz.abrirAtajos()
+        else if (vista === "red")
+            raiz.abrirRed()
+        else if (vista === "notificaciones")
+            raiz.abrirNotificaciones()
+        else if (vista === "rendimiento")
+            raiz.abrirRendimiento("cpu")
+        else
+            raiz.volverPrincipal()
         focoEscape.forceActiveFocus()
     }
 
@@ -2156,7 +2213,11 @@ PanelWindow {
         function addActionShortcut(etiqueta: string, accionId: string, tecla: string): void { raiz.addActionShortcut(etiqueta, accionId, tecla) }
         function deleteCustomShortcut(id: string): void { raiz.borrarAtajoCustom(id) }
         function openAjustes(): void { raiz.abrirAjustes() }
+        function openAjustesSeccion(seccion: string): void { raiz.abrirAjustes(seccion) }
         function closeAjustes(): void { raiz.volverPrincipal() }
+        function vistaActual(): string { return raiz.vista }
+        function seccionAjustes(): string { return raiz.ajustesSeccion }
+        function abrirVista(vista: string, sub: string): void { raiz.abrirVistaExterna(vista, sub) }
         function setSetting(clave: string, valor: string): void { raiz.fijarAjuste(clave, valor) }
         function applyProfile(id: string): void { raiz.aplicarPerfil(id) }
         function toggleAuto(categoria: string): void { raiz.alternarAuto(categoria) }
@@ -2220,8 +2281,8 @@ PanelWindow {
     Rectangle {
         id: tarjeta
         anchors.centerIn: parent
-        width: Math.min(1180, parent.width - 96)
-        height: Math.min(880, parent.height - 60)
+        width: Math.min(1280, parent.width - 28)
+        height: Math.min(920, parent.height - 32)
         radius: 22
         color: Paleta.surface
         border.width: 1
@@ -2252,10 +2313,240 @@ PanelWindow {
             onClicked: {}
         }
 
+        // ---------- Navegación lateral ----------
+        Rectangle {
+            id: barraLateral
+            anchors {
+                top: parent.top
+                bottom: parent.bottom
+                left: parent.left
+                margins: 12
+            }
+            width: 148
+            radius: 16
+            color: Paleta.surfaceContainer
+            border.width: 1
+            border.color: Paleta.outlineVariant
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 8
+
+                    Rectangle {
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
+                        radius: 9
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Paleta.primary }
+                            GradientStop { position: 1.0; color: Paleta.tertiary }
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰣇"
+                            color: Paleta.onPrimary
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(15)
+                            font.bold: true
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 0
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: "AURORA"
+                            color: Paleta.onSurface
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(11)
+                            font.bold: true
+                            font.letterSpacing: 1.2
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: "Hyprland"
+                            color: Paleta.onSurfaceVariant
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(8)
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: Paleta.outlineVariant
+                    opacity: 0.6
+                }
+
+                Text {
+                    text: "NAVEGACIÓN"
+                    color: Paleta.onSurfaceVariant
+                    font.family: raiz.fuenteUI
+                    font.pixelSize: raiz.fs(8)
+                    font.bold: true
+                    font.letterSpacing: 1.0
+                    Layout.leftMargin: 4
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 3
+
+                    Repeater {
+                        model: [
+                            { id: "inicio", icono: "󰋜", etiqueta: "Inicio" },
+                            { id: "ajustes", icono: "󰒓", etiqueta: "Ajustes" },
+                            { id: "temas", icono: "󰸉", etiqueta: "Temas" },
+                            { id: "colores", icono: "󰏘", etiqueta: "Colores" },
+                            { id: "atajos", icono: "󰌌", etiqueta: "Atajos" },
+                            { id: "red", icono: "󰤨", etiqueta: "Red/BT" },
+                            { id: "notificaciones", icono: "󰂚", etiqueta: "Notificaciones" },
+                            { id: "rendimiento", icono: "󰓅", etiqueta: "Rendimiento" }
+                        ]
+
+                        delegate: Rectangle {
+                            id: botonNav
+                            property string idVista: modelData.id
+                            property bool activo: (idVista === "inicio" && raiz.vista === "principal")
+                                               || (idVista !== "inicio" && raiz.vista === idVista)
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 36
+                            radius: 10
+                            color: activo ? Paleta.acentoSuave : (areaNav.containsMouse ? Paleta.panelAlto : "transparent")
+                            border.width: 1
+                            border.color: activo ? Paleta.primary : (areaNav.containsMouse ? Paleta.primary : "transparent")
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                spacing: 7
+
+                                Text {
+                                    text: modelData.icono
+                                    color: botonNav.activo ? Paleta.primary : Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: modelData.etiqueta
+                                    color: botonNav.activo ? Paleta.primary : Paleta.onSurface
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(10)
+                                    font.bold: true
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            MouseArea {
+                                id: areaNav
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.navegarPanel(botonNav.idVista)
+                            }
+                        }
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: Paleta.outlineVariant
+                    opacity: 0.6
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 4
+                    Rectangle { Layout.preferredWidth: 11; Layout.preferredHeight: 11; radius: 6; color: Paleta.primary }
+                    Rectangle { Layout.preferredWidth: 11; Layout.preferredHeight: 11; radius: 6; color: Paleta.secondary }
+                    Rectangle { Layout.preferredWidth: 11; Layout.preferredHeight: 11; radius: 6; color: Paleta.tertiary }
+                    Rectangle { Layout.preferredWidth: 11; Layout.preferredHeight: 11; radius: 6; color: Paleta.error }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: raiz.hora
+                        color: Paleta.onSurface
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(10)
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 34
+                    radius: 9
+                    color: areaNavAyuda.containsMouse ? Paleta.panelAlto : "transparent"
+                    border.width: 1
+                    border.color: areaNavAyuda.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰋖  Ayuda"
+                        color: Paleta.onSurface
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(9)
+                        font.bold: true
+                    }
+                    MouseArea {
+                        id: areaNavAyuda
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: raiz.abrirAyuda()
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 34
+                    radius: 9
+                    color: areaNavCerrar.containsMouse ? Paleta.panelAlto : Paleta.panel
+                    border.width: 1
+                    border.color: areaNavCerrar.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰅖  Cerrar"
+                        color: Paleta.onSurfaceVariant
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(9)
+                        font.bold: true
+                    }
+                    MouseArea {
+                        id: areaNavCerrar
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: raiz.cerrar()
+                    }
+                }
+            }
+        }
+
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 28
-            spacing: 14
+            anchors.leftMargin: 170
+            anchors.rightMargin: 14
+            anchors.topMargin: 18
+            anchors.bottomMargin: 14
+            spacing: 12
 
             // ---------- Cabecera ----------
             RowLayout {
@@ -2291,7 +2582,9 @@ PanelWindow {
                         text: raiz.vista === "atajos"
                               ? "Personaliza las combinaciones · se aplican al instante"
                               : (raiz.vista === "ajustes"
-                                 ? "Perfiles, barra, overview, apariencia, entrada y teclado · se aplican al instante"
+                                 ? (raiz.ajustesSeccion === "interfaz"
+                                    ? "Apariencia, efectos, ventanas, entrada y teclado · se aplican al instante"
+                                    : "Perfiles, barra y overview · se aplican al instante")
                                  : (raiz.vista === "temas"
                                     ? "Fondo, esquema de color, modo y contraste · matugen"
                                     : (raiz.vista === "colores"
@@ -2317,169 +2610,6 @@ PanelWindow {
                     Rectangle { width: 12; height: 12; radius: 6; color: Paleta.secondary }
                     Rectangle { width: 12; height: 12; radius: 6; color: Paleta.tertiary }
                     Rectangle { width: 12; height: 12; radius: 6; color: Paleta.error }
-                }
-
-                Rectangle {
-                    width: 74
-                    height: 34
-                    radius: 10
-                    color: areaAtajos.containsMouse ? Paleta.panelAlto : Paleta.panel
-                    border.width: 1
-                    border.color: (areaAtajos.containsMouse || raiz.vista === "atajos") ? Paleta.primary : Paleta.outlineVariant
-                    Text {
-                        anchors.centerIn: parent
-                        text: raiz.vista === "atajos" ? "← Volver" : "󰌌  Atajos"
-                        color: raiz.vista === "atajos" ? Paleta.primary : Paleta.onSurface
-                        font.family: raiz.fuenteUI
-                        font.pixelSize: raiz.fs(11)
-                        font.bold: true
-                    }
-                    MouseArea {
-                        id: areaAtajos
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: {
-                            if (raiz.vista === "atajos")
-                                raiz.volverPrincipal()
-                            else
-                                raiz.abrirAtajos()
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: 80
-                    height: 34
-                    radius: 10
-                    color: areaAjustes.containsMouse ? Paleta.panelAlto : Paleta.panel
-                    border.width: 1
-                    border.color: (areaAjustes.containsMouse || raiz.vista === "ajustes") ? Paleta.primary : Paleta.outlineVariant
-                    Text {
-                        anchors.centerIn: parent
-                        text: raiz.vista === "ajustes" ? "← Volver" : "󰒓  Ajustes"
-                        color: raiz.vista === "ajustes" ? Paleta.primary : Paleta.onSurface
-                        font.family: raiz.fuenteUI
-                        font.pixelSize: raiz.fs(11)
-                        font.bold: true
-                    }
-                    MouseArea {
-                        id: areaAjustes
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: {
-                            if (raiz.vista === "ajustes")
-                                raiz.volverPrincipal()
-                            else
-                                raiz.abrirAjustes()
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: 72
-                    height: 34
-                    radius: 10
-                    color: areaTemas.containsMouse ? Paleta.panelAlto : Paleta.panel
-                    border.width: 1
-                    border.color: (areaTemas.containsMouse || raiz.vista === "temas") ? Paleta.primary : Paleta.outlineVariant
-                    Text {
-                        anchors.centerIn: parent
-                        text: raiz.vista === "temas" ? "← Volver" : "󰏘  Temas"
-                        color: raiz.vista === "temas" ? Paleta.primary : Paleta.onSurface
-                        font.family: raiz.fuenteUI
-                        font.pixelSize: raiz.fs(11)
-                        font.bold: true
-                    }
-                    MouseArea {
-                        id: areaTemas
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: {
-                            if (raiz.vista === "temas")
-                                raiz.volverPrincipal()
-                            else
-                                raiz.abrirTemas()
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: 80
-                    height: 34
-                    radius: 10
-                    color: areaColores.containsMouse ? Paleta.panelAlto : Paleta.panel
-                    border.width: 1
-                    border.color: (areaColores.containsMouse || raiz.vista === "colores") ? Paleta.primary : Paleta.outlineVariant
-                    Text {
-                        anchors.centerIn: parent
-                        text: raiz.vista === "colores" ? "← Volver" : "󰏘  Colores"
-                        color: raiz.vista === "colores" ? Paleta.primary : Paleta.onSurface
-                        font.family: raiz.fuenteUI
-                        font.pixelSize: raiz.fs(11)
-                        font.bold: true
-                    }
-                    MouseArea {
-                        id: areaColores
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: {
-                            if (raiz.vista === "colores")
-                                raiz.volverPrincipal()
-                            else
-                                raiz.abrirColores()
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: 80
-                    height: 34
-                    radius: 10
-                    color: areaRed.containsMouse ? Paleta.panelAlto : Paleta.panel
-                    border.width: 1
-                    border.color: (areaRed.containsMouse || raiz.vista === "red") ? Paleta.primary : Paleta.outlineVariant
-                    Text {
-                        anchors.centerIn: parent
-                        text: raiz.vista === "red" ? "← Volver" : "󰤨  Red/BT"
-                        color: raiz.vista === "red" ? Paleta.primary : Paleta.onSurface
-                        font.family: raiz.fuenteUI
-                        font.pixelSize: raiz.fs(11)
-                        font.bold: true
-                    }
-                    MouseArea {
-                        id: areaRed
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: {
-                            if (raiz.vista === "red")
-                                raiz.volverPrincipal()
-                            else
-                                raiz.abrirRed()
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: 68
-                    height: 34
-                    radius: 10
-                    color: areaAyuda.containsMouse ? Paleta.panelAlto : Paleta.panel
-                    border.width: 1
-                    border.color: areaAyuda.containsMouse ? Paleta.primary : Paleta.outlineVariant
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󰋖  Ayuda"
-                        color: Paleta.onSurface
-                        font.family: raiz.fuenteUI
-                        font.pixelSize: raiz.fs(11)
-                        font.bold: true
-                    }
-                    MouseArea {
-                        id: areaAyuda
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: raiz.abrirAyuda()
-                    }
                 }
 
                 ColumnLayout {
@@ -4797,7 +4927,7 @@ PanelWindow {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        spacing: 6
+                                        spacing: 4
 
                                         Text {
                                             text: "Cada"
@@ -4807,7 +4937,7 @@ PanelWindow {
                                         }
 
                                         Rectangle {
-                                            Layout.preferredWidth: 54
+                                            Layout.preferredWidth: 50
                                             Layout.preferredHeight: 26
                                             radius: 8
                                             color: Paleta.panel
@@ -4863,7 +4993,7 @@ PanelWindow {
                                             ]
                                             delegate: Rectangle {
                                                 property bool sel: raiz.rotacionMinutos === modelData.m
-                                                Layout.preferredWidth: 36
+                                                Layout.preferredWidth: 29
                                                 Layout.preferredHeight: 26
                                                 radius: 8
                                                 color: sel ? Paleta.acentoSuave : (areaPresetRotacion.containsMouse ? Paleta.panelAlto : "transparent")
@@ -4908,7 +5038,7 @@ PanelWindow {
 
                         // ----- Columna derecha: esquema, modo, contraste y aplicar -----
                         Rectangle {
-                            Layout.preferredWidth: 430
+                            Layout.preferredWidth: 360
                             Layout.fillHeight: true
                             radius: 12
                             color: Paleta.surfaceContainer
@@ -6453,7 +6583,9 @@ PanelWindow {
                         Text {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            text: "Cambia márgenes, bordes, efectos, diseño de ventanas y teclado. Cada cambio se guarda y se aplica al instante."
+                            text: raiz.ajustesSeccion === "interfaz"
+                                  ? "Apariencia, efectos, tipografía, distribución de ventanas, entrada y teclado. Cada cambio se guarda y se aplica al instante."
+                                  : "Perfiles de escritorio y entrada, combinaciones, perfiles automáticos, barra Waybar y overview. Cada cambio se guarda y se aplica al instante."
                             color: Paleta.onSurfaceVariant
                             font.family: raiz.fuenteUI
                             font.pixelSize: raiz.fs(11)
@@ -6480,6 +6612,62 @@ PanelWindow {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 onClicked: raiz.restablecerAjustes()
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 6
+
+                        Rectangle {
+                            property bool sel: raiz.ajustesSeccion === "general"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 32
+                            radius: 9
+                            color: sel ? Paleta.acentoSuave : (areaAjustesGeneral.containsMouse ? Paleta.panelAlto : "transparent")
+                            border.width: 1
+                            border.color: sel ? Paleta.primary : (areaAjustesGeneral.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰒓  Escritorio y barra"
+                                color: parent.sel ? Paleta.primary : Paleta.onSurface
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaAjustesGeneral
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.cambiarSeccionAjustes("general")
+                            }
+                        }
+
+                        Rectangle {
+                            property bool sel: raiz.ajustesSeccion === "interfaz"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 32
+                            radius: 9
+                            color: sel ? Paleta.acentoSuave : (areaAjustesInterfaz.containsMouse ? Paleta.panelAlto : "transparent")
+                            border.width: 1
+                            border.color: sel ? Paleta.primary : (areaAjustesInterfaz.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰌘  Interfaz, ventanas y teclado"
+                                color: parent.sel ? Paleta.primary : Paleta.onSurface
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaAjustesInterfaz
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.cambiarSeccionAjustes("interfaz")
                             }
                         }
                     }
@@ -6522,6 +6710,7 @@ PanelWindow {
 
                             // ----- Perfiles modulares: escritorio y entrada -----
                             RowLayout {
+                                visible: raiz.ajustesSeccion === "general"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 spacing: 14
@@ -6697,6 +6886,7 @@ PanelWindow {
 
                             // ----- Combinaciones rápidas (escritorio + entrada) -----
                             ColumnLayout {
+                                visible: raiz.ajustesSeccion === "general"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 spacing: 6
@@ -6779,6 +6969,7 @@ PanelWindow {
 
                             // ----- Perfiles automáticos -----
                             ColumnLayout {
+                                visible: raiz.ajustesSeccion === "general"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 spacing: 6
@@ -6937,6 +7128,7 @@ PanelWindow {
 
                             // ----- Barra (Waybar): posición y grosor -----
                             ColumnLayout {
+                                visible: raiz.ajustesSeccion === "general"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 spacing: 6
@@ -7099,6 +7291,7 @@ PanelWindow {
 
                             // ----- Overview: vista previa de espacios -----
                             ColumnLayout {
+                                visible: raiz.ajustesSeccion === "general"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 spacing: 6
@@ -7254,6 +7447,7 @@ PanelWindow {
                             }
 
                             RowLayout {
+                                visible: raiz.ajustesSeccion === "interfaz"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 spacing: 14
@@ -8909,17 +9103,17 @@ PanelWindow {
                     Layout.minimumWidth: 0
                     elide: Text.ElideRight
                     text: raiz.vista === "atajos"
-                          ? "Atajos guardados en ~/.config/hypr/atajos_usuario.lua y atajos_custom.lua · Esc vuelve al panel · clic en el fondo cierra"
+                          ? "Atajos en ~/.config/hypr/atajos_usuario.lua y atajos_custom.lua · Esc vuelve al inicio · clic fuera cierra"
                           : (raiz.vista === "ajustes"
-                             ? "Perfiles, barra y ajustes guardados en ~/.config/hypr/ · Esc vuelve al panel · clic en el fondo cierra"
+                             ? "Ajustes guardados en ~/.config/hypr/ · Esc vuelve al inicio · clic fuera cierra"
                              : (raiz.vista === "temas"
-                                ? "Tema guardado en ~/.config/hypr/tema_usuario.json · Esc vuelve al panel · clic en el fondo cierra"
+                                ? "Tema en ~/.config/hypr/tema_usuario.json · Esc vuelve al inicio · clic fuera cierra"
                                 : (raiz.vista === "colores"
-                                   ? "Paleta guardada en ~/.config/hypr/paleta_personalizada.json · Esc vuelve al panel"
+                                   ? "Paleta en ~/.config/hypr/paleta_personalizada.json · Esc vuelve al inicio"
                                    : (raiz.vista === "red"
-                                   ? "Red: NetworkManager · Bluetooth: BlueZ · Esc vuelve al panel · clic en el fondo cierra"
+                                   ? "Red: NetworkManager · Bluetooth: BlueZ · Esc vuelve al inicio · clic fuera cierra"
                                    : (raiz.vista === "notificaciones"
-                                      ? "Notificaciones de mako · clic en Copiar pasa el texto al portapapeles · Esc vuelve al panel"
+                                      ? "Notificaciones de mako · clic en Copiar copia el texto · Esc vuelve al inicio"
                                       : (raiz.vista === "rendimiento"
                                          ? "Muestreo de 1 s mientras la vista está abierta · clic en CPU o Gráfica en Waybar para abrir"
                                          : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel"))))))

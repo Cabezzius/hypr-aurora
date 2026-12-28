@@ -75,18 +75,36 @@ def main() -> int:
         _arrancar()
         return 0
     if arg in ("--restart", "restart"):
-        r = _qs(["ipc", "-c", CONFIG, "call", TARGET, "isOpen"], timeout=1.0)
-        if not (r and r.returncode == 0):
+        if not _proceso_vivo():
             return 0
-        if r.stdout.strip().lower() != "true":
+        abierto = None
+        vista = "principal"
+        seccion = "general"
+        for _ in range(8):
+            r = _qs(["ipc", "-c", CONFIG, "call", TARGET, "vistaActual"], timeout=1.0)
+            r_open = _qs(["ipc", "-c", CONFIG, "call", TARGET, "isOpen"], timeout=1.0)
+            if r and r.returncode == 0 and r_open and r_open.returncode == 0:
+                abierto = r_open.stdout.strip().lower() == "true"
+                vista = r.stdout.strip() or "principal"
+                break
+            time.sleep(0.05)
+        if abierto is None:
+            return 0
+        if not abierto:
             _matar_instancia()
             return 0
+        r_sec = _qs(["ipc", "-c", CONFIG, "call", TARGET, "seccionAjustes"], timeout=1.0)
+        if r_sec and r_sec.returncode == 0:
+            seccion = r_sec.stdout.strip() or "general"
         _matar_instancia()
         time.sleep(0.25)
         _arrancar(forzar=True)
         for _ in range(40):
-            r2 = _qs(["ipc", "-c", CONFIG, "call", TARGET, "open"])
+            r2 = _qs(["ipc", "-c", CONFIG, "call", TARGET, "open"], timeout=1.0)
             if r2 and r2.returncode == 0:
+                if vista and vista != "principal":
+                    _qs(["ipc", "-c", CONFIG, "call", TARGET, "abrirVista", vista, seccion],
+                        timeout=1.5)
                 return 0
             time.sleep(0.15)
         return 1
