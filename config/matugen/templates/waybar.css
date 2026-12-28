@@ -256,8 +256,8 @@ window#waybar.left .modules-right,
 window#waybar.right .modules-left,
 window#waybar.right .modules-center,
 window#waybar.right .modules-right {
-    padding: 4px 2px;
-    margin: 4px 4px 0 4px;
+    padding: 4px 1px;
+    margin: 4px 3px 0 3px;
 }
 window#waybar.left .modules-center,
 window#waybar.right .modules-center {
@@ -310,7 +310,7 @@ window#waybar.right #custom-power {
     background: alpha(@surface_container, 0.50);
     border: 1px solid alpha(@primary, 0.16);
     border-radius: 10px;
-    padding: 4px 2px;
+    padding: 4px 1px;
     margin: 2px 0;
     min-width: 48px;
 }
@@ -376,7 +376,7 @@ window#waybar.right #custom-rec.recording {
     background: alpha(@error, 0.14);
     border: 1px solid alpha(@error, 0.40);
     min-width: 48px;
-    padding: 4px 2px;
+    padding: 4px 1px;
     margin: 2px 0;
     color: @error;
 }
@@ -399,7 +399,7 @@ window#waybar.right #workspaces {
 window#waybar.left #workspaces button,
 window#waybar.right #workspaces button {
     min-width: 48px;
-    padding: 4px 2px;
+    padding: 4px 1px;
     margin: 2px 0;
     border-radius: 10px;
     background: alpha(@surface_container, 0.50);

@@ -133,9 +133,9 @@ Al entrar en Hyprland:
   86 % por defecto). Hyprland reserva el hueco y adapta ventanas/mitades; en
   lateral los espacios se apilan y cada módulo queda en una cajita centrada que
   se adapta al grosor exacto de la barra, sin ensancharla ni provocar saltos de
-  pantalla al cambiar de ventana activa (bloque CSS y `max-length` dinámicos
-  generados por `hypr-barra`), y mako reancla sus notificaciones. Estado en
-  `~/.config/hypr/barra_usuario.json`; CLI `hypr-barra --set-posicion`,
+  pantalla al cambiar de ventana activa o de valores (bloque CSS y `max-length`
+  dinámicos generados por `hypr-barra`), y mako reancla sus notificaciones.
+  Estado en `~/.config/hypr/barra_usuario.json`; CLI `hypr-barra --set-posicion`,
   `--set-grosor`, `--set-opacidad`, `--list`, `--sync`.
 - **Vista previa de espacios en el overview (`SUPER+Tab`):** configurable en
   Ajustes → **Overview** (`overview_vistas_previas`, activada por defecto).

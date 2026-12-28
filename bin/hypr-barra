@@ -54,6 +54,11 @@ MODULOS_LATERALES = [
     "network", "wireplumber", "custom-mic", "custom-idle", "custom-notif",
     "custom-dnd", "clock", "custom-power",
 ]
+MODULOS_MAX_LATERAL = [
+    "bluetooth", "network", "wireplumber", "cpu", "memory", "temperature",
+    "clock", "custom/brightness", "custom/gpu", "custom/mic", "custom/idle",
+    "custom/rec", "custom/notif", "custom/dnd", "custom/power",
+]
 
 
 def _min_para(posicion: str) -> int:
@@ -140,14 +145,20 @@ def _escribir_si_cambia(ruta: Path, texto: str) -> bool:
         return False
 
 
-def _fijar_max_length(texto: str, modulo: str, valor: int) -> str:
+def _fijar_max_length(texto: str, modulo: str, valor: int | None) -> str:
     patron = re.compile(
         r'("' + re.escape(modulo) + r'"\s*:\s*\{)(.*?)(\n\s*\},?)',
         re.DOTALL,
     )
 
     def reemplazar(m: re.Match[str]) -> str:
-        cuerpo = re.sub(r'("max-length"\s*:\s*)\d+', rf'\g<1>{valor}', m.group(2), count=1)
+        cuerpo = m.group(2)
+        if valor is None:
+            cuerpo = re.sub(r'\n[ \t]*"max-length"\s*:\s*\d+,?', '', cuerpo)
+        elif re.search(r'"max-length"\s*:', cuerpo):
+            cuerpo = re.sub(r'("max-length"\s*:\s*)\d+', rf'\g<1>{valor}', cuerpo, count=1)
+        else:
+            cuerpo = f'\n        "max-length": {valor},' + cuerpo
         return m.group(1) + cuerpo + m.group(3)
 
     return patron.sub(reemplazar, texto, count=1)
@@ -156,13 +167,18 @@ def _fijar_max_length(texto: str, modulo: str, valor: int) -> str:
 def aplicar_waybar(texto: str, posicion: str, grosor: int) -> str:
     texto = re.sub(r'("position"\s*:\s*)"(?:top|bottom|left|right)"',
                    lambda m: m.group(1) + '"' + posicion + '"', texto, count=1)
-    # En lateral se acorta el texto de ventana/mpris para que la barra no cambie de ancho
+    # En lateral se acorta el texto de los módulos para que la barra no cambie de ancho
     if posicion in ("left", "right"):
-        max_largo = max(5, (int(grosor) - 32) // 6)
+        max_largo = max(7, (int(grosor) - 24) // 6)
+        texto = _fijar_max_length(texto, "hyprland/window", max_largo)
+        texto = _fijar_max_length(texto, "mpris", max_largo)
+        for modulo in MODULOS_MAX_LATERAL:
+            texto = _fijar_max_length(texto, modulo, max_largo)
     else:
-        max_largo = 55
-    texto = _fijar_max_length(texto, "hyprland/window", max_largo)
-    texto = _fijar_max_length(texto, "mpris", max_largo)
+        texto = _fijar_max_length(texto, "hyprland/window", 55)
+        texto = _fijar_max_length(texto, "mpris", 55)
+        for modulo in MODULOS_MAX_LATERAL:
+            texto = _fijar_max_length(texto, modulo, None)
     lineas = texto.splitlines()
     salida: list[str] = []
     pos_idx: int | None = None
@@ -243,7 +259,7 @@ def aplicar_css(texto: str, opacidad: float, grosor_vertical: int) -> str:
     nuevo = _reemplazar_bloque(texto, INICIO_CSS, FIN_CSS, bloque)
     # En lateral, las cajitas ocupan el ancho útil de la barra (68–120 px).
     # Se descuentan márgenes, bordes, relleno y el spacing (6 px) de Waybar.
-    ancho_cajita = max(36, int(grosor_vertical) - 26)
+    ancho_cajita = max(40, int(grosor_vertical) - 20)
     selectores: list[str] = []
     for lado in ("left", "right"):
         for modulo in MODULOS_LATERALES:

@@ -57,14 +57,17 @@ typedef struct ModuloEspacios {
   guint reintento_id;
   GPid pid_hijo;
   gboolean destruido;
+  gboolean lateral;
+  int max_chars;
 } ModuloEspacios;
 
-static gboolean barra_es_lateral(void) {
+static void leer_estado_barra(gboolean* lateral, int* grosor_vertical) {
+  *lateral = FALSE;
+  *grosor_vertical = 68;
   const char* home = g_get_home_dir();
   gchar* ruta = g_build_filename(home, ".config", "hypr", "barra_usuario.json", NULL);
   gchar* contenido = NULL;
   gsize len = 0;
-  gboolean lateral = FALSE;
   if (g_file_get_contents(ruta, &contenido, &len, NULL)) {
     const char* p = strstr(contenido, "\"posicion\"");
     if (p) {
@@ -75,13 +78,22 @@ static gboolean barra_es_lateral(void) {
           p++;
         if (*p == '"')
           p++;
-        lateral = g_str_has_prefix(p, "left") || g_str_has_prefix(p, "right");
+        *lateral = g_str_has_prefix(p, "left") || g_str_has_prefix(p, "right");
+      }
+    }
+    p = strstr(contenido, "\"grosor_vertical\"");
+    if (p) {
+      p = strchr(p, ':');
+      if (p) {
+        gchar* fin = NULL;
+        long valor = strtol(p + 1, &fin, 10);
+        if (fin != p + 1 && valor >= 68 && valor <= 120)
+          *grosor_vertical = (int)valor;
       }
     }
     g_free(contenido);
   }
   g_free(ruta);
-  return lateral;
 }
 
 static void ejecutar_script(ModuloEspacios* m, const char* ruta, const char* accion, int id) {
@@ -177,6 +189,11 @@ static BotonEspacio* crear_boton(ModuloEspacios* m, int id) {
   gtk_widget_set_focus_on_click(b->boton, FALSE);
   gtk_widget_set_can_focus(b->boton, FALSE);
   b->label = gtk_label_new("");
+  if (m->lateral && m->max_chars > 0) {
+    gtk_label_set_ellipsize(GTK_LABEL(b->label), PANGO_ELLIPSIZE_END);
+    gtk_label_set_single_line_mode(GTK_LABEL(b->label), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(b->label), m->max_chars);
+  }
   gtk_container_add(GTK_CONTAINER(b->boton), b->label);
   gtk_widget_add_events(b->boton, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
   g_signal_connect(b->boton, "clicked", G_CALLBACK(al_click), b);
@@ -400,7 +417,11 @@ void* wbcffi_init(const wbcffi_init_info* init_info, const wbcffi_config_entry* 
   m->ruta_previa = g_build_filename(home, ".local", "bin", "hypr-vista-previa", NULL);
 
   GtkContainer* root = init_info->get_root_widget(init_info->obj);
-  gboolean lateral = barra_es_lateral();
+  gboolean lateral = FALSE;
+  int grosor_vertical = 68;
+  leer_estado_barra(&lateral, &grosor_vertical);
+  m->lateral = lateral;
+  m->max_chars = lateral ? MAX(5, (grosor_vertical - 24) / 6) : 0;
   m->caja = gtk_box_new(lateral ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, 0);
   gtk_widget_set_name(m->caja, "workspaces");
   gtk_widget_set_valign(m->caja, GTK_ALIGN_CENTER);
