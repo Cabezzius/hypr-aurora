@@ -78,6 +78,22 @@ PanelWindow {
     property int rotacionMinutos: 30
     property string rotacionTexto: "30"
     property bool rotacionOcupada: false
+    property var rolesPaleta: []
+    property var coloresDraft: ({})
+    property var coloresGuardados: ({})
+    property var coloresActuales: ({})
+    property var coloresPersonalizados: ({})
+    property string colorSeleccionado: "primary"
+    property string hexColor: "#000000"
+    property string hexTexto: "#000000"
+    property int colorR: 0
+    property int colorG: 0
+    property int colorB: 0
+    property bool cargandoColor: false
+    property bool cargandoColores: false
+    property bool aplicandoColores: false
+    property bool coloresSucios: false
+    property string mensajeColores: ""
     property string rendimientoFoco: "cpu"
     property var rendimiento: ({})
     readonly property var rendCPU: (rendimiento && rendimiento.cpu) ? rendimiento.cpu : ({})
@@ -531,6 +547,182 @@ PanelWindow {
         return encodeURI("file://" + String(ruta || ""))
     }
 
+    function clonarColores(origen) {
+        var salida = {}
+        if (origen && typeof origen === "object") {
+            for (var k in origen)
+                salida[k] = String(origen[k])
+        }
+        return salida
+    }
+
+    function hexValido(valor) {
+        return /^#[0-9a-fA-F]{6}$/.test(String(valor || ""))
+    }
+
+    function componenteHex(hex, indice) {
+        var v = String(hex || "#000000").replace("#", "")
+        if (v.length !== 6)
+            return 0
+        var n = parseInt(v.substr(indice * 2, 2), 16)
+        return isNaN(n) ? 0 : n
+    }
+
+    function hexDesdeRGB(r, g, b) {
+        function dos(n) {
+            var s = Math.max(0, Math.min(255, Math.round(Number(n)))).toString(16)
+            return s.length < 2 ? "0" + s : s
+        }
+        return "#" + dos(r) + dos(g) + dos(b)
+    }
+
+    function etiquetaColor(id) {
+        for (var i = 0; i < raiz.rolesPaleta.length; i++) {
+            if (raiz.rolesPaleta[i][0] === id)
+                return raiz.rolesPaleta[i][1]
+        }
+        return id
+    }
+
+    function colorOrdenVista(indice) {
+        var ids = ["primary", "secondary", "tertiary", "surface_container", "error"]
+        return ids[indice] || "primary"
+    }
+
+    function cargarSlidersColor(id) {
+        var hex = raiz.coloresDraft[id] || "#000000"
+        raiz.cargandoColor = true
+        raiz.hexColor = hex
+        raiz.hexTexto = hex
+        raiz.colorR = raiz.componenteHex(hex, 0)
+        raiz.colorG = raiz.componenteHex(hex, 1)
+        raiz.colorB = raiz.componenteHex(hex, 2)
+        Qt.callLater(function() { raiz.cargandoColor = false })
+    }
+
+    function seleccionarColor(id) {
+        raiz.colorSeleccionado = id
+        raiz.cargarSlidersColor(id)
+        raiz.mensajeColores = ""
+    }
+
+    function actualizarColorDraft(id, hex) {
+        if (!raiz.hexValido(hex))
+            return
+        var nuevo = raiz.clonarColores(raiz.coloresDraft)
+        nuevo[id] = hex.toLowerCase()
+        raiz.coloresDraft = nuevo
+        raiz.coloresSucios = true
+        raiz.mensajeColores = ""
+    }
+
+    function cambiarSliderColor() {
+        if (raiz.cargandoColor)
+            return
+        raiz.hexColor = raiz.hexDesdeRGB(raiz.colorR, raiz.colorG, raiz.colorB)
+        raiz.hexTexto = raiz.hexColor
+        raiz.actualizarColorDraft(raiz.colorSeleccionado, raiz.hexColor)
+    }
+
+    function fijarHexColor(texto) {
+        var v = String(texto || "").trim()
+        if (v !== "" && v.charAt(0) !== "#")
+            v = "#" + v
+        if (!raiz.hexValido(v)) {
+            raiz.mensajeColores = "Color no válido: usa #RRGGBB"
+            raiz.cargarSlidersColor(raiz.colorSeleccionado)
+            return
+        }
+        var hex = v.toLowerCase()
+        raiz.actualizarColorDraft(raiz.colorSeleccionado, hex)
+        raiz.cargarSlidersColor(raiz.colorSeleccionado)
+    }
+
+    function fijarColorPorRol(rol, hex) {
+        if (!raiz.rolesPaleta.length)
+            return
+        if (!raiz.hexValido(hex)) {
+            raiz.mensajeColores = "Color no válido: usa #RRGGBB"
+            return
+        }
+        raiz.actualizarColorDraft(rol, hex)
+        if (raiz.colorSeleccionado === rol)
+            raiz.cargarSlidersColor(rol)
+    }
+
+    function abrirColores() {
+        raiz.vista = "colores"
+        raiz.capturandoId = ""
+        raiz.dialogoNuevo = false
+        raiz.dialogoWifi = false
+        raiz.mensajeColores = ""
+        raiz.aplicandoColores = false
+        raiz.cargandoColores = true
+        raiz.cargarColores()
+        focoEscape.forceActiveFocus()
+    }
+
+    function cargarColores() {
+        procColoresList.running = false
+        procColoresList.running = true
+    }
+
+    function procesarColores(texto) {
+        try {
+            var d = JSON.parse(texto)
+            if (d && d.roles_paleta) {
+                raiz.rolesPaleta = d.roles_paleta || []
+                var guardados = (d.paleta_personalizada && d.paleta_personalizada.colores)
+                        ? d.paleta_personalizada.colores : ({})
+                raiz.coloresGuardados = raiz.clonarColores(guardados)
+                raiz.coloresDraft = raiz.clonarColores(guardados)
+                raiz.coloresActuales = raiz.clonarColores(d.colores_actuales || guardados)
+                raiz.coloresPersonalizados = raiz.clonarColores(guardados)
+                raiz.coloresSucios = false
+                raiz.mensajeColores = ""
+                if (!raiz.colorSeleccionado || !raiz.coloresDraft[raiz.colorSeleccionado]) {
+                    raiz.colorSeleccionado = raiz.rolesPaleta.length > 0
+                            ? raiz.rolesPaleta[0][0] : "primary"
+                }
+                raiz.cargarSlidersColor(raiz.colorSeleccionado)
+            }
+        } catch (e) {
+        }
+        raiz.cargandoColores = false
+    }
+
+    function capturarColoresActuales() {
+        raiz.coloresDraft = raiz.clonarColores(raiz.coloresActuales)
+        raiz.coloresSucios = true
+        raiz.cargarSlidersColor(raiz.colorSeleccionado)
+        raiz.mensajeColores = "Colores copiados del tema actual; pulsa Aplicar paleta para usarlos"
+    }
+
+    function restablecerColores() {
+        raiz.coloresDraft = raiz.clonarColores(raiz.coloresGuardados)
+        raiz.coloresSucios = false
+        raiz.cargarSlidersColor(raiz.colorSeleccionado)
+        raiz.mensajeColores = "Cambios descartados"
+    }
+
+    function aplicarPaletaPersonalizada() {
+        if (raiz.aplicandoColores)
+            return
+        for (var i = 0; i < raiz.rolesPaleta.length; i++) {
+            var id = raiz.rolesPaleta[i][0]
+            if (!raiz.hexValido(raiz.coloresDraft[id])) {
+                raiz.colorSeleccionado = id
+                raiz.cargarSlidersColor(id)
+                raiz.mensajeColores = "Color no válido en " + raiz.etiquetaColor(id)
+                return
+            }
+        }
+        raiz.aplicandoColores = true
+        raiz.mensajeColores = "Aplicando paleta personalizada… (el panel se reiniciará)"
+        raiz.lanzar(["@HOME@/.local/bin/hypr-wallpaper", "--aplicar-paleta-personalizada",
+                     JSON.stringify(raiz.coloresDraft)])
+    }
+
     function abrirTemas() {
         raiz.vista = "temas"
         raiz.capturandoId = ""
@@ -612,6 +804,10 @@ PanelWindow {
                 raiz.modoSeleccionado = t.modo || "dark"
                 raiz.contrasteSeleccionado = Number(t.contraste !== undefined ? t.contraste : 0)
                 raiz.paletaSeleccionada = t.paleta || "auto"
+                var custom = (d.paleta_personalizada && d.paleta_personalizada.colores)
+                        ? d.paleta_personalizada.colores : ({})
+                raiz.coloresPersonalizados = raiz.clonarColores(custom)
+                raiz.coloresGuardados = raiz.clonarColores(custom)
                 var rot = d.rotacion || ({})
                 raiz.rotacionActiva = rot.activo === true
                 var mins = parseInt(rot.minutos, 10)
@@ -708,7 +904,12 @@ PanelWindow {
     }
 
     function colorVistaPrevia(indice) {
-        if (raiz.paletaSeleccionada !== "auto") {
+        if (raiz.paletaSeleccionada === "personalizada") {
+            var c = raiz.coloresPersonalizados || ({})
+            var valor = c[raiz.colorOrdenVista(indice)]
+            if (valor)
+                return valor
+        } else if (raiz.paletaSeleccionada !== "auto") {
             var p = raiz.paletaPorId(raiz.paletaSeleccionada)
             if (p && p.colores && p.colores.length > indice)
                 return p.colores[indice]
@@ -1627,6 +1828,14 @@ PanelWindow {
     }
 
     Process {
+        id: procColoresList
+        command: ["@HOME@/.local/bin/hypr-wallpaper", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarColores(this.text)
+        }
+    }
+
+    Process {
         id: procTemaImport
         command: ["@HOME@/.local/bin/hypr-wallpaper", "--import", "--json"]
         stdout: StdioCollector {
@@ -1826,7 +2035,7 @@ PanelWindow {
                 else if (raiz.dialogoNuevo)
                     raiz.cerrarDialogoNuevo()
                 else if (raiz.vista === "atajos" || raiz.vista === "ajustes"
-                         || raiz.vista === "temas" || raiz.vista === "red"
+                         || raiz.vista === "temas" || raiz.vista === "colores" || raiz.vista === "red"
                          || raiz.vista === "notificaciones" || raiz.vista === "rendimiento")
                     raiz.volverPrincipal()
                 else
@@ -1876,6 +2085,13 @@ PanelWindow {
         function reloadSettings(): void { raiz.cargarAjustes() }
         function openTemas(): void { raiz.abrirTemas() }
         function closeTemas(): void { raiz.volverPrincipal() }
+        function openColores(): void { raiz.abrirColores() }
+        function closeColores(): void { raiz.volverPrincipal() }
+        function selectColor(rol: string): void { raiz.seleccionarColor(rol) }
+        function setCustomColor(rol: string, hex: string): void { raiz.fijarColorPorRol(rol, hex) }
+        function applyCustomPalette(): void { raiz.aplicarPaletaPersonalizada() }
+        function captureCurrentColors(): void { raiz.capturarColoresActuales() }
+        function resetCustomColors(): void { raiz.restablecerColores() }
         function selectThemeWallpaper(ruta: string): void { raiz.seleccionarTemaFondo(ruta) }
         function selectThemeScheme(valor: string): void { raiz.seleccionarTemaEsquema(valor) }
         function selectThemeMode(valor: string): void { raiz.seleccionarTemaModo(valor) }
@@ -1973,9 +2189,10 @@ PanelWindow {
                         text: raiz.vista === "atajos" ? "ATAJOS DE TECLADO"
                               : (raiz.vista === "ajustes" ? "AJUSTES DEL ESCRITORIO"
                                  : (raiz.vista === "temas" ? "TEMAS Y COLORES"
-                                    : (raiz.vista === "red" ? "RED Y BLUETOOTH"
-                                       : (raiz.vista === "notificaciones" ? "NOTIFICACIONES"
-                                          : (raiz.vista === "rendimiento" ? "RENDIMIENTO" : "PANEL DE CONTROL")))))
+                                    : (raiz.vista === "colores" ? "COLORES DEL TEMA"
+                                       : (raiz.vista === "red" ? "RED Y BLUETOOTH"
+                                          : (raiz.vista === "notificaciones" ? "NOTIFICACIONES"
+                                             : (raiz.vista === "rendimiento" ? "RENDIMIENTO" : "PANEL DE CONTROL"))))))
                         color: Paleta.primary
                         font.family: raiz.fuenteUI
                         font.pixelSize: raiz.fs(22)
@@ -1992,15 +2209,17 @@ PanelWindow {
                                  ? "Perfiles, barra, overview, apariencia, entrada y teclado · se aplican al instante"
                                  : (raiz.vista === "temas"
                                     ? "Fondo, esquema de color, modo y contraste · matugen"
-                                    : (raiz.vista === "red"
-                                       ? "Wi-Fi, conexiones y Bluetooth · NetworkManager / BlueZ"
-                                       : (raiz.vista === "notificaciones"
-                                          ? "Historial de mako · pulsa Copiar para guardar el texto"
-                                          : (raiz.vista === "rendimiento"
-                                             ? (raiz.rendimientoFoco === "gpu"
-                                                ? "GPU y VRAM · seguimiento en tiempo real"
-                                                : "CPU, temperatura y memoria · seguimiento en tiempo real")
-                                             : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—"))))))
+                                    : (raiz.vista === "colores"
+                                       ? "Edita los 15 roles de la paleta personalizada y aplícala al escritorio"
+                                       : (raiz.vista === "red"
+                                          ? "Wi-Fi, conexiones y Bluetooth · NetworkManager / BlueZ"
+                                          : (raiz.vista === "notificaciones"
+                                             ? "Historial de mako · pulsa Copiar para guardar el texto"
+                                             : (raiz.vista === "rendimiento"
+                                                ? (raiz.rendimientoFoco === "gpu"
+                                                   ? "GPU y VRAM · seguimiento en tiempo real"
+                                                   : "CPU, temperatura y memoria · seguimiento en tiempo real")
+                                                : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—")))))))
                         color: Paleta.onSurfaceVariant
                         font.family: raiz.fuenteUI
                         font.pixelSize: raiz.fs(11)
@@ -2016,7 +2235,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 82
+                    width: 74
                     height: 34
                     radius: 10
                     color: areaAtajos.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -2044,7 +2263,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 86
+                    width: 80
                     height: 34
                     radius: 10
                     color: areaAjustes.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -2072,7 +2291,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 82
+                    width: 72
                     height: 34
                     radius: 10
                     color: areaTemas.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -2100,7 +2319,35 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 86
+                    width: 80
+                    height: 34
+                    radius: 10
+                    color: areaColores.containsMouse ? Paleta.panelAlto : Paleta.panel
+                    border.width: 1
+                    border.color: (areaColores.containsMouse || raiz.vista === "colores") ? Paleta.primary : Paleta.outlineVariant
+                    Text {
+                        anchors.centerIn: parent
+                        text: raiz.vista === "colores" ? "← Volver" : "󰏘  Colores"
+                        color: raiz.vista === "colores" ? Paleta.primary : Paleta.onSurface
+                        font.family: raiz.fuenteUI
+                        font.pixelSize: raiz.fs(11)
+                        font.bold: true
+                    }
+                    MouseArea {
+                        id: areaColores
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            if (raiz.vista === "colores")
+                                raiz.volverPrincipal()
+                            else
+                                raiz.abrirColores()
+                        }
+                    }
+                }
+
+                Rectangle {
+                    width: 80
                     height: 34
                     radius: 10
                     color: areaRed.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -2128,7 +2375,7 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 78
+                    width: 68
                     height: 34
                     radius: 10
                     color: areaAyuda.containsMouse ? Paleta.panelAlto : Paleta.panel
@@ -4613,7 +4860,7 @@ PanelWindow {
                                         border.color: sel ? Paleta.primary : (areaTipoAuto.containsMouse ? Paleta.primary : Paleta.outlineVariant)
                                         Text {
                                             anchors.centerIn: parent
-                                            text: "Automática (fondo)"
+                                            text: "Automática"
                                             color: parent.sel ? Paleta.primary : Paleta.onSurface
                                             font.family: raiz.fuenteUI
                                             font.pixelSize: raiz.fs(9)
@@ -4629,6 +4876,7 @@ PanelWindow {
 
                                     Rectangle {
                                         property bool sel: raiz.paletaSeleccionada !== "auto"
+                                                  && raiz.paletaSeleccionada !== "personalizada"
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         Layout.preferredHeight: 28
@@ -4638,7 +4886,7 @@ PanelWindow {
                                         border.color: sel ? Paleta.primary : (areaTipoFamoso.containsMouse ? Paleta.primary : Paleta.outlineVariant)
                                         Text {
                                             anchors.centerIn: parent
-                                            text: "Temas famosos"
+                                            text: "Famosos"
                                             color: parent.sel ? Paleta.primary : Paleta.onSurface
                                             font.family: raiz.fuenteUI
                                             font.pixelSize: raiz.fs(9)
@@ -4649,9 +4897,35 @@ PanelWindow {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             onClicked: {
-                                                if (raiz.paletaSeleccionada === "auto")
+                                                if (raiz.paletaSeleccionada === "auto"
+                                                        || raiz.paletaSeleccionada === "personalizada")
                                                     raiz.seleccionarTemaPaleta(raiz.temasPaletas.length > 0 ? raiz.temasPaletas[0].id : "auto")
                                             }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        property bool sel: raiz.paletaSeleccionada === "personalizada"
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredHeight: 28
+                                        radius: 8
+                                        color: sel ? Paleta.acentoSuave : (areaTipoPersonalizada.containsMouse ? Paleta.panelAlto : "transparent")
+                                        border.width: 1
+                                        border.color: sel ? Paleta.primary : (areaTipoPersonalizada.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "Personalizada"
+                                            color: parent.sel ? Paleta.primary : Paleta.onSurface
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaTipoPersonalizada
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.seleccionarTemaPaleta("personalizada")
                                         }
                                     }
                                 }
@@ -4817,7 +5091,59 @@ PanelWindow {
                                 }
 
                                 ColumnLayout {
+                                    visible: raiz.paletaSeleccionada === "personalizada"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.topMargin: 2
+                                        text: "PALETA PERSONALIZADA"
+                                        color: Paleta.primary
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(12)
+                                        font.bold: true
+                                        font.letterSpacing: 1.4
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: "Usa tu propia paleta de 15 colores. Puedes editar cada rol en el módulo Colores y aplicar los cambios a Waybar, wofi, mako, bordes, hyprlock y Quickshell."
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(9)
+                                        wrapMode: Text.WordWrap
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredHeight: 34
+                                        radius: 9
+                                        color: areaEditarColoresTema.containsMouse ? Paleta.acentoSuave : Paleta.panelAlto
+                                        border.width: 1
+                                        border.color: areaEditarColoresTema.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "󰏘  Editar colores personalizados"
+                                            color: Paleta.primary
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(10)
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaEditarColoresTema
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.abrirColores()
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
                                     visible: raiz.paletaSeleccionada !== "auto"
+                                             && raiz.paletaSeleccionada !== "personalizada"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     spacing: 6
@@ -4978,6 +5304,545 @@ PanelWindow {
                                         enabled: !raiz.aplicandoTema
                                         onClicked: raiz.aplicarTema()
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------- Vista de colores personalizados ----------
+            Rectangle {
+                visible: raiz.vista === "colores"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.fillHeight: true
+                radius: 16
+                color: Paleta.panel
+                border.width: 1
+                border.color: Paleta.outlineVariant
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 10
+
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: "Elige un rol y ajusta su color con los deslizadores RGB o el código hexadecimal. Al aplicar, la paleta se guarda como «Personalizada» y matugen regenera Waybar, wofi, mako, bordes de Hyprland, hyprlock y Quickshell."
+                            color: Paleta.onSurfaceVariant
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(11)
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Text {
+                            visible: raiz.mensajeColores !== ""
+                            Layout.preferredWidth: 260
+                            Layout.maximumWidth: 320
+                            horizontalAlignment: Text.AlignRight
+                            text: raiz.mensajeColores
+                            color: raiz.mensajeColores.indexOf("Error") === 0
+                                   || raiz.mensajeColores.indexOf("Color no válido") === 0
+                                   ? Paleta.error : Paleta.primary
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(10)
+                            font.bold: true
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.fillHeight: true
+                        spacing: 14
+
+                        // Lista de roles de la paleta
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 440
+                            Layout.fillHeight: true
+                            radius: 12
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 8
+
+                                Text {
+                                    text: "ROLES DE LA PALETA"
+                                    color: Paleta.primary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                Item {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.fillHeight: true
+
+                                    Flickable {
+                                        id: flickColores
+                                        anchors.fill: parent
+                                        clip: true
+                                        contentWidth: width
+                                        contentHeight: flowRoles.height + 4
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        flickableDirection: Flickable.VerticalFlick
+                                        WheelHandler {
+                                            onWheel: (event) => {
+                                                var maxY = flickColores.contentHeight - flickColores.height
+                                                if (maxY > 0)
+                                                    flickColores.contentY = Math.max(0, Math.min(maxY, flickColores.contentY - event.angleDelta.y * 0.5))
+                                            }
+                                        }
+
+                                        Flow {
+                                            id: flowRoles
+                                            width: flickColores.width
+                                            spacing: 6
+
+                                            Repeater {
+                                                model: raiz.rolesPaleta
+                                                delegate: Rectangle {
+                                                    id: chipColorRol
+                                                    property string rol: modelData[0]
+                                                    property string etiqueta: modelData[1]
+                                                    property string valor: raiz.coloresDraft[chipColorRol.rol] || "#000000"
+                                                    property bool sel: raiz.colorSeleccionado === chipColorRol.rol
+                                                    width: (flowRoles.width - flowRoles.spacing) / 2
+                                                    height: 38
+                                                    radius: 9
+                                                    color: sel ? Paleta.acentoSuave : (areaColorRol.containsMouse ? Paleta.panelAlto : "transparent")
+                                                    border.width: 1
+                                                    border.color: sel ? Paleta.primary : (areaColorRol.containsMouse ? Paleta.primary : Paleta.outlineVariant)
+
+                                                    RowLayout {
+                                                        anchors.fill: parent
+                                                        anchors.margins: 6
+                                                        spacing: 7
+
+                                                        Rectangle {
+                                                            Layout.preferredWidth: 20
+                                                            Layout.preferredHeight: 20
+                                                            radius: 6
+                                                            color: chipColorRol.valor
+                                                            border.width: 1
+                                                            border.color: Paleta.outlineVariant
+                                                        }
+
+                                                        ColumnLayout {
+                                                            Layout.fillWidth: true
+                                                            Layout.minimumWidth: 0
+                                                            spacing: 0
+
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                Layout.minimumWidth: 0
+                                                                text: chipColorRol.etiqueta
+                                                                color: chipColorRol.sel ? Paleta.primary : Paleta.onSurface
+                                                                font.family: raiz.fuenteUI
+                                                                font.pixelSize: raiz.fs(9)
+                                                                font.bold: true
+                                                                elide: Text.ElideRight
+                                                            }
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                Layout.minimumWidth: 0
+                                                                text: chipColorRol.valor.toUpperCase()
+                                                                color: Paleta.onSurfaceVariant
+                                                                font.family: raiz.fuenteUI
+                                                                font.pixelSize: raiz.fs(8)
+                                                                elide: Text.ElideRight
+                                                            }
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: areaColorRol
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        onClicked: raiz.seleccionarColor(chipColorRol.rol)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 6
+
+                                    Text {
+                                        text: "Vista previa"
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(9)
+                                    }
+                                    Repeater {
+                                        model: 5
+                                        delegate: Rectangle {
+                                            Layout.preferredWidth: 22
+                                            Layout.preferredHeight: 22
+                                            radius: 6
+                                            color: raiz.coloresDraft[raiz.colorOrdenVista(index)] || "#000000"
+                                            border.width: 1
+                                            border.color: Paleta.outlineVariant
+                                        }
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                }
+                            }
+                        }
+
+                        // Editor del color seleccionado
+                        Rectangle {
+                            Layout.preferredWidth: 330
+                            Layout.minimumWidth: 0
+                            Layout.fillHeight: true
+                            radius: 12
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 10
+
+                                Text {
+                                    text: "EDITAR COLOR"
+                                    color: Paleta.primary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(12)
+                                    font.bold: true
+                                    font.letterSpacing: 1.4
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: raiz.etiquetaColor(raiz.colorSeleccionado) + "  (" + raiz.colorSeleccionado + ")"
+                                        color: Paleta.onSurface
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
+                                        font.bold: true
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        text: raiz.hexColor.toUpperCase()
+                                        color: Paleta.primary
+                                        font.family: "JetBrainsMono Nerd Font"
+                                        font.pixelSize: raiz.fs(11)
+                                        font.bold: true
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredHeight: 92
+                                    radius: 10
+                                    color: raiz.hexColor
+                                    border.width: 1
+                                    border.color: Paleta.outlineVariant
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 8
+
+                                    Text {
+                                        text: "Hex"
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                    Rectangle {
+                                        Layout.preferredWidth: 120
+                                        Layout.preferredHeight: 32
+                                        radius: 8
+                                        color: Paleta.panel
+                                        border.width: 1
+                                        border.color: raiz.hexValido(raiz.hexTexto) ? Paleta.outlineVariant : Paleta.error
+                                        TextInput {
+                                            anchors.fill: parent
+                                            anchors.margins: 7
+                                            verticalAlignment: TextInput.AlignVCenter
+                                            horizontalAlignment: TextInput.AlignHCenter
+                                            text: raiz.hexTexto
+                                            color: Paleta.onSurface
+                                            selectionColor: Paleta.primary
+                                            selectedTextColor: Paleta.surface
+                                            font.family: "JetBrainsMono Nerd Font"
+                                            font.pixelSize: raiz.fs(11)
+                                            font.bold: true
+                                            selectByMouse: true
+                                            onTextChanged: if (raiz.hexTexto !== text) raiz.hexTexto = text
+                                            onEditingFinished: raiz.fijarHexColor(text)
+                                            Keys.onReturnPressed: {
+                                                raiz.fijarHexColor(text)
+                                                focus = false
+                                            }
+                                            Keys.onEscapePressed: {
+                                                raiz.cargarSlidersColor(raiz.colorSeleccionado)
+                                                focus = false
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: "Formato #RRGGBB · Enter para aplicar"
+                                        color: Paleta.onSurfaceVariant
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(8)
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.preferredWidth: 16
+                                        text: "R"
+                                        color: Paleta.error
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                    Deslizador {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        from: 0
+                                        to: 255
+                                        stepSize: 1
+                                        value: raiz.colorR
+                                        onValueChanged: {
+                                            if (raiz.cargandoColor)
+                                                return
+                                            var v = Math.round(value)
+                                            if (v !== raiz.colorR) {
+                                                raiz.colorR = v
+                                                raiz.cambiarSliderColor()
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        Layout.preferredWidth: 30
+                                        horizontalAlignment: Text.AlignRight
+                                        text: String(raiz.colorR)
+                                        color: Paleta.onSurface
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.preferredWidth: 16
+                                        text: "G"
+                                        color: Paleta.secondary
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                    Deslizador {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        from: 0
+                                        to: 255
+                                        stepSize: 1
+                                        value: raiz.colorG
+                                        onValueChanged: {
+                                            if (raiz.cargandoColor)
+                                                return
+                                            var v = Math.round(value)
+                                            if (v !== raiz.colorG) {
+                                                raiz.colorG = v
+                                                raiz.cambiarSliderColor()
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        Layout.preferredWidth: 30
+                                        horizontalAlignment: Text.AlignRight
+                                        text: String(raiz.colorG)
+                                        color: Paleta.onSurface
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 8
+
+                                    Text {
+                                        Layout.preferredWidth: 16
+                                        text: "B"
+                                        color: Paleta.primary
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                    Deslizador {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        from: 0
+                                        to: 255
+                                        stepSize: 1
+                                        value: raiz.colorB
+                                        onValueChanged: {
+                                            if (raiz.cargandoColor)
+                                                return
+                                            var v = Math.round(value)
+                                            if (v !== raiz.colorB) {
+                                                raiz.colorB = v
+                                                raiz.cambiarSliderColor()
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        Layout.preferredWidth: 30
+                                        horizontalAlignment: Text.AlignRight
+                                        text: String(raiz.colorB)
+                                        color: Paleta.onSurface
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(10)
+                                        font.bold: true
+                                    }
+                                }
+
+                                Item { Layout.fillHeight: true }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 8
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredHeight: 32
+                                        radius: 9
+                                        color: areaCapturarColores.containsMouse ? Paleta.panelAlto : "transparent"
+                                        border.width: 1
+                                        border.color: areaCapturarColores.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "Capturar tema actual"
+                                            color: Paleta.onSurface
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaCapturarColores
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.capturarColoresActuales()
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredHeight: 32
+                                        radius: 9
+                                        color: areaDescartarColores.containsMouse ? Paleta.panelAlto : "transparent"
+                                        border.width: 1
+                                        border.color: areaDescartarColores.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "Descartar cambios"
+                                            color: Paleta.onSurface
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaDescartarColores
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.restablecerColores()
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredHeight: 38
+                                    radius: 10
+                                    color: raiz.aplicandoColores
+                                           ? Paleta.panel
+                                           : (areaAplicarColores.containsMouse ? Paleta.acentoSuave : Paleta.panelAlto)
+                                    border.width: 1
+                                    border.color: (raiz.aplicandoColores || areaAplicarColores.containsMouse)
+                                                  ? Paleta.primary : Paleta.outlineVariant
+                                    opacity: raiz.aplicandoColores ? 0.65 : 1.0
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: raiz.aplicandoColores
+                                              ? "Aplicando paleta…"
+                                              : "󰏘  Aplicar paleta personalizada"
+                                        color: Paleta.primary
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(11)
+                                        font.bold: true
+                                    }
+
+                                    MouseArea {
+                                        id: areaAplicarColores
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: !raiz.aplicandoColores
+                                        onClicked: raiz.aplicarPaletaPersonalizada()
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: "Al aplicar se guarda en ~/.config/hypr/paleta_personalizada.json y se marca «Personalizada» en el tema; el panel se reiniciará para cargar los colores nuevos."
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(8)
+                                    wrapMode: Text.WordWrap
                                 }
                             }
                         }
@@ -7470,13 +8335,15 @@ PanelWindow {
                              ? "Perfiles, barra y ajustes guardados en ~/.config/hypr/ · Esc vuelve al panel · clic en el fondo cierra"
                              : (raiz.vista === "temas"
                                 ? "Tema guardado en ~/.config/hypr/tema_usuario.json · Esc vuelve al panel · clic en el fondo cierra"
-                                : (raiz.vista === "red"
+                                : (raiz.vista === "colores"
+                                   ? "Paleta guardada en ~/.config/hypr/paleta_personalizada.json · Esc vuelve al panel"
+                                   : (raiz.vista === "red"
                                    ? "Red: NetworkManager · Bluetooth: BlueZ · Esc vuelve al panel · clic en el fondo cierra"
                                    : (raiz.vista === "notificaciones"
                                       ? "Notificaciones de mako · clic en Copiar pasa el texto al portapapeles · Esc vuelve al panel"
                                       : (raiz.vista === "rendimiento"
                                          ? "Muestreo de 1 s mientras la vista está abierta · clic en CPU o Gráfica en Waybar para abrir"
-                                         : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel")))))
+                                         : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel"))))))
                     color: Paleta.onSurfaceVariant
                     font.family: raiz.fuenteUI
                     font.pixelSize: raiz.fs(11)

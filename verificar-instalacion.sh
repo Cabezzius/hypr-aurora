@@ -419,6 +419,13 @@ else
     bad "Falta la persistencia de layouts o el hook --aplicar-colores"
 fi
 
+if timeout 8 hypr-wallpaper --list >"$TMP/paleta.json" 2>/dev/null \
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); r=d.get("roles_paleta") or []; c=(d.get("paleta_personalizada") or {}).get("colores") or {}; a=d.get("colores_actuales") or {}; assert len(r)==15 and len(c)==15 and len(a)==15' "$TMP/paleta.json" 2>/dev/null; then
+    ok "hypr-wallpaper --list expone los 15 roles de la paleta personalizada"
+else
+    bad "hypr-wallpaper --list no devolvió la paleta personalizada completa"
+fi
+
 if timeout 8 hypr-rendimiento --datos >"$TMP/rend.json" 2>/dev/null \
    && python3 - "$TMP/rend.json" <<'PY'
 import json, sys

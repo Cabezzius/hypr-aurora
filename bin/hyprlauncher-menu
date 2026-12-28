@@ -230,6 +230,7 @@ def apps_configuracion() -> list[dict]:
         ("hypr-panel-atajos", "Atajos de teclado", "Editor gráfico de atajos", base, "atajos", "preferences-desktop-keyboard"),
         ("hypr-panel-ajustes", "Ajustes del escritorio", "Apariencia, layout y teclado", base, "ajustes", "preferences-system"),
         ("hypr-panel-temas", "Temas y fondos", "Fondos, colores y rotación", base, "temas", "preferences-desktop-theme"),
+        ("hypr-panel-colores", "Colores del tema", "Editor de la paleta personalizada", base, "colores", "preferences-desktop-color"),
         ("hypr-panel-red", "Red y Bluetooth", "Wi-Fi, conexiones y Bluetooth", base, "red", "preferences-system-network"),
         ("hypr-panel-notificaciones", "Notificaciones", "Historial de notificaciones", base, "notificaciones", "dialog-information"),
         ("hypr-bienvenida", "Bienvenida y guía de inicio", "Primeros pasos y atajos básicos", bienvenida, "open", "help-contents"),

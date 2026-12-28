@@ -376,9 +376,12 @@ if [[ $DRY_RUN -eq 1 ]]; then
     fi
 else
     if command -v matugen >/dev/null 2>&1 && [[ -f "$WP_ACTIVO" ]]; then
-        log "Generando estilos con matugen desde $WP_ACTIVO..."
-        if ! matugen image "$WP_ACTIVO" --prefer saturation --mode dark --config "$CONFIG_DIR/matugen/config.toml" --quiet; then
-            warn "matugen falló; revisa la salida anterior y ejecútalo a mano."
+        log "Generando estilos con el tema guardado desde $WP_ACTIVO..."
+        if ! "$BIN_DIR/hypr-wallpaper" --regenerar-colores "$WP_ACTIVO" --json >/dev/null 2>&1; then
+            warn "No se pudo regenerar con el tema guardado; usando matugen por defecto."
+            if ! matugen image "$WP_ACTIVO" --prefer saturation --mode dark --config "$CONFIG_DIR/matugen/config.toml" --quiet; then
+                warn "matugen falló; revisa la salida anterior y ejecútalo a mano."
+            fi
         fi
     else
         warn "No se ejecutó matugen (falta matugen o el fondo). Genera los estilos a mano."

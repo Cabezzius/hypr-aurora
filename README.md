@@ -85,7 +85,7 @@ Al entrar en Hyprland:
 - **Scripts** en `~/.local/bin/hypr*`: brillo (`hypr-brightness`), mezclador
   (`hypr-mixer`, con `--set-sink`), micrófono (`hypr-mic-status`), GPU (`hypr-gpu-info`), grabar
   (`hypr-record` con inhibición de inactividad), atajos (`hypr-atajos`), ajustes
-  (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`, con `--import`, `--rotacion` y `--siguiente`), capturas con swappy
+  (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`, con `--import`, `--rotacion`, `--siguiente`, `--aplicar-paleta-personalizada` y paleta personalizada editable), capturas con swappy
   (`hypr-screenshot`), red y Bluetooth (`hypr-network-menu`, `hypr-red-bt`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
   (`hypr-notificaciones`), inhibidor (`hypr-idle`), rendimiento (`hypr-rendimiento` y
@@ -155,11 +155,16 @@ Al entrar en Hyprland:
 - **Temas:** panel «Temas» con miniaturas de fondos, paleta **Automática**
   (10 esquemas de matugen: Tonal Spot, Vibrante, Expresivo, Fiel, Contenido,
   Neutro, Monocromo, Arcoíris, Ensalada de frutas, Inteligente; modo
-  oscuro/claro/automático y contraste de -1 a 1) o **Temas famosos** (Catppuccin
+  oscuro/claro/automático y contraste de -1 a 1), **Temas famosos** (Catppuccin
   Mocha/Latte, Tokyo Night, Gruvbox Dark, Nord, Rosé Pine, Dracula, Everforest,
-  Kanagawa Wave, One Dark, Solarized Dark y Monokai); se guarda en
-  `~/.config/hypr/tema_usuario.json` y se regenera todo con `hypr-wallpaper`. Incluye
-  8 fondos libres CC0 en `assets/wallpapers/`.
+  Kanagawa Wave, One Dark, Solarized Dark y Monokai) o **Personalizada**; se
+  guarda en `~/.config/hypr/tema_usuario.json` y se regenera todo con
+  `hypr-wallpaper`. Incluye 8 fondos libres CC0 en `assets/wallpapers/`.
+- **Paleta personalizada (módulo Colores):** botón **Colores** en la cabecera
+  del panel (`hypr-panel colores`) para editar los 15 roles del tema con
+  deslizadores RGB o hexadecimal, capturar los colores actuales y aplicar la
+  paleta personalizada (`~/.config/hypr/paleta_personalizada.json`) a Waybar,
+  wofi, mako, bordes de Hyprland, hyprlock y Quickshell mediante matugen.
 
 Empieza por [`docs/instalacion.md`](docs/instalacion.md) si es la primera vez y por [`docs/uso-paso-a-paso.md`](docs/uso-paso-a-paso.md) para el día a día. La referencia técnica completa está en [`docs/guia-uso.md`](docs/guia-uso.md).
 

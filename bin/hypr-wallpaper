@@ -7,9 +7,13 @@ Guarda las preferencias de tema en ~/.config/hypr/tema_usuario.json
 Uso:
   hypr-wallpaper
       Abre el selector (wofi) y aplica el fondo elegido con el tema guardado.
-  hypr-wallpaper --set RUTA [--paleta auto|ID_TEMA] [--esquema TIPO]
+  hypr-wallpaper --set RUTA [--paleta auto|ID_TEMA|personalizada] [--esquema TIPO]
                  [--modo dark|light|smart] [--contraste -1..1] [--json]
-      Aplica un fondo y guarda/actualiza el tema (matugen automático o un tema famoso).
+      Aplica un fondo y guarda/actualiza el tema (matugen automático, tema famoso o paleta personalizada).
+  hypr-wallpaper --aplicar-paleta-personalizada [JSON] [--json]
+      Guarda (si se pasa JSON) y aplica la paleta personalizada sin cambiar el fondo.
+  hypr-wallpaper --regenerar-colores [RUTA] [--json]
+      Regenera los estilos con el tema guardado (auto, famoso o personalizada).
   hypr-wallpaper --import [ARCHIVO...] [--json]
       Copia imágenes a la carpeta de fondos; sin ARCHIVO abre el selector de zenity.
   hypr-wallpaper --rotacion on|off [MINUTOS] | --rotacion minutos N
@@ -41,6 +45,8 @@ HYPRPAPER_CONF = HOME / ".config" / "hypr" / "hyprpaper.conf"
 HYPRLOCK_CONF = HOME / ".config" / "hypr" / "hyprlock.conf"
 MATUGEN_CONF = HOME / ".config" / "matugen" / "config.toml"
 TEMA_CONF = HOME / ".config" / "hypr" / "tema_usuario.json"
+PALETA_CONF = HOME / ".config" / "hypr" / "paleta_personalizada.json"
+WAYBAR_CSS = HOME / ".config" / "waybar" / "style.css"
 ROTACION_CONF = HOME / ".config" / "hypr" / "rotacion_fondo.json"
 UNIDAD_ROTACION = HOME / ".config" / "systemd" / "user" / "hypr-wallpaper-rotate.service"
 HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
@@ -187,6 +193,102 @@ PALETAS = {
 }
 
 
+ROLES_PALETA = [
+    ("primary", "Primario"),
+    ("on_primary", "Texto sobre primario"),
+    ("primary_container", "Contenedor primario"),
+    ("secondary", "Secundario"),
+    ("tertiary", "Terciario"),
+    ("error", "Error"),
+    ("on_error", "Texto sobre error"),
+    ("surface", "Superficie"),
+    ("on_surface", "Texto principal"),
+    ("on_surface_variant", "Texto secundario"),
+    ("surface_container_lowest", "Fondo más bajo"),
+    ("surface_container", "Panel"),
+    ("surface_container_high", "Panel alto"),
+    ("outline", "Contorno"),
+    ("outline_variant", "Contorno suave"),
+]
+ROLES_PALETA_IDS = [rol for rol, _ in ROLES_PALETA]
+_HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _hex_valido(valor) -> str:
+    texto = str(valor or "").strip()
+    if not _HEX_RE.fullmatch(texto):
+        raise ValueError(f"Color no válido: {valor} (usa #RRGGBB)")
+    return texto.lower()
+
+
+def _capturar_colores_actuales() -> dict:
+    """Lee los 15 roles de la paleta aplicada actualmente desde style.css."""
+    mapa = {
+        "surface_lowest": "surface_container_lowest",
+        "surface_high": "surface_container_high",
+    }
+    colores: dict[str, str] = {}
+    try:
+        texto = WAYBAR_CSS.read_text(encoding="utf-8")
+        for rol, valor in re.findall(r"@define-color\s+([a-z0-9_]+)\s+(#[0-9a-fA-F]{6})\s*;", texto):
+            destino = mapa.get(rol, rol)
+            if destino in ROLES_PALETA_IDS:
+                colores[destino] = valor.lower()
+    except OSError:
+        pass
+    base = PALETAS["catppuccin-mocha"]["colores"]
+    return {rol: colores.get(rol, base[rol]).lower() for rol in ROLES_PALETA_IDS}
+
+
+def _normalizar_colores_personalizados(datos: dict, base: dict | None = None) -> dict:
+    if not isinstance(datos, dict):
+        raise ValueError("La paleta debe ser un objeto JSON de colores")
+    colores = dict(base) if base else _capturar_colores_actuales()
+    for rol, valor in datos.items():
+        if rol not in ROLES_PALETA_IDS:
+            raise ValueError(f"Rol de color desconocido: {rol}")
+        colores[rol] = _hex_valido(valor)
+    return {rol: colores[rol] for rol in ROLES_PALETA_IDS}
+
+
+def leer_paleta_personalizada() -> dict:
+    """Devuelve la paleta personalizada guardada o la captura del tema actual."""
+    colores: dict | None = None
+    if PALETA_CONF.exists():
+        try:
+            datos = json.loads(PALETA_CONF.read_text(encoding="utf-8"))
+            if isinstance(datos, dict) and isinstance(datos.get("colores"), dict):
+                colores = _normalizar_colores_personalizados(datos["colores"], _capturar_colores_actuales())
+        except (OSError, ValueError):
+            colores = None
+    if colores is None:
+        colores = _capturar_colores_actuales()
+    return {"colores": colores}
+
+
+def escribir_paleta_personalizada(colores: dict) -> None:
+    PALETA_CONF.parent.mkdir(parents=True, exist_ok=True)
+    tmp = PALETA_CONF.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"colores": colores}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(PALETA_CONF)
+
+
+def _matugen_colores(colores: dict):
+    tmp_json = None
+    try:
+        datos = {"colors": {k: {"default": {"color": v}} for k, v in colores.items()}}
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
+            json.dump(datos, fh)
+            tmp_json = fh.name
+        return _run([MATUGEN, "json", tmp_json, "--config", str(MATUGEN_CONF), "--quiet"], timeout=60)
+    finally:
+        if tmp_json:
+            try:
+                os.unlink(tmp_json)
+            except OSError:
+                pass
+
+
 def _tema_defecto() -> dict:
     return {"esquema": "scheme-tonal-spot", "modo": "dark", "contraste": 0.0, "paleta": "auto"}
 
@@ -204,7 +306,7 @@ def _validar_tema(esquema, modo, contraste, paleta="auto") -> dict:
         raise ValueError("El contraste debe ser un número entre -1 y 1")
     if not (-1.0 <= n <= 1.0):
         raise ValueError("El contraste debe estar entre -1 y 1")
-    if str(paleta) != "auto" and str(paleta) not in PALETAS:
+    if str(paleta) not in ("auto", "personalizada") and str(paleta) not in PALETAS:
         raise ValueError(f"Tema famoso no válido: {paleta}")
     return {"esquema": str(esquema), "modo": str(modo), "contraste": n, "paleta": str(paleta)}
 
@@ -626,27 +728,19 @@ def aplicar(img: Path, tema: dict | None = None, guardar_tema: bool = True,
                       "--type", tema["esquema"],
                       "--contrast", str(tema["contraste"]),
                       "--config", str(MATUGEN_CONF), "--quiet"], timeout=60)
+        elif tema["paleta"] == "personalizada":
+            r = _matugen_colores(leer_paleta_personalizada()["colores"])
         else:
-            colores = PALETAS[tema["paleta"]]["colores"]
-            datos = {"colors": {k: {"default": {"color": v}} for k, v in colores.items()}}
-            tmp_json = None
-            try:
-                with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False,
-                                                 encoding="utf-8") as fh:
-                    json.dump(datos, fh)
-                    tmp_json = fh.name
-                r = _run([MATUGEN, "json", tmp_json,
-                          "--config", str(MATUGEN_CONF), "--quiet"], timeout=60)
-            finally:
-                if tmp_json:
-                    try:
-                        os.unlink(tmp_json)
-                    except OSError:
-                        pass
+            r = _matugen_colores(PALETAS[tema["paleta"]]["colores"])
         ok_tema = bool(r and r.returncode == 0)
     if ok_tema:
         if regenerar:
-            nombre = "automático" if tema["paleta"] == "auto" else PALETAS[tema["paleta"]]["nombre"]
+            if tema["paleta"] == "auto":
+                nombre = "automático"
+            elif tema["paleta"] == "personalizada":
+                nombre = "personalizada"
+            else:
+                nombre = PALETAS[tema["paleta"]]["nombre"]
             responder(True, f"Tema aplicado: {img.name} ({nombre})")
         else:
             responder(True, f"Fondo aplicado: {img.name} (paleta fija, sin regenerar colores)")
@@ -691,7 +785,77 @@ def _parsear_set(argumentos: list[str]):
     return ruta, esquema, modo, contraste, paleta, json_salida
 
 
+def _cmd_regenerar_colores(argumentos: list[str]) -> tuple[dict, int]:
+    ruta: Path | None = None
+    for arg in argumentos:
+        if arg == "--json":
+            continue
+        if ruta is None:
+            ruta = Path(arg).expanduser()
+    if ruta is None or not ruta.is_file():
+        actual = _actual()
+        ruta = Path(actual).expanduser() if actual else None
+    if ruta is None or not ruta.is_file():
+        return {"ok": False, "error": "No hay un fondo válido para regenerar el tema"}, 1
+    tema = leer_tema()
+    if tema["paleta"] == "auto":
+        if not MATUGEN or not MATUGEN_CONF.exists():
+            return {"ok": False, "error": "matugen no está disponible"}, 1
+        r = _run([MATUGEN, "image", str(ruta),
+                  "--prefer", "saturation", "--mode", tema["modo"],
+                  "--type", tema["esquema"], "--contrast", str(tema["contraste"]),
+                  "--config", str(MATUGEN_CONF), "--quiet"], timeout=60)
+    elif tema["paleta"] == "personalizada":
+        r = _matugen_colores(leer_paleta_personalizada()["colores"])
+    else:
+        r = _matugen_colores(PALETAS[tema["paleta"]]["colores"])
+    ok = bool(r and r.returncode == 0)
+    return {
+        "ok": ok,
+        "mensaje": "Estilos regenerados con el tema guardado" if ok else "matugen falló",
+        "tema": tema,
+        "fondo": str(ruta),
+    }, (0 if ok else 1)
+
+
+def _cmd_aplicar_paleta_personalizada(argumentos: list[str]) -> tuple[dict, int]:
+    resto = [a for a in argumentos if a != "--json"]
+    try:
+        if resto:
+            datos = json.loads(resto[0])
+            base = leer_paleta_personalizada()["colores"]
+            colores = _normalizar_colores_personalizados(datos, base)
+            escribir_paleta_personalizada(colores)
+        else:
+            colores = leer_paleta_personalizada()["colores"]
+        actual = leer_tema()
+        tema = _validar_tema(actual["esquema"], actual["modo"], actual["contraste"], "personalizada")
+        escribir_tema(tema)
+    except (ValueError, OSError, json.JSONDecodeError) as exc:
+        return {"ok": False, "error": str(exc)}, 2
+    if not MATUGEN or not MATUGEN_CONF.exists():
+        return {"ok": False, "error": "matugen no está disponible"}, 1
+    r = _matugen_colores(colores)
+    if not r or r.returncode != 0:
+        detalle = ((r.stderr if r else "") or (r.stdout if r else "")).strip()
+        return {"ok": False, "error": f"matugen falló: {detalle}"}, 1
+    return {
+        "ok": True,
+        "mensaje": "Paleta personalizada aplicada",
+        "tema": tema,
+        "colores": colores,
+    }, 0
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "--aplicar-paleta-personalizada":
+        resultado, codigo = _cmd_aplicar_paleta_personalizada(sys.argv[2:])
+        print(json.dumps(resultado, ensure_ascii=False))
+        return codigo
+    if len(sys.argv) > 1 and sys.argv[1] == "--regenerar-colores":
+        resultado, codigo = _cmd_regenerar_colores(sys.argv[2:])
+        print(json.dumps(resultado, ensure_ascii=False))
+        return codigo
     if len(sys.argv) > 1 and sys.argv[1] in ("--import", "--importar"):
         resto = sys.argv[2:]
         json_salida = "--json" in resto
@@ -715,6 +879,7 @@ def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "--bucle-rotacion":
         return bucle_rotacion()
     if len(sys.argv) > 1 and sys.argv[1] == "--list":
+        personalizada = leer_paleta_personalizada()
         print(json.dumps({
             "actual": _actual(),
             "fondos": [str(p) for p in _imagenes()],
@@ -734,6 +899,13 @@ def main() -> int:
                 }
                 for pid, p in PALETAS.items()
             ],
+            "roles_paleta": [[rol, etiqueta] for rol, etiqueta in ROLES_PALETA],
+            "paleta_personalizada": {
+                "id": "personalizada",
+                "nombre": "Personalizada",
+                "colores": personalizada["colores"],
+            },
+            "colores_actuales": _capturar_colores_actuales(),
         }, ensure_ascii=False, indent=2))
         return 0
     if len(sys.argv) > 1 and sys.argv[1] == "--set":
