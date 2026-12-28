@@ -60,7 +60,7 @@ systemctl --user restart waybar mako hypridle hyprpaper
 3. Escribe para filtrar o usa la rueda del ratón para mover la selección.
 4. Pulsa `Enter` o haz clic dentro del menú para abrir la selección; `Esc` o clic fuera para cerrar.
 
-La ventana del menú **crece con el contenido**: calcula cuántas filas caben en tu monitor (hasta 24) en vez de mostrar siempre un número fijo, así que las listas largas (portapapeles, fondos, muchas aplicaciones) se ven casi enteras y el resto se alcanza con la rueda o las flechas del teclado.
+La ventana del menú **crece con el contenido**: calcula cuántas filas caben en tu monitor (hasta 30, sin tapar la barra de Waybar) en vez de mostrar siempre un número fijo, así que las listas largas (portapapeles, fondos, muchas aplicaciones) se ven casi enteras y el resto se alcanza con la rueda o las flechas del teclado.
 
 Atajos directos útiles:
 

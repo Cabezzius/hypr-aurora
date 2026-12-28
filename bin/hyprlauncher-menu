@@ -34,7 +34,7 @@ MAX_RECIENTES = 20
 # Altura adaptable de los menús: filas visibles según el monitor, sin recortar
 # las listas largas a un número fijo de elementos.
 ALTO_FILA = 30
-MAX_LINEAS = 24
+MAX_LINEAS = 30
 MIN_LINEAS = 8
 
 # Interfaz: wofi con iconos (estética Hyprland vía CSS) y hyprlauncher como reserva
@@ -722,19 +722,25 @@ def _entorno_wofi() -> dict[str, str]:
 
 
 def _alto_monitor() -> int:
-    """Altura en píxeles del monitor enfocado (1080 si no se puede averiguar)."""
+    """Altura útil en píxeles del monitor enfocado, sin la barra de Waybar (1080 si no se sabe)."""
     monitores = _hyprctl_json("monitors")
     if isinstance(monitores, list):
-        for m in monitores:
-            if isinstance(m, dict) and m.get("focused"):
-                alto = int(m.get("height") or 0)
-                if alto > 0:
-                    return alto
-        for m in monitores:
-            if isinstance(m, dict):
-                alto = int(m.get("height") or 0)
-                if alto > 0:
-                    return alto
+        candidatos = [m for m in monitores if isinstance(m, dict)]
+        focal = next((m for m in candidatos if m.get("focused")), None)
+        if focal is None and candidatos:
+            focal = candidatos[0]
+        if focal is not None:
+            alto = int(focal.get("height") or 0)
+            if alto > 0:
+                reservado = 0
+                for rect in (focal.get("reserved") or []):
+                    try:
+                        x, y, w, h = (int(v) for v in rect)
+                    except (TypeError, ValueError):
+                        continue
+                    if y <= 0 or y + h >= alto:
+                        reservado += h
+                return max(alto - reservado, 0)
     return 1080
 
 
@@ -746,7 +752,7 @@ def _lineas_visibles(total: int) -> int:
     listas largas no quedan recortadas a un número fijo de elementos.
     """
     alto = _alto_monitor()
-    maximo = max(MIN_LINEAS, min(MAX_LINEAS, (alto - 120) // ALTO_FILA))
+    maximo = max(MIN_LINEAS, min(MAX_LINEAS, (alto - 160) // ALTO_FILA))
     return max(MIN_LINEAS, min(max(total, MIN_LINEAS), maximo))
 
 
