@@ -391,7 +391,9 @@ Siguientes pasos:
      (hyprlauncher, nm-applet y el historial del portapapeles necesitan una
      sesión nueva).
   2) Prueba: SUPER+Tab (overview), SUPER+ALT+D (panel), F1 o SUPER+F1 (ayuda).
-  3) Si el brillo DDC/CI no funciona en tu monitor, indica el display con
+  3) Al entrar por primera vez verás la ventana de bienvenida; puedes reabrirla
+     cuando quieras con 'hypr-bienvenida' (o 'hypr-bienvenida --reset').
+  4) Si el brillo DDC/CI no funciona en tu monitor, indica el display con
      HYPR_BRIGHTNESS_DISPLAY=N (ver 'ddcutil detect --brief').
 EOF
 fi

@@ -161,7 +161,7 @@ Si todavía no estás dentro de Hyprland, indica monitor y modo:
    - `~/.config/wofi/hypr-menu.css`
    - `~/.config/mako/config`
    - `~/.config/hypr/colores.lua`
-   - `~/.config/quickshell/{overview,panel,ayuda}/Colores.js`
+   - `~/.config/quickshell/{overview,panel,ayuda,bienvenida}/Colores.js`
 10. Muestra los siguientes pasos.
 
 > Los archivos generados por matugen no se versionan y no deben editarse a mano: edita las plantillas de `~/.config/matugen/templates/` y vuelve a aplicar el tema (o ejecuta `matugen`).
@@ -196,7 +196,7 @@ hypr-atajos --list | python3 -c 'import sys,json; print(len(json.load(sys.stdin)
 hypr-wallpaper --list | python3 -c 'import sys,json; d=json.load(sys.stdin); print("fondos:", len(d["fondos"]), "tema:", d["tema"])'
 hypr-mixer --list | head
 
-# Quickshell: deben aparecer overview, panel y ayuda (3 instancias)
+# Quickshell: deben aparecer overview, panel y ayuda (y bienvenida tras el primer inicio)
 qs list --all
 
 # Servicios de usuario
@@ -229,6 +229,8 @@ Para ver las funciones en marcha sin cambiar tu configuración:
 ```
 
 Abre el panel principal, Atajos, Ajustes, Temas, Red/BT, Notificaciones, el overview y la ayuda, y los cierra al terminar.
+
+Al entrar por primera vez en Hyprland aparece automáticamente la ventana **Bienvenido a hypr-aurora**, con datos reales de tu equipo y los atajos actuales. Se muestra una sola vez; para abrirla de nuevo: `hypr-bienvenida`, y para que vuelva a mostrarse automáticamente en la próxima sesión: `hypr-bienvenida --reset`.
 
 ## 7. Ajustes posteriores recomendados
 

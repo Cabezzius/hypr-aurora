@@ -1,7 +1,7 @@
 # hypr-aurora
 
-Escritorio **Hyprland** para Arch Linux con Waybar, wofi, mako, matugen y tres paneles
-hechos con **Quickshell**: overview de espacios, panel de control y ayuda.
+Escritorio **Hyprland** para Arch Linux con Waybar, wofi, mako, matugen y paneles
+hechos con **Quickshell**: bienvenida dinámica, overview de espacios, panel de control y ayuda.
 
 Incluye scripts propios para grabación, capturas, mezclador de audio por aplicaciones,
 brillo DDC/CI, fondos con matugen, mezclador de red/sesión, bloqueo con atenuado
@@ -52,6 +52,7 @@ Al entrar en Hyprland:
   y clic derecho descarta las visibles), No molestar, idioma, reloj y apagado.
   Tooltips detallados y menús al clic derecho.
 - **Quickshell**:
+  - `bienvenida` (primera sesión o `hypr-bienvenida`): ventana dinámica con saludo, monitor y versión de Hyprland, tema/fondo/rotación, audio, red, layout, sistema, primeros pasos y los atajos actuales; se muestra una sola vez tras instalar y se puede reabrir o reiniciar con `hypr-bienvenida --reset`.
   - `overview` (`SUPER+Tab`): tarjetas por espacio con ventanas clicables.
   - `panel` (`SUPER+ALT+D`): audio maestro, **selección de salida de audio** y mezcla **por aplicación**, brillo, acciones
     rápidas, estado del sistema, **editor gráfico de atajos de teclado** (botón
@@ -80,7 +81,7 @@ Al entrar en Hyprland:
   (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`, con `--import`, `--rotacion` y `--siguiente`), capturas con swappy
   (`hypr-screenshot`), red y Bluetooth (`hypr-network-menu`, `hypr-red-bt`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
-  (`hypr-notificaciones`), inhibidor (`hypr-idle`), overview/panel/ayuda, gestor de
+  (`hypr-notificaciones`), inhibidor (`hypr-idle`), bienvenida/overview/panel/ayuda, gestor de
   ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
   (`hyprlauncher-menu`). La extensión `src/wofi-scroll.c` se compila al instalar en
   `~/.local/bin/hypr-wofi-scroll.so` y hace que la rueda del ratón mueva la selección
@@ -221,7 +222,7 @@ config/waybar/config.jsonc   módulos y acciones de Waybar
 config/wofi/hypr-menu.conf   configuración del menú wofi
 config/matugen/              config.toml + plantillas de Waybar, wofi, mako,
                              bordes Hyprland y paleta Quickshell
-config/quickshell/           overview/, panel/ y ayuda/ (QML)
+config/quickshell/           bienvenida/, overview/, panel/ y ayuda/ (QML)
 assets/wallpapers/           8 fondos libres originales CC0 (fondo-*.png)
 docs/instalacion.md          guía de instalación paso a paso
 docs/uso-paso-a-paso.md      guía de uso diaria paso a paso

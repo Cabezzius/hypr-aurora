@@ -34,6 +34,7 @@ Esta guía documenta todo lo que se ha configurado en el escritorio, dónde est�
 | `hypr-dnd` | Modo No molestar de mako e integración con Waybar (`--toggle`, `--status`). |
 | `hypr-notificaciones` | Historial de notificaciones de mako: `--status` (Waybar), `--list` (panel), `--copy ID` y `--dismiss-all`. |
 | `hypr-record` | Grabación con wf-recorder: `pantalla`, `region`, `--stop`, `--status` (indicador en Waybar). |
+| `hypr-bienvenida` | Ventana de bienvenida dinámica con saludo, monitor, tema, fondos, audio, red, layout, sistema, primeros pasos y atajos actuales (`toggle|open|close|status|--datos|--auto|--reset`). `--auto` la muestra una sola vez al entrar. |
 
 Otros archivos de `~/.local/bin/`: `godot` (enlace a `Godot_v4.8-stable_linux.x86_64`), `godot-ai`.
 
@@ -333,7 +334,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
   - `mako.conf` → `~/.config/mako/config` (hook: `makoctl reload`)
   - `hypr-colores.lua` → `~/.config/hypr/colores.lua` (hook: `hyprctl reload`)
   - `hyprlock-colores.conf` → `~/.config/hypr/hyprlock-colores.conf` (variables de color de la pantalla de bloqueo; `hyprlock.conf` las carga con `source = ...`)
-  - `quickshell-colores.js` → `~/.config/quickshell/{overview,panel,ayuda}/Colores.js` (hooks: `hypr-overview|hypr-panel|hypr-ayuda --restart`)
+  - `quickshell-colores.js` → `~/.config/quickshell/{overview,panel,ayuda,bienvenida}/Colores.js` (hooks: `hypr-overview|hypr-panel|hypr-ayuda|hypr-bienvenida --restart`)
 - Regenerar a mano:
   ```bash
   hypr-wallpaper --set ~/Imágenes/fondos/fondo-aurora.png --esquema scheme-vibrant --modo dark --contraste 0
@@ -396,6 +397,12 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 - Cabecera con reloj/fecha en español y botones rápidos: **Bloquear**, **Fondo** (`hypr-wallpaper`), **Sesión** (`hypr-session-menu`).
 - IPC: `~/.local/bin/hypr-overview [toggle|open|close|status|--start|--restart]` → `qs ipc -c overview call overview ...`; instancia: `qs list --all`.
 - Aviso: Quickshell 0.3.2 avisa de que está compilado contra Qt 6.12.0 y el sistema tiene 6.12.1; funciona, pero si diera problemas hay que reconstruir/actualizar el paquete.
+
+### Ventana de bienvenida dinámica (`hypr-bienvenida`)
+- QML en `~/.config/quickshell/bienvenida/shell.qml` + `Colores.js` generado por matugen; se lanza con `~/.local/bin/hypr-bienvenida --auto` en el arranque de Hyprland y se muestra una sola vez (marca `~/.config/hypr/.bienvenida_vista`).
+- Datos dinámicos vía `hypr-bienvenida --datos`: saludo según la hora y fecha en español, versión de Hyprland y monitor actual, tema/paleta y esquema, número de fondos/actual/rotación, salida de audio y volumen, red/IP/velocidad, layout y espacio activos, CPU/RAM/uptime, primeros pasos y atajos actuales (lee `hypr-atajos --list`, por lo que refleja tus combinaciones personalizadas).
+- Se cierra con `Esc`, `Enter`, clic fuera, ✕ o «Entendido»; botones «Abrir panel» y «Ver ayuda». También está en el lanzador → **Configuración** → **Bienvenida y guía de inicio**.
+- CLI: `hypr-bienvenida [toggle|open|close|status|--start|--restart|--datos|--auto|--reset]`. `--reset` borra la marca para que vuelva a mostrarse automáticamente en la próxima sesión; `--auto` sin marca la muestra una vez.
 
 ### Panel de control gráfico (`SUPER+ALT+D`)
 - Todas las listas desplazables del panel (Atajos, Notificaciones, Temas, Red/BT y el selector de aplicaciones del diálogo de atajos) y la ayuda se desplazan con la rueda del ratón.
@@ -527,7 +534,7 @@ hyprctl clients -j
 - El modo del monitor se escribe en `hl.monitor({ mode = "...", ... })` de `~/.config/hypr/hyprland.lua`: `install.sh` detecta el modo activo al instalar o usa `preferred` si no puede detectarlo; puedes forzarlo con `--mode` o editando el archivo. Si tu monitor no soporta VRR (`vrrCapable: no`), déjalo en `misc:vrr = 0`.
 - **Bluetooth:** si no hay adaptador (`/sys/class/bluetooth` no existe; `bluetooth.service` se omite por `ConditionPathIsDirectory`) el módulo muestra «Sin adaptador». Con BlueZ, `bluez-utils` y `bluedevil` instalados, al añadir un dongle USB y activar `bluetooth.service` funcionan el módulo, `bluedevil-wizard` y la vista Red y Bluetooth del panel.
 - **Micrófono:** no hay ninguna fuente real en PipeWire (solo monitores de los sinks), por eso `custom/mic` se oculta y el mezclador solo muestra salidas y aplicaciones. Al conectar un micro aparecerá solo.
-- **Quickshell:** 0.3.2 avisa de que fue compilado con Qt 6.12.0 y el sistema tiene 6.12.1; el overview, el panel y la ayuda funcionan, pero conviene actualizar el paquete cuando haya rebuild. Hay tres instancias Quickshell (`overview`, `panel` y `ayuda`), cada una con su IPC y su `Colores.js` generado por matugen. No usar `Shortcut` de QML en estas configuraciones: con este desajuste de Qt provoca segfault en `QQuickShortcut` al recargar/cerrar; para `Escape` se usa `Item { Keys.onPressed: ... }` con `forceActiveFocus()`.
+- **Quickshell:** 0.3.2 avisa de que fue compilado con Qt 6.12.0 y el sistema tiene 6.12.1; el overview, el panel y la ayuda funcionan, pero conviene actualizar el paquete cuando haya rebuild. Hay tres instancias Quickshell permanentes (`overview`, `panel` y `ayuda`) y la de `bienvenida` (que se abre una vez al entrar o bajo demanda), cada una con su IPC y su `Colores.js` generado por matugen. No usar `Shortcut` de QML en estas configuraciones: con este desajuste de Qt provoca segfault en `QQuickShortcut` al recargar/cerrar; para `Escape` se usa `Item { Keys.onPressed: ... }` con `forceActiveFocus()`.
 - **Panel de control:** el módulo `custom/idle` de Waybar y el panel comparten `hypr-idle` (estado real de inhibición); antes Waybar usaba el `idle_inhibitor` nativo con inhibición Wayland. `hypr-panel-data` guarda el delta de CPU en `/run/user/1000/hypr-panel-cpu`; no incluye brillo (se consulta aparte con `hypr-brightness --status`).
 - **hyprpaper:** la versión 0.8.5 usa IPC nuevo; `hyprctl hyprpaper` solo acepta `wallpaper` y `listactive` (no `preload`/`unload`/`listloaded`).
 - **Waybar:** el módulo `bluetooth` escribe una vez «no bluetooth controller found» al arrancar (normal sin adaptador); el antiguo `wireplumber` con `{format_source}` daba «argument not found» sin micrófono, por eso el micro va en `custom/mic`.

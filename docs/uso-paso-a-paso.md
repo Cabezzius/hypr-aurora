@@ -21,6 +21,16 @@ Para ver un recorrido guiado por el escritorio (no cambia tu configuración):
 ./demo-aurora.sh --auto --delay 3 # se avanza solo cada 3 s
 ```
 
+### Ventana de bienvenida
+
+La primera vez que entras en Hyprland se abre automáticamente **Bienvenido a hypr-aurora**. Su contenido es dinámico: saludo y fecha, versión de Hyprland y monitor, tema/fondo/rotación, salida de audio, red, layout, CPU/RAM/uptime, primeros pasos y los atajos que tengas asignados ahora mismo.
+
+- Ciérrala con `Esc`, clic fuera, «Entendido» o el botón ✕.
+- «Abrir panel» y «Ver ayuda» la cierran y abren esas vistas.
+- Se muestra una sola vez tras instalar; para volver a abrirla cuando quieras: `hypr-bienvenida`.
+- Para que vuelva a aparecer automáticamente en la próxima sesión: `hypr-bienvenida --reset`.
+- También está en el lanzador (`SUPER+ALT+R`) → **Configuración** → **Bienvenida y guía de inicio**.
+
 ## 1. Primer contacto: qué tienes en pantalla
 
 Al entrar en Hyprland verás:
@@ -262,4 +272,4 @@ hypr-panel status
 - **La rotación no cambia el fondo:** `hypr-wallpaper --rotacion estado` y `systemctl --user status hypr-wallpaper-rotate.service`; recuerda que debe haber al menos dos fondos en `~/Imágenes/fondos/`.
 - **El brillo no cambia:** `ddcutil detect --brief` y `hypr-brightness --status`.
 - **Sin sonido en apps:** `systemctl --user is-active pipewire pipewire-pulse wireplumber` y prueba a elegir otra salida en el panel.
-- **Más ayuda:** pulsa `F1` dentro del escritorio o revisa [`guia-uso.md`](guia-uso.md).
+- **Más ayuda:** pulsa `F1` dentro del escritorio, abre `hypr-bienvenida` o revisa [`guia-uso.md`](guia-uso.md).
