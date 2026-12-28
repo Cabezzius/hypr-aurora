@@ -166,7 +166,10 @@ Al entrar en Hyprland:
   panel, botones, textos, error y notificación) que usa el borrador sin cambiar
   el tema hasta aplicar, capturar los colores actuales y aplicar la paleta
   personalizada (`~/.config/hypr/paleta_personalizada.json`) a Waybar, wofi,
-  mako, bordes de Hyprland, hyprlock y Quickshell mediante matugen.
+  mako, bordes de Hyprland, hyprlock y Quickshell mediante matugen. Incluye
+  biblioteca de **temas personalizados guardados** con nombre en
+  `~/.config/hypr/temas_personalizados.json` (guardar, actualizar, usar y
+  borrar; CLI `--guardar-tema`, `--aplicar-tema-guardado`, `--borrar-tema`).
 
 Empieza por [`docs/instalacion.md`](docs/instalacion.md) si es la primera vez y por [`docs/uso-paso-a-paso.md`](docs/uso-paso-a-paso.md) para el día a día. La referencia técnica completa está en [`docs/guia-uso.md`](docs/guia-uso.md).
 

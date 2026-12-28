@@ -420,10 +420,10 @@ else
 fi
 
 if timeout 8 hypr-wallpaper --list >"$TMP/paleta.json" 2>/dev/null \
-   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); r=d.get("roles_paleta") or []; c=(d.get("paleta_personalizada") or {}).get("colores") or {}; a=d.get("colores_actuales") or {}; assert len(r)==15 and len(c)==15 and len(a)==15' "$TMP/paleta.json" 2>/dev/null; then
-    ok "hypr-wallpaper --list expone los 15 roles de la paleta personalizada"
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); r=d.get("roles_paleta") or []; c=(d.get("paleta_personalizada") or {}).get("colores") or {}; a=d.get("colores_actuales") or {}; assert len(r)==15 and len(c)==15 and len(a)==15 and isinstance(d.get("temas_personalizados"), list)' "$TMP/paleta.json" 2>/dev/null; then
+    ok "hypr-wallpaper --list expone los 15 roles, la paleta personalizada y los temas guardados"
 else
-    bad "hypr-wallpaper --list no devolvió la paleta personalizada completa"
+    bad "hypr-wallpaper --list no devolvió la paleta personalizada completa o los temas guardados"
 fi
 
 if timeout 8 hypr-rendimiento --datos >"$TMP/rend.json" 2>/dev/null \

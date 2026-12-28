@@ -14,6 +14,9 @@ Uso:
       Guarda (si se pasa JSON) y aplica la paleta personalizada sin cambiar el fondo.
   hypr-wallpaper --regenerar-colores [RUTA] [--json]
       Regenera los estilos con el tema guardado (auto, famoso o personalizada).
+  hypr-wallpaper --guardar-tema NOMBRE [JSON] | --borrar-tema NOMBRE [--json]
+  hypr-wallpaper --aplicar-tema-guardado NOMBRE [--json]
+      Gestiona la biblioteca de temas personalizados guardados.
   hypr-wallpaper --import [ARCHIVO...] [--json]
       Copia imágenes a la carpeta de fondos; sin ARCHIVO abre el selector de zenity.
   hypr-wallpaper --rotacion on|off [MINUTOS] | --rotacion minutos N
@@ -46,6 +49,7 @@ HYPRLOCK_CONF = HOME / ".config" / "hypr" / "hyprlock.conf"
 MATUGEN_CONF = HOME / ".config" / "matugen" / "config.toml"
 TEMA_CONF = HOME / ".config" / "hypr" / "tema_usuario.json"
 PALETA_CONF = HOME / ".config" / "hypr" / "paleta_personalizada.json"
+TEMAS_CONF = HOME / ".config" / "hypr" / "temas_personalizados.json"
 WAYBAR_CSS = HOME / ".config" / "waybar" / "style.css"
 ROTACION_CONF = HOME / ".config" / "hypr" / "rotacion_fondo.json"
 UNIDAD_ROTACION = HOME / ".config" / "systemd" / "user" / "hypr-wallpaper-rotate.service"
@@ -271,6 +275,124 @@ def escribir_paleta_personalizada(colores: dict) -> None:
     tmp = PALETA_CONF.with_suffix(".json.tmp")
     tmp.write_text(json.dumps({"colores": colores}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(PALETA_CONF)
+
+
+def _nombre_tema_valido(nombre: str) -> str:
+    limpio = re.sub(r"\s+", " ", str(nombre or "").strip())
+    if not limpio:
+        raise ValueError("El tema necesita un nombre")
+    if len(limpio) > 48:
+        raise ValueError("El nombre del tema no puede superar 48 caracteres")
+    return limpio
+
+
+def leer_temas_personalizados() -> list[dict]:
+    if not TEMAS_CONF.exists():
+        return []
+    try:
+        datos = json.loads(TEMAS_CONF.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    lista = datos.get("temas") if isinstance(datos, dict) else None
+    if not isinstance(lista, list):
+        return []
+    salida: list[dict] = []
+    base = PALETAS["catppuccin-mocha"]["colores"]
+    vistos: set[str] = set()
+    for item in lista:
+        if not isinstance(item, dict):
+            continue
+        try:
+            nombre = _nombre_tema_valido(item.get("nombre", ""))
+            colores = _normalizar_colores_personalizados(item.get("colores") or {}, base)
+        except ValueError:
+            continue
+        clave = nombre.casefold()
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        salida.append({"nombre": nombre, "colores": colores})
+    return salida
+
+
+def escribir_temas_personalizados(temas: list[dict]) -> None:
+    TEMAS_CONF.parent.mkdir(parents=True, exist_ok=True)
+    tmp = TEMAS_CONF.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"temas": temas}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(TEMAS_CONF)
+
+
+def _cmd_guardar_tema(argumentos: list[str]) -> tuple[dict, int]:
+    resto = [a for a in argumentos if a != "--json"]
+    if not resto:
+        return {"ok": False, "error": "Uso: hypr-wallpaper --guardar-tema NOMBRE [JSON]"}, 2
+    try:
+        nombre = _nombre_tema_valido(resto[0])
+        if len(resto) > 1:
+            datos = json.loads(" ".join(resto[1:]))
+            base = leer_paleta_personalizada()["colores"]
+            colores = _normalizar_colores_personalizados(datos, base)
+        else:
+            colores = leer_paleta_personalizada()["colores"]
+    except (ValueError, json.JSONDecodeError) as exc:
+        return {"ok": False, "error": str(exc)}, 2
+    temas = leer_temas_personalizados()
+    clave = nombre.casefold()
+    reemplazado = False
+    for i, tema in enumerate(temas):
+        if tema["nombre"].casefold() == clave:
+            temas[i] = {"nombre": nombre, "colores": colores}
+            reemplazado = True
+            break
+    if not reemplazado:
+        temas.append({"nombre": nombre, "colores": colores})
+    try:
+        escribir_temas_personalizados(temas)
+    except OSError as exc:
+        return {"ok": False, "error": f"No se pudo guardar el tema: {exc}"}, 1
+    mensaje = f"Tema actualizado: {nombre}" if reemplazado else f"Tema guardado: {nombre}"
+    return {"ok": True, "accion": "guardar", "mensaje": mensaje, "nombre": nombre,
+            "reemplazado": reemplazado, "temas": temas}, 0
+
+
+def _cmd_borrar_tema(argumentos: list[str]) -> tuple[dict, int]:
+    resto = [a for a in argumentos if a != "--json"]
+    if not resto:
+        return {"ok": False, "error": "Uso: hypr-wallpaper --borrar-tema NOMBRE"}, 2
+    try:
+        nombre = _nombre_tema_valido(resto[0])
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}, 2
+    temas = leer_temas_personalizados()
+    clave = nombre.casefold()
+    filtrados = [t for t in temas if t["nombre"].casefold() != clave]
+    if len(filtrados) == len(temas):
+        return {"ok": False, "error": f"No existe el tema guardado: {nombre}"}, 1
+    try:
+        escribir_temas_personalizados(filtrados)
+    except OSError as exc:
+        return {"ok": False, "error": f"No se pudo borrar el tema: {exc}"}, 1
+    return {"ok": True, "accion": "borrar", "mensaje": f"Tema borrado: {nombre}",
+            "nombre": nombre, "temas": filtrados}, 0
+
+
+def _cmd_aplicar_tema_guardado(argumentos: list[str]) -> tuple[dict, int]:
+    resto = [a for a in argumentos if a != "--json"]
+    if not resto:
+        return {"ok": False, "error": "Uso: hypr-wallpaper --aplicar-tema-guardado NOMBRE"}, 2
+    try:
+        nombre = _nombre_tema_valido(resto[0])
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}, 2
+    clave = nombre.casefold()
+    tema = next((t for t in leer_temas_personalizados() if t["nombre"].casefold() == clave), None)
+    if tema is None:
+        return {"ok": False, "error": f"No existe el tema guardado: {nombre}"}, 1
+    resultado, codigo = _cmd_aplicar_paleta_personalizada([json.dumps(tema["colores"])])
+    if resultado.get("ok"):
+        resultado["mensaje"] = f"Tema guardado aplicado: {tema['nombre']}"
+        resultado["nombre"] = tema["nombre"]
+    return resultado, codigo
 
 
 def _matugen_colores(colores: dict):
@@ -856,6 +978,18 @@ def main() -> int:
         resultado, codigo = _cmd_regenerar_colores(sys.argv[2:])
         print(json.dumps(resultado, ensure_ascii=False))
         return codigo
+    if len(sys.argv) > 1 and sys.argv[1] == "--guardar-tema":
+        resultado, codigo = _cmd_guardar_tema(sys.argv[2:])
+        print(json.dumps(resultado, ensure_ascii=False))
+        return codigo
+    if len(sys.argv) > 1 and sys.argv[1] == "--borrar-tema":
+        resultado, codigo = _cmd_borrar_tema(sys.argv[2:])
+        print(json.dumps(resultado, ensure_ascii=False))
+        return codigo
+    if len(sys.argv) > 1 and sys.argv[1] == "--aplicar-tema-guardado":
+        resultado, codigo = _cmd_aplicar_tema_guardado(sys.argv[2:])
+        print(json.dumps(resultado, ensure_ascii=False))
+        return codigo
     if len(sys.argv) > 1 and sys.argv[1] in ("--import", "--importar"):
         resto = sys.argv[2:]
         json_salida = "--json" in resto
@@ -906,6 +1040,7 @@ def main() -> int:
                 "colores": personalizada["colores"],
             },
             "colores_actuales": _capturar_colores_actuales(),
+            "temas_personalizados": leer_temas_personalizados(),
         }, ensure_ascii=False, indent=2))
         return 0
     if len(sys.argv) > 1 and sys.argv[1] == "--set":

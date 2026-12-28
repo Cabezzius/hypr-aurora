@@ -94,6 +94,8 @@ PanelWindow {
     property bool aplicandoColores: false
     property bool coloresSucios: false
     property string mensajeColores: ""
+    property var temasGuardados: []
+    property string nombreTemaNuevo: ""
     property string rendimientoFoco: "cpu"
     property var rendimiento: ({})
     readonly property var rendCPU: (rendimiento && rendimiento.cpu) ? rendimiento.cpu : ({})
@@ -698,6 +700,7 @@ PanelWindow {
                 raiz.coloresDraft = raiz.clonarColores(guardados)
                 raiz.coloresActuales = raiz.clonarColores(d.colores_actuales || guardados)
                 raiz.coloresPersonalizados = raiz.clonarColores(guardados)
+                raiz.temasGuardados = d.temas_personalizados || []
                 raiz.coloresSucios = false
                 raiz.mensajeColores = ""
                 if (!raiz.colorSeleccionado || !raiz.coloresDraft[raiz.colorSeleccionado]) {
@@ -709,6 +712,56 @@ PanelWindow {
         } catch (e) {
         }
         raiz.cargandoColores = false
+    }
+
+    function guardarTemaActual() {
+        var nombre = String(raiz.nombreTemaNuevo || "").trim()
+        if (nombre === "") {
+            raiz.mensajeColores = "Escribe un nombre para guardar el tema"
+            return
+        }
+        raiz.mensajeColores = "Guardando tema «" + nombre + "»…"
+        procTemaGuardadoOp.command = ["@HOME@/.local/bin/hypr-wallpaper", "--guardar-tema",
+                                      nombre, JSON.stringify(raiz.coloresDraft)]
+        procTemaGuardadoOp.running = false
+        procTemaGuardadoOp.running = true
+    }
+
+    function borrarTemaGuardado(nombre) {
+        raiz.mensajeColores = "Borrando tema «" + nombre + "»…"
+        procTemaGuardadoOp.command = ["@HOME@/.local/bin/hypr-wallpaper", "--borrar-tema", String(nombre)]
+        procTemaGuardadoOp.running = false
+        procTemaGuardadoOp.running = true
+    }
+
+    function usarTemaGuardado(nombre) {
+        for (var i = 0; i < raiz.temasGuardados.length; i++) {
+            var t = raiz.temasGuardados[i]
+            if (t && t.nombre === nombre) {
+                raiz.coloresDraft = raiz.clonarColores(t.colores || ({}))
+                raiz.coloresSucios = true
+                raiz.cargarSlidersColor(raiz.colorSeleccionado)
+                raiz.mensajeColores = "Tema cargado en el editor: «" + nombre
+                        + "» · pulsa Aplicar paleta personalizada"
+                return
+            }
+        }
+    }
+
+    function procesarRespuestaTemaGuardado(texto) {
+        try {
+            var d = JSON.parse(texto)
+            if (d && d.ok) {
+                raiz.temasGuardados = d.temas || []
+                raiz.mensajeColores = d.mensaje || "Temas actualizados"
+                if (d.accion === "guardar")
+                    raiz.nombreTemaNuevo = ""
+            } else {
+                raiz.mensajeColores = "Error: " + ((d && d.error) ? d.error : "no se pudo guardar el tema")
+            }
+        } catch (e) {
+            raiz.mensajeColores = "Error al procesar la respuesta de temas guardados"
+        }
     }
 
     function capturarColoresActuales() {
@@ -828,6 +881,7 @@ PanelWindow {
                         ? d.paleta_personalizada.colores : ({})
                 raiz.coloresPersonalizados = raiz.clonarColores(custom)
                 raiz.coloresGuardados = raiz.clonarColores(custom)
+                raiz.temasGuardados = d.temas_personalizados || []
                 var rot = d.rotacion || ({})
                 raiz.rotacionActiva = rot.activo === true
                 var mins = parseInt(rot.minutos, 10)
@@ -1856,6 +1910,14 @@ PanelWindow {
     }
 
     Process {
+        id: procTemaGuardadoOp
+        command: ["@HOME@/.local/bin/hypr-wallpaper", "--list"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRespuestaTemaGuardado(this.text)
+        }
+    }
+
+    Process {
         id: procTemaImport
         command: ["@HOME@/.local/bin/hypr-wallpaper", "--import", "--json"]
         stdout: StdioCollector {
@@ -2112,6 +2174,9 @@ PanelWindow {
         function applyCustomPalette(): void { raiz.aplicarPaletaPersonalizada() }
         function captureCurrentColors(): void { raiz.capturarColoresActuales() }
         function resetCustomColors(): void { raiz.restablecerColores() }
+        function saveCustomTheme(nombre: string): void { raiz.nombreTemaNuevo = nombre; raiz.guardarTemaActual() }
+        function loadCustomTheme(nombre: string): void { raiz.usarTemaGuardado(nombre) }
+        function deleteCustomTheme(nombre: string): void { raiz.borrarTemaGuardado(nombre) }
         function selectThemeWallpaper(ruta: string): void { raiz.seleccionarTemaFondo(ruta) }
         function selectThemeScheme(valor: string): void { raiz.seleccionarTemaEsquema(valor) }
         function selectThemeMode(valor: string): void { raiz.seleccionarTemaModo(valor) }
@@ -5500,6 +5565,233 @@ PanelWindow {
                                                 }
                                             }
                                         }
+                                    }
+                                }
+
+                                Text {
+                                    text: "MIS TEMAS GUARDADOS"
+                                    color: Paleta.primary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(10)
+                                    font.bold: true
+                                    font.letterSpacing: 1.0
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 6
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredHeight: 30
+                                        radius: 8
+                                        color: Paleta.panel
+                                        border.width: 1
+                                        border.color: inputNombreTema.activeFocus ? Paleta.primary : Paleta.outlineVariant
+
+                                        TextInput {
+                                            id: inputNombreTema
+                                            anchors.fill: parent
+                                            anchors.margins: 7
+                                            verticalAlignment: TextInput.AlignVCenter
+                                            text: raiz.nombreTemaNuevo
+                                            color: Paleta.onSurface
+                                            selectionColor: Paleta.primary
+                                            selectedTextColor: Paleta.surface
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
+                                            selectByMouse: true
+                                            clip: true
+                                            onTextChanged: if (raiz.nombreTemaNuevo !== text) raiz.nombreTemaNuevo = text
+                                            onAccepted: raiz.guardarTemaActual()
+                                            Keys.onReturnPressed: {
+                                                raiz.guardarTemaActual()
+                                                focus = false
+                                            }
+                                        }
+
+                                        Text {
+                                            visible: raiz.nombreTemaNuevo === "" && !inputNombreTema.activeFocus
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 8
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Nombre del tema…"
+                                            color: Paleta.onSurfaceVariant
+                                            opacity: 0.65
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(9)
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 94
+                                        Layout.preferredHeight: 30
+                                        radius: 8
+                                        color: areaGuardarTema.containsMouse ? Paleta.acentoSuave : Paleta.panelAlto
+                                        border.width: 1
+                                        border.color: areaGuardarTema.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "󰆓  Guardar tema"
+                                            color: Paleta.primary
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(8)
+                                            font.bold: true
+                                        }
+                                        MouseArea {
+                                            id: areaGuardarTema
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            onClicked: raiz.guardarTemaActual()
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredHeight: 84
+                                    radius: 8
+                                    color: Paleta.panel
+                                    border.width: 1
+                                    border.color: Paleta.outlineVariant
+                                    clip: true
+
+                                    Flickable {
+                                        id: flickTemasGuardados
+                                        anchors.fill: parent
+                                        anchors.margins: 5
+                                        clip: true
+                                        contentWidth: width
+                                        contentHeight: colTemasGuardados.height
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        flickableDirection: Flickable.VerticalFlick
+                                        WheelHandler {
+                                            onWheel: (event) => {
+                                                var maxY = flickTemasGuardados.contentHeight - flickTemasGuardados.height
+                                                if (maxY > 0)
+                                                    flickTemasGuardados.contentY = Math.max(0, Math.min(maxY, flickTemasGuardados.contentY - event.angleDelta.y * 0.5))
+                                            }
+                                        }
+
+                                        Column {
+                                            id: colTemasGuardados
+                                            width: flickTemasGuardados.width
+                                            spacing: 4
+
+                                            Repeater {
+                                                model: raiz.temasGuardados
+                                                delegate: Rectangle {
+                                                    id: filaTemaGuardado
+                                                    property var tema: modelData
+                                                    property var cols: tema && tema.colores ? tema.colores : ({})
+                                                    width: parent.width
+                                                    height: 28
+                                                    radius: 6
+                                                    color: areaTemaGuardado.containsMouse ? Paleta.acentoSuave : "transparent"
+                                                    border.width: 1
+                                                    border.color: areaTemaGuardado.containsMouse ? Paleta.primary : Paleta.outlineVariant
+
+                                                    RowLayout {
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: 5
+                                                        anchors.rightMargin: 4
+                                                        spacing: 4
+
+                                                        Row {
+                                                            spacing: 2
+                                                            Repeater {
+                                                                model: ["primary", "secondary", "tertiary", "surface_container"]
+                                                                delegate: Rectangle {
+                                                                    width: 9
+                                                                    height: 9
+                                                                    radius: 3
+                                                                    color: filaTemaGuardado.cols[modelData] || "#000000"
+                                                                    border.width: 1
+                                                                    border.color: Paleta.outlineVariant
+                                                                }
+                                                            }
+                                                        }
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            Layout.minimumWidth: 0
+                                                            text: filaTemaGuardado.tema ? filaTemaGuardado.tema.nombre : ""
+                                                            color: Paleta.onSurface
+                                                            font.family: raiz.fuenteUI
+                                                            font.pixelSize: raiz.fs(8)
+                                                            font.bold: true
+                                                            elide: Text.ElideRight
+                                                        }
+
+                                                        Rectangle {
+                                                            Layout.preferredWidth: 36
+                                                            Layout.preferredHeight: 20
+                                                            radius: 5
+                                                            color: areaUsarTema.containsMouse ? Paleta.primary : Paleta.panelAlto
+                                                            border.width: 1
+                                                            border.color: areaUsarTema.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                                                            Text {
+                                                                anchors.centerIn: parent
+                                                                text: "Usar"
+                                                                color: areaUsarTema.containsMouse ? Paleta.onPrimary : Paleta.onSurface
+                                                                font.family: raiz.fuenteUI
+                                                                font.pixelSize: raiz.fs(7)
+                                                                font.bold: true
+                                                            }
+                                                            MouseArea {
+                                                                id: areaUsarTema
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                onClicked: raiz.usarTemaGuardado(filaTemaGuardado.tema.nombre)
+                                                            }
+                                                        }
+
+                                                        Rectangle {
+                                                            Layout.preferredWidth: 40
+                                                            Layout.preferredHeight: 20
+                                                            radius: 5
+                                                            color: areaBorrarTema.containsMouse ? Paleta.errorFondo : "transparent"
+                                                            border.width: 1
+                                                            border.color: areaBorrarTema.containsMouse ? Paleta.error : Paleta.outlineVariant
+                                                            Text {
+                                                                anchors.centerIn: parent
+                                                                text: "Borrar"
+                                                                color: Paleta.error
+                                                                font.family: raiz.fuenteUI
+                                                                font.pixelSize: raiz.fs(7)
+                                                                font.bold: true
+                                                            }
+                                                            MouseArea {
+                                                                id: areaBorrarTema
+                                                                anchors.fill: parent
+                                                                hoverEnabled: true
+                                                                onClicked: raiz.borrarTemaGuardado(filaTemaGuardado.tema.nombre)
+                                                            }
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: areaTemaGuardado
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        acceptedButtons: Qt.NoButton
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: raiz.temasGuardados.length === 0
+                                        anchors.centerIn: parent
+                                        text: "Aún no hay temas guardados; escribe un nombre y pulsa Guardar tema"
+                                        color: Paleta.onSurfaceVariant
+                                        opacity: 0.7
+                                        font.family: raiz.fuenteUI
+                                        font.pixelSize: raiz.fs(8)
                                     }
                                 }
 
