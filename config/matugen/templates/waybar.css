@@ -267,36 +267,13 @@ window#waybar.right .modules-center {
     padding: 0;
     margin: 0;
 }
-window#waybar.left #mpris,
-window#waybar.right #mpris {
-    background: alpha(@surface_lowest, 0.86);
-    border: 1px solid alpha(@primary, 0.16);
-    border-radius: 14px;
-    box-shadow: 0 4px 14px alpha(@surface_lowest, 0.55);
-    padding: 6px 2px;
-    margin: 4px 4px 0 4px;
-}
-window#waybar.left #mpris.stopped,
-window#waybar.right #mpris.stopped {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    padding: 0;
-    margin: 0;
-}
-window#waybar.left label,
-window#waybar.right label {
-    font-size: 11px;
-}
+
+/* Cajitas individuales para diferenciar cada elemento de la barra lateral */
 window#waybar.left #custom-launcher,
-window#waybar.right #custom-launcher {
-    font-size: 15px;
-}
-window#waybar.left #workspaces button,
-window#waybar.right #workspaces button {
-    padding: 3px 1px;
-    margin: 1px 0;
-}
+window#waybar.left #window,
+window#waybar.left #language,
+window#waybar.left #tray,
+window#waybar.left #mpris,
 window#waybar.left #bluetooth,
 window#waybar.left #cpu,
 window#waybar.left #memory,
@@ -311,6 +288,11 @@ window#waybar.left #custom-notif,
 window#waybar.left #custom-dnd,
 window#waybar.left #clock,
 window#waybar.left #custom-power,
+window#waybar.right #custom-launcher,
+window#waybar.right #window,
+window#waybar.right #language,
+window#waybar.right #tray,
+window#waybar.right #mpris,
 window#waybar.right #bluetooth,
 window#waybar.right #cpu,
 window#waybar.right #memory,
@@ -325,13 +307,131 @@ window#waybar.right #custom-notif,
 window#waybar.right #custom-dnd,
 window#waybar.right #clock,
 window#waybar.right #custom-power {
-    padding: 2px 2px;
+    background: alpha(@surface_container, 0.50);
+    border: 1px solid alpha(@primary, 0.16);
+    border-radius: 10px;
+    padding: 4px 2px;
+    margin: 2px 0;
+    min-width: 48px;
+}
+
+/* Hover de las cajitas laterales */
+window#waybar.left #custom-launcher:hover,
+window#waybar.left #window:hover,
+window#waybar.left #language:hover,
+window#waybar.left #tray:hover,
+window#waybar.left #mpris:hover,
+window#waybar.left #bluetooth:hover,
+window#waybar.left #cpu:hover,
+window#waybar.left #memory:hover,
+window#waybar.left #temperature:hover,
+window#waybar.left #custom-brightness:hover,
+window#waybar.left #custom-gpu:hover,
+window#waybar.left #network:hover,
+window#waybar.left #wireplumber:hover,
+window#waybar.left #custom-mic:hover,
+window#waybar.left #custom-idle:hover,
+window#waybar.left #custom-notif:hover,
+window#waybar.left #custom-dnd:hover,
+window#waybar.left #clock:hover,
+window#waybar.right #custom-launcher:hover,
+window#waybar.right #window:hover,
+window#waybar.right #language:hover,
+window#waybar.right #tray:hover,
+window#waybar.right #mpris:hover,
+window#waybar.right #bluetooth:hover,
+window#waybar.right #cpu:hover,
+window#waybar.right #memory:hover,
+window#waybar.right #temperature:hover,
+window#waybar.right #custom-brightness:hover,
+window#waybar.right #custom-gpu:hover,
+window#waybar.right #network:hover,
+window#waybar.right #wireplumber:hover,
+window#waybar.right #custom-mic:hover,
+window#waybar.right #custom-idle:hover,
+window#waybar.right #custom-notif:hover,
+window#waybar.right #custom-dnd:hover,
+window#waybar.right #clock:hover {
+    background: alpha(@primary, 0.16);
+    border-color: alpha(@primary, 0.30);
+}
+
+/* Ocultar cajitas de módulos vacíos u ocultos */
+window#waybar.left #custom-mic.no-source,
+window#waybar.right #custom-mic.no-source,
+window#waybar.left #custom-rec,
+window#waybar.right #custom-rec,
+window#waybar.left.empty #window,
+window#waybar.right.empty #window,
+window#waybar.left #mpris.stopped,
+window#waybar.right #mpris.stopped {
+    background: transparent;
+    border: none;
+    min-width: 0;
+    padding: 0;
     margin: 0;
+}
+window#waybar.left #custom-rec.recording,
+window#waybar.right #custom-rec.recording {
+    background: alpha(@error, 0.14);
+    border: 1px solid alpha(@error, 0.40);
+    min-width: 48px;
+    padding: 4px 2px;
+    margin: 2px 0;
+    color: @error;
+}
+
+window#waybar.left label,
+window#waybar.right label {
+    font-size: 11px;
+}
+window#waybar.left #custom-launcher,
+window#waybar.right #custom-launcher {
+    font-size: 15px;
+}
+
+/* Espacios apilados, cada uno en su cajita */
+window#waybar.left #workspaces,
+window#waybar.right #workspaces {
+    padding: 0;
+    margin: 2px 0;
+}
+window#waybar.left #workspaces button,
+window#waybar.right #workspaces button {
+    min-width: 48px;
+    padding: 4px 2px;
+    margin: 2px 0;
+    border-radius: 10px;
+    background: alpha(@surface_container, 0.50);
+    border: 1px solid alpha(@primary, 0.16);
+    color: @on_surface_variant;
+}
+window#waybar.left #workspaces button.empty,
+window#waybar.right #workspaces button.empty {
+    opacity: 0.58;
+}
+window#waybar.left #workspaces button:hover,
+window#waybar.right #workspaces button:hover {
+    background: alpha(@primary, 0.20);
+    border-color: alpha(@primary, 0.30);
+    color: @on_surface;
+}
+window#waybar.left #workspaces button.active,
+window#waybar.right #workspaces button.active {
+    background-image: linear-gradient(135deg, @primary 0%, @tertiary 100%);
+    border-color: alpha(@primary, 0.55);
+    color: @surface_lowest;
+    opacity: 1;
+}
+
+window#waybar.left #custom-power:hover,
+window#waybar.right #custom-power:hover {
+    background: alpha(@error, 0.18);
+    border-color: alpha(@error, 0.35);
 }
 window#waybar.left #window,
 window#waybar.right #window,
 window#waybar.left #mpris,
 window#waybar.right #mpris {
     font-size: 10px;
-    padding: 1px 0;
 }

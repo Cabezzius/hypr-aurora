@@ -59,6 +59,31 @@ typedef struct ModuloEspacios {
   gboolean destruido;
 } ModuloEspacios;
 
+static gboolean barra_es_lateral(void) {
+  const char* home = g_get_home_dir();
+  gchar* ruta = g_build_filename(home, ".config", "hypr", "barra_usuario.json", NULL);
+  gchar* contenido = NULL;
+  gsize len = 0;
+  gboolean lateral = FALSE;
+  if (g_file_get_contents(ruta, &contenido, &len, NULL)) {
+    const char* p = strstr(contenido, "\"posicion\"");
+    if (p) {
+      p = strchr(p, ':');
+      if (p) {
+        p++;
+        while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')
+          p++;
+        if (*p == '"')
+          p++;
+        lateral = g_str_has_prefix(p, "left") || g_str_has_prefix(p, "right");
+      }
+    }
+    g_free(contenido);
+  }
+  g_free(ruta);
+  return lateral;
+}
+
 static void ejecutar_script(ModuloEspacios* m, const char* ruta, const char* accion, int id) {
   (void)m;
   if (!ruta || !g_file_test(ruta, G_FILE_TEST_IS_EXECUTABLE))
@@ -375,9 +400,11 @@ void* wbcffi_init(const wbcffi_init_info* init_info, const wbcffi_config_entry* 
   m->ruta_previa = g_build_filename(home, ".local", "bin", "hypr-vista-previa", NULL);
 
   GtkContainer* root = init_info->get_root_widget(init_info->obj);
-  m->caja = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  gboolean lateral = barra_es_lateral();
+  m->caja = gtk_box_new(lateral ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, 0);
   gtk_widget_set_name(m->caja, "workspaces");
   gtk_widget_set_valign(m->caja, GTK_ALIGN_CENTER);
+  gtk_widget_set_halign(m->caja, lateral ? GTK_ALIGN_CENTER : GTK_ALIGN_START);
   gtk_container_add(root, m->caja);
   gtk_widget_show_all(m->caja);
 

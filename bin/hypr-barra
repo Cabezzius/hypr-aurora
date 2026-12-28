@@ -45,6 +45,15 @@ GROSOR_MIN, GROSOR_MAX, GROSOR_DEFECTO = GROSOR_MIN_HORIZONTAL, 120, 44
 OPACIDAD_MIN, OPACIDAD_MAX, OPACIDAD_DEFECTO = 20, 100, 86
 INICIO_CSS = "/* hypr-aurora: opacidad de barra */"
 FIN_CSS = "/* fin opacidad de barra */"
+INICIO_CSS_LATERAL = "/* hypr-aurora: cajitas de barra lateral */"
+FIN_CSS_LATERAL = "/* fin cajitas de barra lateral */"
+
+MODULOS_LATERALES = [
+    "custom-launcher", "window", "language", "tray", "mpris", "bluetooth",
+    "cpu", "memory", "temperature", "custom-brightness", "custom-gpu",
+    "network", "wireplumber", "custom-mic", "custom-idle", "custom-notif",
+    "custom-dnd", "clock", "custom-power",
+]
 
 
 def _min_para(posicion: str) -> int:
@@ -190,7 +199,15 @@ def aplicar_mako(texto: str, posicion: str, grosor: int) -> str:
     return final
 
 
-def aplicar_css(texto: str, opacidad: float) -> str:
+def _reemplazar_bloque(texto: str, inicio: str, fin: str, bloque: str) -> str:
+    if inicio in texto and fin in texto:
+        ini = texto.index(inicio)
+        final = texto.index(fin, ini) + len(fin)
+        return texto[:ini] + bloque + texto[final:]
+    return texto.rstrip() + "\n\n" + bloque + "\n"
+
+
+def aplicar_css(texto: str, opacidad: float, grosor_vertical: int) -> str:
     bloque = "\n".join([
         INICIO_CSS,
         ".modules-left,",
@@ -203,12 +220,25 @@ def aplicar_css(texto: str, opacidad: float) -> str:
         "}",
         FIN_CSS,
     ])
-    if INICIO_CSS in texto and FIN_CSS in texto:
-        ini = texto.index(INICIO_CSS)
-        fin = texto.index(FIN_CSS, ini) + len(FIN_CSS)
-        nuevo = texto[:ini] + bloque + texto[fin:]
-    else:
-        nuevo = texto.rstrip() + "\n\n" + bloque + "\n"
+    nuevo = _reemplazar_bloque(texto, INICIO_CSS, FIN_CSS, bloque)
+    # En lateral, las cajitas ocupan el ancho útil de la barra (68–120 px)
+    ancho_cajita = max(40, int(grosor_vertical) - 20)
+    selectores: list[str] = []
+    for lado in ("left", "right"):
+        for modulo in MODULOS_LATERALES:
+            selectores.append(f"window#waybar.{lado} #{modulo}")
+    selectores.extend([
+        "window#waybar.left #workspaces button",
+        "window#waybar.right #workspaces button",
+    ])
+    bloque_lateral = "\n".join([
+        INICIO_CSS_LATERAL,
+        ",\n".join(selectores) + " {",
+        f"    min-width: {ancho_cajita}px;",
+        "}",
+        FIN_CSS_LATERAL,
+    ])
+    nuevo = _reemplazar_bloque(nuevo, INICIO_CSS_LATERAL, FIN_CSS_LATERAL, bloque_lateral)
     return nuevo
 
 
@@ -233,7 +263,8 @@ def _aplicar_archivos(posicion: str, grosor: int, opacidad: float) -> tuple[bool
     if WAYBAR_CSS.exists():
         try:
             original = WAYBAR_CSS.read_text(encoding="utf-8")
-            nuevo = aplicar_css(original, opacidad)
+            grosor_vertical = int(leer_estado().get("grosor_vertical", GROSOR_MIN_LATERAL))
+            nuevo = aplicar_css(original, opacidad, grosor_vertical)
             cambio_css = _escribir_si_cambia(WAYBAR_CSS, nuevo)
         except OSError:
             pass

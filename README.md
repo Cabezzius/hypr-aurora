@@ -128,8 +128,9 @@ Al entrar en Hyprland:
 - **Barra configurable (`hypr-barra`):** panel «Ajustes» → **Barra (Waybar)**
   para moverla a **arriba, abajo, izquierda o derecha**, ajustar su grosor
   (28–120 px; 68 px mínimo en lateral) y la **opacidad del fondo** (20–100 %,
-  86 % por defecto). Hyprland reserva el hueco y adapta ventanas/mitades, la
-  plantilla CSS de Waybar tiene reglas para laterales y mako reancla sus
+  86 % por defecto). Hyprland reserva el hueco y adapta ventanas/mitades; en
+  lateral los espacios se apilan y cada módulo queda en una cajita centrada que
+  se adapta al grosor (bloque CSS generado por `hypr-barra`), y mako reancla sus
   notificaciones. Estado en `~/.config/hypr/barra_usuario.json`; CLI
   `hypr-barra --set-posicion`, `--set-grosor`, `--set-opacidad`, `--list`, `--sync`.
 - **Vista previa de espacios en el overview (`SUPER+Tab`):** configurable en
