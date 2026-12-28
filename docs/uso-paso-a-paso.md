@@ -133,7 +133,7 @@ Cada cambio se guarda en `~/.config/hypr/ajustes_usuario.lua` y se aplica con `h
 Botón **Colores** en la cabecera del panel (o `hypr-panel colores`):
 
 1. Selecciona uno de los **15 roles** (Primario, Secundario, Terciario, Error, fondos, textos, contornos…) en la lista de la izquierda.
-2. Ajusta su color con los **deslizadores R, G y B** o escribe un valor **#RRGGBB** en el campo Hex y pulsa Enter. La vista previa grande y la tira de colores se actualizan al instante.
+2. Ajusta su color con los **deslizadores R, G y B** o escribe un valor **#RRGGBB** en el campo Hex (se actualiza en vivo al completar un hex válido y con Enter). La vista previa grande, la tira de colores y la **vista previa en vivo (sin aplicar)** —mini barra, mini panel, botones, textos, error y notificación— se actualizan al instante sin cambiar el tema real.
 3. **Capturar tema actual** copia los colores que tienes aplicados ahora mismo como punto de partida; **Descartar cambios** vuelve a la última paleta guardada.
 4. Pulsa **Aplicar paleta personalizada**: se guarda en `~/.config/hypr/paleta_personalizada.json`, el tema pasa a **Personalizada** y matugen regenera Waybar, wofi, mako, bordes de Hyprland, hyprlock y Quickshell. El panel se reinicia para cargar los colores.
 5. En **Temas → Tipo de paleta → Personalizada** puedes volver a aplicar tu paleta personalizada con cualquier fondo o abrir de nuevo el editor.

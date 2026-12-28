@@ -589,6 +589,26 @@ PanelWindow {
         return ids[indice] || "primary"
     }
 
+    function colorDraft(rol, defecto) {
+        var valor = raiz.coloresDraft ? raiz.coloresDraft[rol] : ""
+        return raiz.hexValido(valor) ? valor : defecto
+    }
+
+    function actualizarHexEnVivo(texto) {
+        if (!raiz.hexValido(texto))
+            return
+        var hex = String(texto).toLowerCase()
+        if (raiz.coloresDraft[raiz.colorSeleccionado] === hex)
+            return
+        raiz.actualizarColorDraft(raiz.colorSeleccionado, hex)
+        raiz.hexColor = hex
+        raiz.cargandoColor = true
+        raiz.colorR = raiz.componenteHex(hex, 0)
+        raiz.colorG = raiz.componenteHex(hex, 1)
+        raiz.colorB = raiz.componenteHex(hex, 2)
+        Qt.callLater(function() { raiz.cargandoColor = false })
+    }
+
     function cargarSlidersColor(id) {
         var hex = raiz.coloresDraft[id] || "#000000"
         raiz.cargandoColor = true
@@ -5600,7 +5620,12 @@ PanelWindow {
                                             font.pixelSize: raiz.fs(11)
                                             font.bold: true
                                             selectByMouse: true
-                                            onTextChanged: if (raiz.hexTexto !== text) raiz.hexTexto = text
+                                            onTextChanged: {
+                                                if (raiz.hexTexto !== text)
+                                                    raiz.hexTexto = text
+                                                if (raiz.hexValido(text))
+                                                    raiz.actualizarHexEnVivo(text)
+                                            }
                                             onEditingFinished: raiz.fijarHexColor(text)
                                             Keys.onReturnPressed: {
                                                 raiz.fijarHexColor(text)
@@ -5743,6 +5768,268 @@ PanelWindow {
                                         font.family: raiz.fuenteUI
                                         font.pixelSize: raiz.fs(10)
                                         font.bold: true
+                                    }
+                                }
+
+                                Text {
+                                    text: "VISTA PREVIA EN VIVO (sin aplicar)"
+                                    color: Paleta.primary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
+                                    font.bold: true
+                                    font.letterSpacing: 0.8
+                                }
+
+                                Rectangle {
+                                    id: vistaPreviaViva
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredHeight: 174
+                                    radius: 10
+                                    color: raiz.colorDraft("surface", Paleta.surface)
+                                    border.width: 1
+                                    border.color: raiz.colorDraft("outline_variant", Paleta.outlineVariant)
+                                    clip: true
+
+                                    // Mini barra superior
+                                    Rectangle {
+                                        x: 6
+                                        y: 6
+                                        width: parent.width - 12
+                                        height: 26
+                                        radius: 8
+                                        color: raiz.colorDraft("surface_container_lowest", Paleta.surfaceLowest)
+                                        border.width: 1
+                                        border.color: raiz.colorDraft("outline_variant", Paleta.outlineVariant)
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 5
+                                            anchors.rightMargin: 6
+                                            spacing: 4
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 10
+                                                Layout.preferredHeight: 10
+                                                radius: 5
+                                                color: raiz.colorDraft("primary", Paleta.primary)
+                                            }
+                                            Rectangle {
+                                                Layout.preferredWidth: 24
+                                                Layout.preferredHeight: 16
+                                                radius: 6
+                                                gradient: Gradient {
+                                                    GradientStop { position: 0.0; color: raiz.colorDraft("primary", Paleta.primary) }
+                                                    GradientStop { position: 1.0; color: raiz.colorDraft("tertiary", Paleta.tertiary) }
+                                                }
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: "1"
+                                                    color: raiz.colorDraft("on_primary", Paleta.onPrimary)
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(7)
+                                                    font.bold: true
+                                                }
+                                            }
+                                            Text {
+                                                text: "2  3"
+                                                color: raiz.colorDraft("on_surface_variant", Paleta.onSurfaceVariant)
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(7)
+                                                font.bold: true
+                                            }
+                                            Item { Layout.fillWidth: true }
+                                            Text {
+                                                text: "󰥔 12:30"
+                                                color: raiz.colorDraft("on_surface", Paleta.onSurface)
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(7)
+                                                font.bold: true
+                                            }
+                                        }
+                                    }
+
+                                    // Mini panel de control
+                                    Rectangle {
+                                        x: 10
+                                        y: 38
+                                        width: parent.width - 20
+                                        height: 98
+                                        radius: 9
+                                        color: raiz.colorDraft("surface_container", Paleta.surfaceContainer)
+                                        border.width: 1
+                                        border.color: raiz.colorDraft("outline_variant", Paleta.outlineVariant)
+
+                                        ColumnLayout {
+                                            anchors.fill: parent
+                                            anchors.margins: 8
+                                            spacing: 3
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                spacing: 5
+
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    text: "PANEL DE CONTROL"
+                                                    color: raiz.colorDraft("primary", Paleta.primary)
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(8)
+                                                    font.bold: true
+                                                    elide: Text.ElideRight
+                                                }
+                                                Rectangle {
+                                                    Layout.preferredWidth: 32
+                                                    Layout.preferredHeight: 14
+                                                    radius: 5
+                                                    color: raiz.colorDraft("primary_container", Paleta.surfaceHigh)
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: "PRO"
+                                                        color: raiz.colorDraft("on_surface", Paleta.onSurface)
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(6)
+                                                        font.bold: true
+                                                    }
+                                                }
+                                            }
+
+                                            Text {
+                                                text: "Texto principal de ejemplo"
+                                                color: raiz.colorDraft("on_surface", Paleta.onSurface)
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(8)
+                                                font.bold: true
+                                            }
+                                            Text {
+                                                text: "Texto secundario y descripciones"
+                                                color: raiz.colorDraft("on_surface_variant", Paleta.onSurfaceVariant)
+                                                font.family: raiz.fuenteUI
+                                                font.pixelSize: raiz.fs(7)
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                spacing: 5
+
+                                                Rectangle {
+                                                    Layout.preferredWidth: 62
+                                                    Layout.preferredHeight: 19
+                                                    radius: 6
+                                                    color: raiz.colorDraft("primary", Paleta.primary)
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: "Aplicar"
+                                                        color: raiz.colorDraft("on_primary", Paleta.onPrimary)
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(7)
+                                                        font.bold: true
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    Layout.preferredWidth: 42
+                                                    Layout.preferredHeight: 19
+                                                    radius: 6
+                                                    color: "transparent"
+                                                    border.width: 1
+                                                    border.color: raiz.colorDraft("outline", Paleta.outlineVariant)
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: "Cancelar"
+                                                        color: raiz.colorDraft("secondary", Paleta.secondary)
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(6)
+                                                        font.bold: true
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    Layout.preferredWidth: 42
+                                                    Layout.preferredHeight: 19
+                                                    radius: 6
+                                                    color: raiz.colorDraft("error", Paleta.error)
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: "Error"
+                                                        color: raiz.colorDraft("on_error", Paleta.onError)
+                                                        font.family: raiz.fuenteUI
+                                                        font.pixelSize: raiz.fs(6)
+                                                        font.bold: true
+                                                    }
+                                                }
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                spacing: 5
+                                                Rectangle {
+                                                    Layout.preferredWidth: 8
+                                                    Layout.preferredHeight: 8
+                                                    radius: 4
+                                                    color: raiz.colorDraft("tertiary", Paleta.tertiary)
+                                                }
+                                                Text {
+                                                    text: "Acento terciario"
+                                                    color: raiz.colorDraft("tertiary", Paleta.tertiary)
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(7)
+                                                    font.bold: true
+                                                }
+                                                Item { Layout.fillWidth: true }
+                                                Rectangle {
+                                                    Layout.preferredWidth: 8
+                                                    Layout.preferredHeight: 8
+                                                    radius: 4
+                                                    color: raiz.colorDraft("secondary", Paleta.secondary)
+                                                }
+                                                Text {
+                                                    text: "Secundario"
+                                                    color: raiz.colorDraft("secondary", Paleta.secondary)
+                                                    font.family: raiz.fuenteUI
+                                                    font.pixelSize: raiz.fs(7)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Notificación y campo con contorno
+                                    Rectangle {
+                                        x: 10
+                                        y: 143
+                                        width: (parent.width - 26) / 2
+                                        height: 23
+                                        radius: 7
+                                        color: raiz.colorDraft("surface_container_high", Paleta.surfaceHigh)
+                                        border.width: 1
+                                        border.color: raiz.colorDraft("outline_variant", Paleta.outlineVariant)
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "󰂚 Notificación"
+                                            color: raiz.colorDraft("on_surface", Paleta.onSurface)
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(6)
+                                            font.bold: true
+                                        }
+                                    }
+                                    Rectangle {
+                                        x: 16 + (parent.width - 26) / 2
+                                        y: 143
+                                        width: (parent.width - 26) / 2
+                                        height: 23
+                                        radius: 7
+                                        color: raiz.colorDraft("surface_container_lowest", Paleta.surfaceLowest)
+                                        border.width: 1
+                                        border.color: raiz.colorDraft("outline", Paleta.outlineVariant)
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "Campo / tooltip"
+                                            color: raiz.colorDraft("on_surface_variant", Paleta.onSurfaceVariant)
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(6)
+                                        }
                                     }
                                 }
 

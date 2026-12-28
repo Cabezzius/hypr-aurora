@@ -162,9 +162,11 @@ Al entrar en Hyprland:
   `hypr-wallpaper`. Incluye 8 fondos libres CC0 en `assets/wallpapers/`.
 - **Paleta personalizada (módulo Colores):** botón **Colores** en la cabecera
   del panel (`hypr-panel colores`) para editar los 15 roles del tema con
-  deslizadores RGB o hexadecimal, capturar los colores actuales y aplicar la
-  paleta personalizada (`~/.config/hypr/paleta_personalizada.json`) a Waybar,
-  wofi, mako, bordes de Hyprland, hyprlock y Quickshell mediante matugen.
+  deslizadores RGB o hexadecimal, con **vista previa en vivo** (mini barra,
+  panel, botones, textos, error y notificación) que usa el borrador sin cambiar
+  el tema hasta aplicar, capturar los colores actuales y aplicar la paleta
+  personalizada (`~/.config/hypr/paleta_personalizada.json`) a Waybar, wofi,
+  mako, bordes de Hyprland, hyprlock y Quickshell mediante matugen.
 
 Empieza por [`docs/instalacion.md`](docs/instalacion.md) si es la primera vez y por [`docs/uso-paso-a-paso.md`](docs/uso-paso-a-paso.md) para el día a día. La referencia técnica completa está en [`docs/guia-uso.md`](docs/guia-uso.md).
 
