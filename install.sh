@@ -237,6 +237,7 @@ render_file "$REPO_DIR/config/matugen/config.toml"  "$CONFIG_DIR/matugen/config.
 render_file "$REPO_DIR/config/quickshell/overview/shell.qml" "$CONFIG_DIR/quickshell/overview/shell.qml" 644
 render_file "$REPO_DIR/config/quickshell/panel/shell.qml" "$CONFIG_DIR/quickshell/panel/shell.qml" 644
 copy_file   "$REPO_DIR/config/quickshell/panel/Deslizador.qml" "$CONFIG_DIR/quickshell/panel/Deslizador.qml" 644
+copy_file   "$REPO_DIR/config/quickshell/panel/GraficaLinea.qml" "$CONFIG_DIR/quickshell/panel/GraficaLinea.qml" 644
 render_file "$REPO_DIR/config/quickshell/ayuda/shell.qml" "$CONFIG_DIR/quickshell/ayuda/shell.qml" 644
 render_file "$REPO_DIR/config/quickshell/bienvenida/shell.qml" "$CONFIG_DIR/quickshell/bienvenida/shell.qml" 644
 

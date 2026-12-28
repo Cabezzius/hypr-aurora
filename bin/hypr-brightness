@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -26,9 +27,30 @@ RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
 LOCKFILE = RUNTIME / "hypr-brightness.lock"
 DIMFILE = RUNTIME / "hypr-brightness-dim"
 DISPLAYFILE = RUNTIME / "hypr-brightness.display"
+CACHEFILE = RUNTIME / "hypr-brightness.cache"
+CACHE_TTL = 120
 DDCUTIL = shutil.which("ddcutil")
 BRIGHT = shutil.which("brightnessctl")
 MIN_PCT, MAX_PCT = 5, 100
+
+
+def _cache_leer() -> int | None:
+    """Devuelve el último brillo conocido si el caché aún es reciente."""
+    try:
+        partes = CACHEFILE.read_text().split()
+        pct, momento = int(partes[0]), float(partes[1])
+        if time.time() - momento <= CACHE_TTL and MIN_PCT <= pct <= MAX_PCT:
+            return pct
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def _cache_guardar(pct: int) -> None:
+    try:
+        CACHEFILE.write_text(f"{pct} {time.time():.3f}\n")
+    except OSError:
+        pass
 
 
 def _run(cmd: list[str], timeout: float = 8.0):
@@ -76,13 +98,17 @@ def leer() -> int | None:
             m = re.search(r"VCP\s+10\s+\w+\s+(\d+)\s+(\d+)", r.stdout)
             if m:
                 actual, maximo = int(m.group(1)), max(1, int(m.group(2)))
-                return round(100.0 * actual / maximo)
+                pct = round(100.0 * actual / maximo)
+                _cache_guardar(pct)
+                return pct
     if BRIGHT:
         r = _run([BRIGHT, "-m"])
         if r and r.returncode == 0:
             m = re.search(r"(\d+)%", r.stdout)
             if m:
-                return int(m.group(1))
+                pct = int(m.group(1))
+                _cache_guardar(pct)
+                return pct
     return None
 
 
@@ -92,10 +118,12 @@ def fijar(pct: int) -> int | None:
     if DDCUTIL:
         r = _run(_ddc("setvcp", "10", str(pct)))
         if r and r.returncode == 0:
+            _cache_guardar(pct)
             return pct
     if BRIGHT:
         r = _run([BRIGHT, "-n2", "set", f"{pct}%"])
         if r and r.returncode == 0:
+            _cache_guardar(pct)
             return pct
     return None
 
@@ -127,7 +155,9 @@ def _osd(pct: int) -> None:
 def main() -> int:
     args = sys.argv[1:]
     if not args or args[0] == "--status":
-        n = leer()
+        n = _cache_leer()
+        if n is None:
+            n = leer()
         if n is None:
             datos = {"text": "", "tooltip": "Brillo de pantalla no disponible", "class": "unavailable"}
         else:

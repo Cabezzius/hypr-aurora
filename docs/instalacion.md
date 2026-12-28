@@ -176,11 +176,13 @@ Si no quieres cerrar sesión, recarga Hyprland y reinicia los servicios a mano:
 hyprctl reload
 hyprctl configerrors
 systemctl --user restart waybar mako hypridle hyprpaper hyprpolkitagent
-hypr-panel --restart
-hypr-overview --restart
-hypr-ayuda --restart
+hypr-panel open          # o hypr-panel rendimiento cpu
+hypr-overview open
+hypr-ayuda open
 ```
 
+Los paneles Quickshell se cargan bajo demanda y se cierran al salir; por eso ya no
+arrancan en el autostart y `--restart` solo actúa sobre una instancia abierta.
 `hyprctl configerrors` debe quedar vacío. Ten en cuenta que hasta que no cierres sesión y vuelvas a entrar, algunos autostart (como `hyprlauncher`, `nm-applet` o el vigilante de `cliphist` para el portapapeles) no se habrán iniciado.
 
 ## 6. Comprobar que todo funciona
@@ -285,7 +287,7 @@ El desinstalador:
 | El monitor o la resolución no son los correctos | Usa `./install.sh --monitor NOMBRE --mode MODO` o edita `hl.monitor({...})` en `~/.config/hypr/hyprland.lua` y ejecuta `hyprctl reload` |
 | Waybar no aparece | `systemctl --user restart waybar` y `journalctl --user -u waybar -n 30` |
 | No hay fondo | `systemctl --user restart hyprpaper`; comprueba `~/.config/hypr/hyprpaper.conf` |
-| El panel no abre | `hypr-panel --restart`, `qs list --all`; revisa los logs en `/run/user/1000/quickshell/by-id/*/log.log` |
+| El panel no abre | `hypr-panel open` o `hypr-panel rendimiento cpu`; `qs list --all` debe mostrar solo `panel` mientras está abierto; revisa los logs en `/run/user/1000/quickshell/by-id/*/log.log` |
 | Los menús wofi no salen | Comprueba que no queda un lock viejo (`rm -f /run/user/1000/hyprlauncher-menu.lock`) o un wofi colgado (`pkill -x wofi`) |
 | El brillo no cambia | `ddcutil detect --brief` y `hypr-brightness --status`; revisa permisos de `/dev/i2c-*` |
 | Aviso de Quickshell por versión de Qt | Es conocido con Quickshell 0.3.2 y Qt 6.12; funciona, pero actualiza Quickshell cuando haya rebuild |

@@ -84,6 +84,7 @@ PanelWindow {
     }
 
     function abrir() {
+        timerMatar.stop()
         raiz.abierto = true
         raiz.visible = true
         raiz.actualizar()
@@ -95,6 +96,7 @@ PanelWindow {
     function cerrar() {
         raiz.abierto = false
         raiz.visible = false
+        timerMatar.restart()
     }
 
     function alternar() {
@@ -151,6 +153,18 @@ PanelWindow {
     Process {
         id: accion
         running: false
+    }
+
+    Process { id: procMatar; running: false }
+
+    Timer {
+        id: timerMatar
+        interval: 220
+        repeat: false
+        onTriggered: {
+            procMatar.command = ["pkill", "-f", "(^|/)(qs|quickshell) -n -c overview -d$"]
+            procMatar.startDetached()
+        }
     }
 
     Timer {

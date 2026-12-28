@@ -125,15 +125,16 @@
         "interval": 2,
         "format": "󰻠 {usage}%",
         "tooltip": true,
-        "tooltip-format": "CPU: {usage}%\nCarga: {load}  (1m {load1} · 5m {load5} · 15m {load15})\nFrecuencia: {avg_frequency} GHz (máx {max_frequency} GHz)\nClic: abrir htop",
-        "on-click": "kitty -e htop"
+        "tooltip-format": "CPU: {usage}%\nCarga: {load}  (1m {load1} · 5m {load5} · 15m {load15})\nFrecuencia: {avg_frequency} GHz (máx {max_frequency} GHz)\nClic: gráfica de CPU, temperatura y memoria",
+        "on-click": "@HOME@/.local/bin/hypr-panel rendimiento cpu"
     },
 
     "memory": {
         "interval": 5,
         "format": "󰍛 {percentage}%",
         "tooltip": true,
-        "tooltip-format": "RAM: {used:0.1f} / {total:0.1f} GiB ({percentage}%)\nDisponible: {avail:0.1f} GiB\nSwap: {swapUsed:0.1f} / {swapTotal:0.1f} GiB ({swapPercentage}%)"
+        "tooltip-format": "RAM: {used:0.1f} / {total:0.1f} GiB ({percentage}%)\nDisponible: {avail:0.1f} GiB\nSwap: {swapUsed:0.1f} / {swapTotal:0.1f} GiB ({swapPercentage}%)\nClic: gráfica de rendimiento",
+        "on-click": "@HOME@/.local/bin/hypr-panel rendimiento cpu"
     },
 
     "temperature": {
@@ -143,14 +144,15 @@
         "format": "󰔏 {temperatureC}°C",
         "format-critical": "󰔏 {temperatureC}°C",
         "tooltip": true,
-        "tooltip-format": "Temperatura de la CPU: {temperatureC}°C"
+        "tooltip-format": "Temperatura de la CPU: {temperatureC}°C\nClic: gráfica de rendimiento",
+        "on-click": "@HOME@/.local/bin/hypr-panel rendimiento cpu"
     },
 
     "custom/brightness": {
         "format": "{}",
         "return-type": "json",
         "exec": "@HOME@/.local/bin/hypr-brightness --status",
-        "interval": 10,
+        "interval": 60,
         "signal": 11,
         "tooltip": true,
         "on-click": "@HOME@/.local/bin/hypr-brightness +5",
@@ -163,8 +165,9 @@
         "format": "{}",
         "return-type": "json",
         "exec": "@HOME@/.local/bin/hypr-gpu-info",
-        "interval": 2,
-        "tooltip": true
+        "interval": 5,
+        "tooltip": true,
+        "on-click": "@HOME@/.local/bin/hypr-panel rendimiento gpu"
     },
 
     "network": {
@@ -198,10 +201,10 @@
         "format": "{}",
         "return-type": "json",
         "exec": "@HOME@/.local/bin/hypr-mic-status",
-        "interval": 3,
+        "interval": 10,
         "signal": 12,
         "tooltip": true,
-        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle",
+        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle && pkill -RTMIN+12 -x waybar",
         "on-click-right": "@HOME@/.local/bin/hypr-mixer"
     },
 
@@ -209,7 +212,7 @@
         "format": "{}",
         "return-type": "json",
         "exec": "@HOME@/.local/bin/hypr-idle status",
-        "interval": 5,
+        "interval": 30,
         "signal": 10,
         "tooltip": true,
         "on-click": "@HOME@/.local/bin/hypr-idle toggle"
@@ -219,7 +222,7 @@
         "format": "{}",
         "return-type": "json",
         "exec": "@HOME@/.local/bin/hypr-record --status",
-        "interval": 3,
+        "interval": 30,
         "signal": 9,
         "on-click": "@HOME@/.local/bin/hypr-record --stop",
         "tooltip": true
@@ -229,7 +232,7 @@
         "format": "{}",
         "return-type": "json",
         "exec": "@HOME@/.local/bin/hypr-dnd --status",
-        "interval": 5,
+        "interval": 30,
         "signal": 8,
         "on-click": "@HOME@/.local/bin/hypr-dnd --toggle",
         "tooltip": true
@@ -239,7 +242,7 @@
         "format": "{}",
         "return-type": "json",
         "exec": "@HOME@/.local/bin/hypr-notificaciones --status",
-        "interval": 2,
+        "interval": 5,
         "signal": 13,
         "on-click": "@HOME@/.local/bin/hypr-panel notificaciones",
         "on-click-right": "@HOME@/.local/bin/hypr-notificaciones --dismiss-all",

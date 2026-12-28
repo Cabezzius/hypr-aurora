@@ -51,7 +51,7 @@ Al entrar en Hyprland:
   de notificaciones (icono `󰋚` + contador; clic abre la vista Notificaciones del panel
   y clic derecho descarta las visibles), No molestar, idioma, reloj y apagado.
   Tooltips detallados y menús al clic derecho.
-- **Quickshell**:
+- **Quickshell bajo demanda**: solo existe el proceso de la ventana abierta y se cierra al salir (en reposo no ocupa memoria; se liberan ~440 MB frente a tener las cuatro instancias permanentes).
   - `bienvenida` (primera sesión o `hypr-bienvenida`): ventana dinámica con saludo, monitor y versión de Hyprland, tema/fondo/rotación, audio, red, layout, sistema, primeros pasos y los atajos actuales; se muestra una sola vez tras instalar y se puede reabrir o reiniciar con `hypr-bienvenida --reset`.
   - `overview` (`SUPER+Tab`): tarjetas por espacio con ventanas clicables.
   - `panel` (`SUPER+ALT+D`): audio maestro, **selección de salida de audio** y mezcla **por aplicación**, brillo, acciones
@@ -66,7 +66,10 @@ Al entrar en Hyprland:
     oscuro/claro/automático y contraste; se guarda en
     `~/.config/hypr/tema_usuario.json` y la rotación en
     `~/.config/hypr/rotacion_fondo.json`), **atajos resaltados** (los que tienen
-    combinación asignada se marcan con color de acento) y **red/Bluetooth** (botón «Red/BT»: buscar
+    combinación asignada se marcan con color de acento), **rendimiento** (clic en CPU,
+    RAM/temperatura o GPU de Waybar: gráficas de los últimos 60 s de CPU, temperatura,
+    RAM, GPU y VRAM con pestañas **CPU y memoria** / **Gráfica**; también
+    `hypr-panel rendimiento cpu|gpu`) y **red/Bluetooth** (botón «Red/BT»: buscar
     y conectar Wi-Fi con diálogo de contraseña, activar/desactivar conexiones y
     Bluetooth, emparejar/conectar dispositivos y abrir Conexiones de red o el
     asistente Bluetooth), **notificaciones** (botón «Ver historial de
@@ -81,7 +84,8 @@ Al entrar en Hyprland:
   (`hypr-ajustes`), temas/fondos (`hypr-wallpaper`, con `--import`, `--rotacion` y `--siguiente`), capturas con swappy
   (`hypr-screenshot`), red y Bluetooth (`hypr-network-menu`, `hypr-red-bt`),
   sesión (`hypr-session-menu`), DND (`hypr-dnd`), notificaciones
-  (`hypr-notificaciones`), inhibidor (`hypr-idle`), bienvenida/overview/panel/ayuda, gestor de
+  (`hypr-notificaciones`), inhibidor (`hypr-idle`), rendimiento (`hypr-rendimiento` y
+  `hypr_nvml.py`), bienvenida/overview/panel/ayuda, gestor de
   ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
   (`hyprlauncher-menu`). La extensión `src/wofi-scroll.c` se compila al instalar en
   `~/.local/bin/hypr-wofi-scroll.so` y hace que la rueda del ratón mueva la selección
@@ -259,7 +263,13 @@ Los archivos **generados** (`waybar/style.css`, `wofi/hypr-menu.css`,
   Bluetooth o micrófono real (`custom/mic` se oculta y el mezclador no muestra fuentes
   de monitor).
 - **NVIDIA**: el módulo GPU y la extensión Flatpak de Steam de 32 bits se documentan en
-  la guía; no son necesarios si usas otra GPU.
+  la guía; no son necesarios si usas otra GPU. `hypr-gpu-info` y `hypr-rendimiento`
+  leen NVML por `ctypes` (<1 ms) con reserva a `nvidia-smi`.
+- **Rendimiento**: Waybar usa intervalos largos y señales `RTMIN` para sus módulos
+  custom (GPU por NVML cada 5 s, brillo con caché de 120 s, micrófono 10 s,
+  notificaciones 5 s, grabación/No molestar/inhibidor 30 s); en el equipo de
+  desarrollo `waybar.service` baja de ~15,9 % a ~3,9 % de un núcleo y en reposo no
+  quedan procesos Quickshell. Detalles en `docs/guia-uso.md`.
 - **Fondos libres**: los 8 fondos `assets/wallpapers/fondo-*.png` son originales
   generados por código para este proyecto y se publican bajo CC0/dominio público; no
   dependen de imágenes externas.

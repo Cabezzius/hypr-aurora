@@ -67,6 +67,19 @@ PanelWindow {
     property int rotacionMinutos: 30
     property string rotacionTexto: "30"
     property bool rotacionOcupada: false
+    property string rendimientoFoco: "cpu"
+    property var rendimiento: ({})
+    readonly property var rendCPU: (rendimiento && rendimiento.cpu) ? rendimiento.cpu : ({})
+    readonly property var rendMem: (rendimiento && rendimiento.memory) ? rendimiento.memory : ({})
+    readonly property var rendGPU: (rendimiento && rendimiento.gpu) ? rendimiento.gpu : ({})
+    property var histCPU: []
+    property var histTempCPU: []
+    property var histRAM: []
+    property var histGPU: []
+    property var histTempGPU: []
+    property var histVRAM: []
+    property int histVersion: 0
+    property int histMax: 60
     property var redWifi: ({ disponible: false, habilitado: false, dispositivo: "", conectado: "", redes: [], guardadas: [] })
     property var redBluetooth: ({ disponible: false, encendido: false, nombre: "", dispositivos: [] })
     property var redConexiones: []
@@ -179,7 +192,62 @@ PanelWindow {
             micSlider.value = srcs[0].vol
     }
 
+    function abrirRendimiento(foco) {
+        raiz.vista = "rendimiento"
+        raiz.rendimientoFoco = (foco === "gpu") ? "gpu" : "cpu"
+        raiz.capturandoId = ""
+        raiz.dialogoNuevo = false
+        raiz.mensajeAtajos = ""
+        raiz.rendimiento = ({})
+        raiz.histCPU = []
+        raiz.histTempCPU = []
+        raiz.histRAM = []
+        raiz.histGPU = []
+        raiz.histTempGPU = []
+        raiz.histVRAM = []
+        raiz.histVersion++
+        procRendimiento.running = false
+        procRendimiento.running = true
+        focoEscape.forceActiveFocus()
+    }
+
+    function procesarRendimiento(texto) {
+        try {
+            var d = JSON.parse(texto)
+            if (!d || typeof d !== "object")
+                return
+            raiz.rendimiento = d
+            var c = d.cpu || ({})
+            var m = d.memory || ({})
+            var g = d.gpu || ({})
+            var añadir = function(prev, valor) {
+                var n = prev.slice()
+                n.push(Math.max(0, Math.min(100, Number(valor) || 0)))
+                if (n.length > raiz.histMax)
+                    n.shift()
+                return n
+            }
+            raiz.histCPU = añadir(raiz.histCPU, c.usage)
+            raiz.histTempCPU = añadir(raiz.histTempCPU, c.temp)
+            raiz.histRAM = añadir(raiz.histRAM, m.pct)
+            raiz.histGPU = añadir(raiz.histGPU, g.util)
+            raiz.histTempGPU = añadir(raiz.histTempGPU, g.temp)
+            var vram = (g.mem_total && Number(g.mem_total) > 0)
+                    ? (100 * Number(g.mem_used || 0) / Number(g.mem_total))
+                    : 0
+            raiz.histVRAM = añadir(raiz.histVRAM, vram)
+            raiz.histVersion++
+        } catch (e) {
+        }
+    }
+
+    function cambiarFocoRendimiento(foco) {
+        raiz.rendimientoFoco = (foco === "gpu") ? "gpu" : "cpu"
+        focoEscape.forceActiveFocus()
+    }
+
     function abrir() {
+        timerMatar.stop()
         raiz.vista = "principal"
         raiz.capturandoId = ""
         raiz.mensajeAtajos = ""
@@ -199,6 +267,7 @@ PanelWindow {
         raiz.wifiPassword = ""
         raiz.abierto = false
         raiz.visible = false
+        timerMatar.restart()
     }
 
     function alternar() {
@@ -1314,6 +1383,14 @@ PanelWindow {
     }
 
     Process {
+        id: procRendimiento
+        command: ["@HOME@/.local/bin/hypr-rendimiento", "--datos"]
+        stdout: StdioCollector {
+            onStreamFinished: raiz.procesarRendimiento(this.text)
+        }
+    }
+
+    Process {
         id: procBrillo
         command: ["@HOME@/.local/bin/hypr-brightness", "--status"]
         stdout: StdioCollector {
@@ -1494,6 +1571,17 @@ PanelWindow {
     Process { id: audioProc; running: false }
     Process { id: brilloProc; running: false }
     Process { id: libre; running: false }
+    Process { id: procMatar; running: false }
+
+    Timer {
+        id: timerMatar
+        interval: 220
+        repeat: false
+        onTriggered: {
+            procMatar.command = ["pkill", "-f", "(^|/)(qs|quickshell) -n -c panel -d$"]
+            procMatar.startDetached()
+        }
+    }
 
     Timer {
         id: refrescoInicial
@@ -1511,9 +1599,22 @@ PanelWindow {
 
     Timer {
         interval: 1800
-        running: raiz.abierto && !raiz.arrastrando
+        running: raiz.abierto && !raiz.arrastrando && raiz.vista !== "rendimiento"
         repeat: true
         onTriggered: raiz.actualizar()
+    }
+
+    Timer {
+        id: timerRendimiento
+        interval: 1000
+        running: raiz.abierto && raiz.vista === "rendimiento"
+        repeat: true
+        onTriggered: {
+            if (!procRendimiento.running) {
+                procRendimiento.running = false
+                procRendimiento.running = true
+            }
+        }
     }
 
     Timer {
@@ -1580,7 +1681,7 @@ PanelWindow {
                     raiz.cerrarDialogoNuevo()
                 else if (raiz.vista === "atajos" || raiz.vista === "ajustes"
                          || raiz.vista === "temas" || raiz.vista === "red"
-                         || raiz.vista === "notificaciones")
+                         || raiz.vista === "notificaciones" || raiz.vista === "rendimiento")
                     raiz.volverPrincipal()
                 else
                     raiz.cerrar()
@@ -1636,6 +1737,7 @@ PanelWindow {
         function openNotificaciones(): void { raiz.abrirNotificaciones() }
         function closeNotificaciones(): void { raiz.volverPrincipal() }
         function reloadNotifications(): void { raiz.cargarNotificaciones() }
+        function openRendimiento(foco: string): void { raiz.abrirRendimiento(foco) }
         function wifiToggle(): void { raiz.alternarWifi() }
         function wifiScan(): void { raiz.buscarRedesWifi() }
         function wifiDisconnect(): void { raiz.desconectarWifi() }
@@ -1721,7 +1823,8 @@ PanelWindow {
                               : (raiz.vista === "ajustes" ? "AJUSTES DEL ESCRITORIO"
                                  : (raiz.vista === "temas" ? "TEMAS Y COLORES"
                                     : (raiz.vista === "red" ? "RED Y BLUETOOTH"
-                                       : (raiz.vista === "notificaciones" ? "NOTIFICACIONES" : "PANEL DE CONTROL"))))
+                                       : (raiz.vista === "notificaciones" ? "NOTIFICACIONES"
+                                          : (raiz.vista === "rendimiento" ? "RENDIMIENTO" : "PANEL DE CONTROL")))))
                         color: Paleta.primary
                         font.family: raiz.fuenteUI
                         font.pixelSize: raiz.fs(22)
@@ -1742,7 +1845,11 @@ PanelWindow {
                                        ? "Wi-Fi, conexiones y Bluetooth · NetworkManager / BlueZ"
                                        : (raiz.vista === "notificaciones"
                                           ? "Historial de mako · pulsa Copiar para guardar el texto"
-                                          : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—")))))
+                                          : (raiz.vista === "rendimiento"
+                                             ? (raiz.rendimientoFoco === "gpu"
+                                                ? "GPU y VRAM · seguimiento en tiempo real"
+                                                : "CPU, temperatura y memoria · seguimiento en tiempo real")
+                                             : "Hyprland  ·  " + (raiz.gpuData.name || "GPU") + "  ·  " + (raiz.monData.mode || "—"))))))
                         color: Paleta.onSurfaceVariant
                         font.family: raiz.fuenteUI
                         font.pixelSize: raiz.fs(11)
@@ -5669,6 +5776,531 @@ PanelWindow {
                 }
             }
 
+            // ---------- Vista de rendimiento (CPU y gráfica) ----------
+            Rectangle {
+                visible: raiz.vista === "rendimiento"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.fillHeight: true
+                radius: 16
+                color: Paleta.panel
+                border.width: 1
+                border.color: Paleta.outlineVariant
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 12
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 10
+
+                        Rectangle {
+                            width: 92
+                            height: 32
+                            radius: 9
+                            color: areaVolverRend.containsMouse ? Paleta.panelAlto : "transparent"
+                            border.width: 1
+                            border.color: areaVolverRend.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: "← Volver"
+                                color: Paleta.onSurface
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaVolverRend
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.volverPrincipal()
+                            }
+                        }
+
+                        Rectangle {
+                            width: 118
+                            height: 32
+                            radius: 9
+                            color: (raiz.rendimientoFoco === "cpu" || areaFocoCPU.containsMouse)
+                                   ? Paleta.acentoSuave : Paleta.panel
+                            border.width: 1
+                            border.color: raiz.rendimientoFoco === "cpu" ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰻠  CPU y memoria"
+                                color: raiz.rendimientoFoco === "cpu" ? Paleta.primary : Paleta.onSurface
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaFocoCPU
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.cambiarFocoRendimiento("cpu")
+                            }
+                        }
+
+                        Rectangle {
+                            width: 104
+                            height: 32
+                            radius: 9
+                            color: (raiz.rendimientoFoco === "gpu" || areaFocoGPU.containsMouse)
+                                   ? Paleta.acentoSuave : Paleta.panel
+                            border.width: 1
+                            border.color: raiz.rendimientoFoco === "gpu" ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰢮  Gráfica"
+                                color: raiz.rendimientoFoco === "gpu" ? Paleta.primary : Paleta.onSurface
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(11)
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaFocoGPU
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: raiz.cambiarFocoRendimiento("gpu")
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            elide: Text.ElideRight
+                            text: raiz.rendimientoFoco === "gpu"
+                                  ? "Seguimiento en vivo · se actualiza cada segundo mientras esta vista está abierta"
+                                  : "Consumo, temperatura y memoria · se actualiza cada segundo mientras esta vista está abierta"
+                            color: Paleta.onSurfaceVariant
+                            font.family: raiz.fuenteUI
+                            font.pixelSize: raiz.fs(11)
+                        }
+
+                        Rectangle {
+                            width: 102
+                            height: 32
+                            radius: 9
+                            color: areaRefrescarRend.containsMouse ? Paleta.panelAlto : "transparent"
+                            border.width: 1
+                            border.color: areaRefrescarRend.containsMouse ? Paleta.primary : Paleta.outlineVariant
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Actualizar"
+                                color: Paleta.onSurface
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(10)
+                                font.bold: true
+                            }
+                            MouseArea {
+                                id: areaRefrescarRend
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: {
+                                    if (!procRendimiento.running) {
+                                        procRendimiento.running = false
+                                        procRendimiento.running = true
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ----- Resumen CPU -----
+                    RowLayout {
+                        visible: raiz.rendimientoFoco !== "gpu"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 10
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 62
+                            radius: 11
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 1
+                                Text {
+                                    text: "USO ACTUAL"
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                }
+                                Text {
+                                    text: (raiz.rendCPU.usage !== undefined ? raiz.rendCPU.usage : 0) + " %"
+                                    color: Paleta.primary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(20)
+                                    font.bold: true
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 62
+                            radius: 11
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 1
+                                Text {
+                                    text: "TEMPERATURA"
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                }
+                                Text {
+                                    text: raiz.rendCPU.temp !== undefined ? raiz.rendCPU.temp + " °C" : "—"
+                                    color: Paleta.tertiary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(20)
+                                    font.bold: true
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 62
+                            radius: 11
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 1
+                                Text {
+                                    text: "CARGA (1 / 5 / 15 min)"
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                }
+                                Text {
+                                    text: raiz.rendCPU.load && raiz.rendCPU.load.length
+                                          ? raiz.rendCPU.load.join("  ·  ") : "—"
+                                    color: Paleta.onSurface
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(16)
+                                    font.bold: true
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 62
+                            radius: 11
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 1
+                                Text {
+                                    text: "MEMORIA RAM"
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                }
+                                Text {
+                                    text: raiz.rendMem.used !== undefined
+                                          ? raiz.rendMem.used + " / " + raiz.rendMem.total + " GB"
+                                          : "—"
+                                    color: Paleta.secondary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(20)
+                                    font.bold: true
+                                }
+                            }
+                        }
+                    }
+
+                    // ----- Resumen GPU -----
+                    RowLayout {
+                        visible: raiz.rendimientoFoco === "gpu"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 10
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 62
+                            radius: 11
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 1
+                                Text {
+                                    text: "USO ACTUAL"
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                }
+                                Text {
+                                    text: raiz.rendGPU.name
+                                          ? (raiz.rendGPU.util !== undefined ? raiz.rendGPU.util : 0) + " %"
+                                          : "Sin GPU"
+                                    color: Paleta.primary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(20)
+                                    font.bold: true
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 62
+                            radius: 11
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 1
+                                Text {
+                                    text: "TEMPERATURA"
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                }
+                                Text {
+                                    text: raiz.rendGPU.temp !== undefined ? raiz.rendGPU.temp + " °C" : "—"
+                                    color: Paleta.tertiary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(20)
+                                    font.bold: true
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 62
+                            radius: 11
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 1
+                                Text {
+                                    text: "VRAM"
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                }
+                                Text {
+                                    text: raiz.rendGPU.mem_used !== undefined
+                                          ? raiz.rendGPU.mem_used + " / " + raiz.rendGPU.mem_total + " MiB"
+                                          : "—"
+                                    color: Paleta.secondary
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(18)
+                                    font.bold: true
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredHeight: 62
+                            radius: 11
+                            color: Paleta.surfaceContainer
+                            border.width: 1
+                            border.color: Paleta.outlineVariant
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 1
+                                Text {
+                                    text: "POTENCIA / RELOJ"
+                                    color: Paleta.onSurfaceVariant
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(9)
+                                    font.bold: true
+                                    font.letterSpacing: 1
+                                }
+                                Text {
+                                    text: raiz.rendGPU.name
+                                          ? (raiz.rendGPU.power !== undefined ? raiz.rendGPU.power + " W" : "—")
+                                            + "  ·  " + (raiz.rendGPU.clock_sm !== undefined ? raiz.rendGPU.clock_sm + " MHz" : "—")
+                                          : "—"
+                                    color: Paleta.onSurface
+                                    font.family: raiz.fuenteUI
+                                    font.pixelSize: raiz.fs(15)
+                                    font.bold: true
+                                }
+                            }
+                        }
+                    }
+
+                    // ----- Gráficas -----
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.fillHeight: true
+                        spacing: 12
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.fillHeight: true
+
+                            GraficaLinea {
+                                id: canvasCPU
+                                visible: raiz.rendimientoFoco !== "gpu"
+                                anchors.fill: parent
+                                titulo: "USO DE CPU · ÚLTIMOS 60 S"
+                                valor: (raiz.rendCPU.usage !== undefined ? raiz.rendCPU.usage : 0) + " %"
+                                detalle: raiz.rendCPU.load && raiz.rendCPU.load.length
+                                         ? "Carga " + raiz.rendCPU.load.join(" / ") + "  ·  GPU " + (raiz.rendGPU.name || "—")
+                                         : "Carga —"
+                                unidad: "%"
+                                minimo: 0
+                                maximo: 100
+                                colorLinea: Paleta.primary
+                                valores: raiz.histCPU
+                            }
+
+                            GraficaLinea {
+                                id: canvasGPU
+                                visible: raiz.rendimientoFoco === "gpu"
+                                anchors.fill: parent
+                                titulo: "USO DE GPU · ÚLTIMOS 60 S"
+                                valor: raiz.rendGPU.name
+                                       ? (raiz.rendGPU.util !== undefined ? raiz.rendGPU.util : 0) + " %"
+                                       : "—"
+                                detalle: raiz.rendGPU.name
+                                         ? (raiz.rendGPU.name + "  ·  " + (raiz.rendGPU.pstate || "") + "  ·  "
+                                            + (raiz.rendGPU.power !== undefined ? raiz.rendGPU.power + " / " + raiz.rendGPU.power_limit + " W" : ""))
+                                         : "nvidia-smi no disponible o sin GPU NVIDIA"
+                                unidad: "%"
+                                minimo: 0
+                                maximo: 100
+                                colorLinea: Paleta.primary
+                                valores: raiz.histGPU
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.preferredWidth: 330
+                            Layout.minimumWidth: 260
+                            Layout.fillHeight: true
+                            spacing: 12
+
+                            GraficaLinea {
+                                visible: raiz.rendimientoFoco !== "gpu"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.minimumHeight: 90
+                                titulo: "TEMPERATURA CPU"
+                                valor: raiz.rendCPU.temp !== undefined ? raiz.rendCPU.temp + " °C" : "—"
+                                detalle: "Paquete del procesador · límite ~100 °C"
+                                unidad: "°"
+                                minimo: 0
+                                maximo: 110
+                                colorLinea: Paleta.tertiary
+                                valores: raiz.histTempCPU
+                            }
+
+                            GraficaLinea {
+                                visible: raiz.rendimientoFoco !== "gpu"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.minimumHeight: 90
+                                titulo: "MEMORIA RAM"
+                                valor: (raiz.rendMem.pct !== undefined ? raiz.rendMem.pct : 0) + " %"
+                                detalle: raiz.rendMem.used !== undefined
+                                         ? raiz.rendMem.used + " / " + raiz.rendMem.total + " GB  ·  swap " + raiz.rendMem.swap_used + " / " + raiz.rendMem.swap_total + " GB"
+                                         : ""
+                                unidad: "%"
+                                minimo: 0
+                                maximo: 100
+                                colorLinea: Paleta.secondary
+                                valores: raiz.histRAM
+                            }
+
+                            GraficaLinea {
+                                visible: raiz.rendimientoFoco === "gpu"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.minimumHeight: 90
+                                titulo: "TEMPERATURA GPU"
+                                valor: raiz.rendGPU.temp !== undefined ? raiz.rendGPU.temp + " °C" : "—"
+                                detalle: raiz.rendGPU.name
+                                         ? (raiz.rendGPU.name + "  ·  " + (raiz.rendGPU.pstate || ""))
+                                         : "Sin GPU NVIDIA"
+                                unidad: "°"
+                                minimo: 0
+                                maximo: 110
+                                colorLinea: Paleta.tertiary
+                                valores: raiz.histTempGPU
+                            }
+
+                            GraficaLinea {
+                                visible: raiz.rendimientoFoco === "gpu"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.minimumHeight: 90
+                                titulo: "MEMORIA VRAM"
+                                valor: raiz.rendGPU.mem_total && Number(raiz.rendGPU.mem_total) > 0
+                                       ? Math.round(100 * Number(raiz.rendGPU.mem_used || 0) / Number(raiz.rendGPU.mem_total)) + " %"
+                                       : "—"
+                                detalle: raiz.rendGPU.mem_used !== undefined
+                                         ? raiz.rendGPU.mem_used + " / " + raiz.rendGPU.mem_total + " MiB"
+                                         : "Sin GPU NVIDIA"
+                                unidad: "%"
+                                minimo: 0
+                                maximo: 100
+                                colorLinea: Paleta.secondary
+                                valores: raiz.histVRAM
+                            }
+                        }
+                    }
+                }
+            }
+
             // ---------- Pie ----------
             RowLayout {
                 Layout.fillWidth: true
@@ -5688,7 +6320,9 @@ PanelWindow {
                                    ? "Red: NetworkManager · Bluetooth: BlueZ · Esc vuelve al panel · clic en el fondo cierra"
                                    : (raiz.vista === "notificaciones"
                                       ? "Notificaciones de mako · clic en Copiar pasa el texto al portapapeles · Esc vuelve al panel"
-                                      : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel"))))
+                                      : (raiz.vista === "rendimiento"
+                                         ? "Muestreo de 1 s mientras la vista está abierta · clic en CPU o Gráfica en Waybar para abrir"
+                                         : "Clic en el fondo o Esc para cerrar  ·  SUPER+ALT+D abre/cierra el panel")))))
                     color: Paleta.onSurfaceVariant
                     font.family: raiz.fuenteUI
                     font.pixelSize: raiz.fs(11)

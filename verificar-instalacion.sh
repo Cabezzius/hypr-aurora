@@ -90,7 +90,7 @@ REQ_SCRIPTS=(
     hypr-mixer hypr-red-bt hypr-notificaciones hyprlauncher-menu
     hypr-window-manager hypr-screenshot hypr-record hypr-dnd hypr-idle
     hypr-brightness hypr-gpu-info hypr-mic-status hypr-network-menu
-    hypr-session-menu hypr-panel-data hypr_ui.py
+    hypr-session-menu hypr-panel-data hypr-rendimiento hypr_ui.py hypr_nvml.py
 )
 faltan=()
 for s in "${REQ_SCRIPTS[@]}"; do
@@ -115,7 +115,7 @@ REQ_FILES=(
     waybar/config.jsonc waybar/style.css wofi/hypr-menu.conf wofi/hypr-menu.css
     mako/config matugen/config.toml
     quickshell/overview/shell.qml quickshell/overview/Colores.js
-    quickshell/panel/shell.qml quickshell/panel/Colores.js
+    quickshell/panel/shell.qml quickshell/panel/Colores.js quickshell/panel/GraficaLinea.qml
     quickshell/ayuda/shell.qml quickshell/ayuda/Colores.js
     quickshell/bienvenida/shell.qml quickshell/bienvenida/Colores.js
 )
@@ -243,14 +243,18 @@ fi
 
 if command -v qs >/dev/null 2>&1; then
     timeout 8 qs list --all >"$TMP/qs.txt" 2>/dev/null || true
-    faltan_qs=()
-    for cfg in overview panel ayuda; do
-        grep -q "quickshell/$cfg/shell.qml" "$TMP/qs.txt" || faltan_qs+=("$cfg")
+    ocultas=()
+    for cfg in overview panel ayuda bienvenida; do
+        if grep -q "quickshell/$cfg/shell.qml" "$TMP/qs.txt"; then
+            if ! timeout 4 "hypr-$cfg" status 2>/dev/null | grep -qx true; then
+                ocultas+=("$cfg")
+            fi
+        fi
     done
-    if [[ ${#faltan_qs[@]} -eq 0 ]]; then
-        ok "Quickshell: instancias overview, panel y ayuda activas"
+    if [[ ${#ocultas[@]} -eq 0 ]]; then
+        ok "Quickshell bajo demanda: sin instancias ocultas (en reposo no queda ninguna)"
     else
-        bad "Faltan instancias Quickshell: ${faltan_qs[*]} (prueba hypr-panel --restart, hypr-overview --restart, hypr-ayuda --restart)"
+        bad "Instancias Quickshell ocultas: ${ocultas[*]} (ejecuta hypr-<vista> --restart o ciérralas)"
     fi
 else
     bad "No se encontró el comando qs (quickshell)"
@@ -325,6 +329,22 @@ if timeout 8 hypr-red-bt --list >"$TMP/red.json" 2>/dev/null \
     ok "hypr-red-bt --list devuelve estado de red/Bluetooth válido"
 else
     warn "hypr-red-bt --list no respondió (¿NetworkManager/BlueZ no están activos?)"
+fi
+
+if timeout 8 hypr-rendimiento --datos >"$TMP/rend.json" 2>/dev/null \
+   && python3 - "$TMP/rend.json" <<'PY'
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except Exception:
+    raise SystemExit(1)
+cpu, mem, gpu = d.get("cpu") or {}, d.get("memory") or {}, d.get("gpu") or {}
+raise SystemExit(0 if "usage" in cpu and "pct" in mem and "temp" in cpu and isinstance(gpu, dict) else 1)
+PY
+then
+    ok "hypr-rendimiento --datos devuelve métricas de CPU, memoria y GPU"
+else
+    bad "hypr-rendimiento --datos no devolvió las métricas esperadas"
 fi
 
 if timeout 8 hypr-bienvenida --datos >"$TMP/bienvenida.json" 2>/dev/null \

@@ -102,16 +102,33 @@ def _matar_instancia() -> None:
     except (OSError, subprocess.SubprocessError):
         pass
     try:
-        subprocess.run(["pkill", "-f", f"{os.path.basename(QS)} -n -c {CONFIG} -d"],
+        subprocess.run(["pkill", "-f", f"(^|/){os.path.basename(QS)} -n -c {CONFIG} -d$"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
     except (OSError, subprocess.SubprocessError):
         pass
 
 
+def _proceso_vivo() -> bool:
+    try:
+        r = subprocess.run(["pgrep", "-f", f"(^|/){os.path.basename(QS)} -n -c {CONFIG} -d$"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _arrancar(forzar: bool = False) -> None:
     if not forzar:
-        r = _qs(["ipc", "-c", CONFIG, "call", TARGET, "isOpen"], timeout=2.0)
-        if r and r.returncode == 0:
+        if _proceso_vivo():
+            r = _qs(["ipc", "-c", CONFIG, "call", TARGET, "isOpen"], timeout=2.0)
+            if r and r.returncode == 0:
+                return
+        else:
+            try:
+                subprocess.Popen([QS, "-n", "-c", CONFIG, "-d"], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+            except (OSError, subprocess.SubprocessError):
+                pass
             return
         _matar_instancia()
         time.sleep(0.05)
@@ -388,10 +405,16 @@ def main() -> int:
         _arrancar()
         return 0
     if arg in ("--restart", "restart"):
+        r = _qs(["ipc", "-c", CONFIG, "call", TARGET, "isOpen"], timeout=1.0)
+        if not (r and r.returncode == 0):
+            return 0
+        if r.stdout.strip().lower() != "true":
+            _matar_instancia()
+            return 0
         _matar_instancia()
         time.sleep(0.25)
         _arrancar(forzar=True)
-        return 0
+        return _accion("open")
     if arg == "status":
         r = _qs(["ipc", "-c", CONFIG, "call", TARGET, "isOpen"])
         if r and r.returncode == 0:

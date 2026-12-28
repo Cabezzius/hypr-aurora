@@ -13,7 +13,6 @@ from pathlib import Path
 HOME = Path.home()
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
 PACTL = shutil.which("pactl") or "/usr/bin/pactl"
-NVSMI = shutil.which("nvidia-smi")
 HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
 CPUSTATE = RUNTIME / "hypr-panel-cpu"
 
@@ -180,26 +179,19 @@ def memoria() -> dict:
 
 
 def gpu() -> dict:
-    if not NVSMI:
+    from hypr_nvml import leer_gpu
+    datos = leer_gpu()
+    if not datos:
         return {}
-    campos = "name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,pstate"
-    r = _run([NVSMI, f"--query-gpu={campos}", "--format=csv,noheader,nounits"], timeout=3)
-    if not r or r.returncode != 0 or not r.stdout.strip():
-        return {}
-    v = [x.strip() for x in r.stdout.splitlines()[0].split(",")]
-    try:
-        nombre, util, temp, mu, mt, pw, pstate = v[:7]
-        return {
-            "name": nombre.replace("NVIDIA GeForce ", "").replace(" (Low Hash Rate)", ""),
-            "util": int(float(util)),
-            "temp": int(float(temp)),
-            "mem_used": int(float(mu)),
-            "mem_total": int(float(mt)),
-            "power": round(float(pw), 1),
-            "pstate": pstate,
-        }
-    except (ValueError, IndexError):
-        return {}
+    return {
+        "name": datos.get("name", "").replace("NVIDIA GeForce ", "").replace(" (Low Hash Rate)", ""),
+        "util": int(datos.get("util", 0)),
+        "temp": int(datos.get("temp", 0)),
+        "mem_used": int(datos.get("mem_used", 0)),
+        "mem_total": int(datos.get("mem_total", 0)),
+        "power": round(float(datos.get("power", 0.0)), 1),
+        "pstate": datos.get("pstate", ""),
+    }
 
 
 def red() -> dict:

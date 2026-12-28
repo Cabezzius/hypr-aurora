@@ -37,17 +37,19 @@ Al entrar en Hyprland verás:
 
 - **Waybar** arriba: logo/menú, espacios, ventana activa, reproductor, y a la derecha bandeja, Bluetooth, CPU, RAM, temperatura, brillo, GPU, red, volumen, micrófono, inhibidor de inactividad, grabación, notificaciones, No molestar, reloj y apagado.
 - **Fondo de pantalla** gestionado por `hyprpaper` y colores generados con **matugen** a partir del fondo.
-- **Tres paneles Quickshell**:
+- **Tres paneles Quickshell bajo demanda**:
   - `overview` (`SUPER + Tab`): vista general de espacios y ventanas.
   - `panel` (`SUPER + ALT + D`): panel de control completo.
   - `ayuda` (`F1` o `SUPER + F1`): chuleta y consejos dentro del escritorio.
 
+  Solo existe el proceso Quickshell de la ventana que tengas abierta; al cerrarla se libera su memoria. En reposo no hay ninguno.
+
 Si algo no aparece, prueba a reiniciar los servicios:
 
 ```bash
-hypr-panel --restart
-hypr-overview --restart
-hypr-ayuda --restart
+hypr-panel open          # o hypr-panel rendimiento cpu
+hypr-overview open
+hypr-ayuda open
 systemctl --user restart waybar mako hypridle hyprpaper
 ```
 
@@ -90,6 +92,13 @@ Se abre a pantalla completa con una tarjeta central. **Solo se cierra al pulsar 
 - **Pantalla:** deslizador de brillo DDC/CI (5–100 %) y datos del monitor.
 - **Acciones:** No molestar, inhibir inactividad, grabar pantalla/región, bloquear, overview, fondo de pantalla, sesión, recargar Hyprland, reiniciar Waybar y «Ver historial de notificaciones».
 - **Sistema:** tarjetas de CPU, RAM, GPU, red, monitor y sesión.
+
+### Vista de rendimiento (CPU y gráfica)
+
+1. Haz clic en **CPU**, **RAM** o **temperatura** de Waybar para abrir la vista **RENDIMIENTO** en **CPU y memoria** (`hypr-panel rendimiento cpu`), o en **GPU** para abrirla en **Gráfica** (`hypr-panel rendimiento gpu`). También puedes usar `hypr-panel rendimiento cpu|gpu` en consola.
+2. Dentro de la vista cambia entre las pestañas **CPU y memoria** y **Gráfica**; pulsa **Actualizar** o espera: el muestreo es de 1 s mientras la vista está abierta.
+3. Verás gráficas de los últimos 60 s de uso de CPU, temperatura del paquete y RAM, además de la carga 1/5/15 min y swap; en GPU, uso, temperatura, VRAM, potencia, reloj y P-state. Al salir con `Esc` o **Volver**, el panel se cierra y su proceso Quickshell se detiene.
+4. El escritorio es ligero en reposo: Quickshell no consume memoria oculta, y Waybar está optimizado con NVML para la GPU, caché de brillo y refresco por señales (ver `docs/guia-uso.md`).
 
 ### Atajos de teclado
 
@@ -203,7 +212,8 @@ Las capturas se guardan en `~/Imágenes/Capturas` y las grabaciones en `~/Vídeo
 - **Logo Arch:** clic izquierdo → menú por categorías; clic derecho → `hyprlauncher`.
 - **Espacios:** clic para ir.
 - **Reproductor:** clic play/pausa; rueda siguiente/anterior.
-- **CPU:** clic → `kitty -e htop`.
+- **CPU, RAM y temperatura:** clic → vista **Rendimiento** (CPU y memoria) con gráficas de los últimos 60 s.
+- **GPU:** clic → vista **Rendimiento** en la pestaña **Gráfica** (uso, temperatura y VRAM).
 - **Red:** clic → panel Red/BT; clic derecho → menú de red; clic central → `nm-connection-editor`.
 - **Bluetooth:** clic → encender/apagar; clic derecho → asistente Bluetooth; clic central → panel Red/BT.
 - **Volumen:** rueda ±5 %, clic silenciar, clic derecho → mezclador de audio (`hypr-mixer`).
@@ -246,7 +256,12 @@ hypr-panel ajustes
 hypr-panel temas
 hypr-panel red
 hypr-panel notificaciones
+hypr-panel rendimiento cpu
+hypr-panel rendimiento gpu
 hypr-panel status
+
+# Rendimiento (JSON para pruebas)
+hypr-rendimiento --datos
 ```
 
 ## 9. Dónde están tus cosas
@@ -265,7 +280,7 @@ hypr-panel status
 ## 10. Si algo no responde
 
 - **La ayuda no sale:** `hypr-ayuda --restart`; comprueba que `F1` está en `hyprctl binds -j`.
-- **El panel no sale:** `hypr-panel --restart`; `qs list --all` debe mostrar `overview`, `panel` y `ayuda`.
+- **El panel no sale:** `hypr-panel open` (o `hypr-panel rendimiento cpu`); `qs list --all` debe mostrar solo `panel` mientras está abierto y quedarse vacío al cerrarlo. `hypr-panel --restart` solo actúa si está abierto.
 - **Un menú wofi no sale:** `rm -f /run/user/1000/hyprlauncher-menu.lock; pkill -x wofi`.
 - **El fondo no cambia:** `systemctl --user restart hyprpaper` y revisa `~/.config/hypr/hyprpaper.conf`.
 - **No cambian los colores al cambiar de fondo:** estás en un tema famoso (paleta fija); elige **Automática (fondo)** en Temas y pulsa «Aplicar tema».

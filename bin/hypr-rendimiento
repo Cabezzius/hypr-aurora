@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Métricas ligeras de CPU, memoria y GPU para los gráficos del panel.
+
+Uso: hypr-rendimiento [--datos]
+Imprime JSON con cpu (usage, temp, load), memory (%) y gpu (util, temp, VRAM,
+potencia, relojes, pstate). No consulta audio, red ni estado de scripts.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+from hypr_nvml import leer_gpu
+
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+CPUSTATE = RUNTIME / "hypr-rendimiento-cpu"
+
+
+def _leer_cpu() -> dict:
+    uso = 0.0
+    try:
+        campos = [int(x) for x in Path("/proc/stat").read_text().splitlines()[0].split()[1:9]]
+        total = sum(campos)
+        idle = campos[3] + campos[4]
+        if CPUSTATE.exists():
+            try:
+                pt, pi = (int(x) for x in CPUSTATE.read_text().split()[:2])
+                dt, di = total - pt, idle - pi
+                if dt > 0:
+                    uso = max(0.0, min(100.0, 100.0 * (1.0 - di / dt)))
+            except (OSError, ValueError):
+                pass
+        CPUSTATE.write_text(f"{total} {idle}")
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        carga = [round(float(x), 2) for x in Path("/proc/loadavg").read_text().split()[:3]]
+    except (OSError, ValueError):
+        carga = [0.0, 0.0, 0.0]
+    return {"usage": round(uso), "temp": _temp_cpu(), "load": carga}
+
+
+def _temp_cpu() -> int:
+    paquetes: list[int] = []
+    try:
+        for h in Path("/sys/class/hwmon").glob("hwmon*"):
+            try:
+                if (h / "name").read_text().strip() != "coretemp":
+                    continue
+            except OSError:
+                continue
+            for f in h.glob("temp*_input"):
+                lbl = f.with_name(f.name.replace("_input", "_label"))
+                try:
+                    nombre = lbl.read_text().strip()
+                    if nombre.startswith("Package id"):
+                        paquetes.append(round(int(f.read_text().strip()) / 1000))
+                except (OSError, ValueError):
+                    continue
+    except OSError:
+        pass
+    if paquetes:
+        return max(paquetes)
+    try:
+        v = round(int(Path("/sys/class/thermal/thermal_zone0/temp").read_text().strip()) / 1000)
+        if v > 0:
+            return v
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
+def _leer_memoria() -> dict:
+    datos: dict[str, int] = {}
+    try:
+        for linea in Path("/proc/meminfo").read_text().splitlines():
+            if ":" in linea:
+                k, v = linea.split(":", 1)
+                partes = v.split()
+                if partes and partes[0].isdigit():
+                    datos[k] = int(partes[0])
+    except OSError:
+        pass
+    total = datos.get("MemTotal", 0) / 1048576.0
+    disp = datos.get("MemAvailable", 0) / 1048576.0
+    usada = max(0.0, total - disp)
+    swap_total = datos.get("SwapTotal", 0) / 1048576.0
+    swap_libre = datos.get("SwapFree", 0) / 1048576.0
+    return {
+        "pct": round(100.0 * usada / total) if total > 0 else 0,
+        "used": round(usada, 1),
+        "total": round(total, 1),
+        "swap_used": round(swap_total - swap_libre, 1),
+        "swap_total": round(swap_total, 1),
+    }
+
+
+def main() -> int:
+    gpu = leer_gpu()
+    if gpu:
+        gpu["name"] = gpu.get("name", "").replace("NVIDIA GeForce ", "").replace(" (Low Hash Rate)", "")
+    datos = {"cpu": _leer_cpu(), "memory": _leer_memoria(), "gpu": gpu}
+    print(json.dumps(datos, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

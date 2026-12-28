@@ -102,9 +102,8 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("wl-paste --type text --watch cliphist store")
     hl.exec_cmd("wl-paste --type image --watch cliphist store")
     hl.exec_cmd("hyprctl setcursor breeze_cursors 24")
-    hl.exec_cmd("@HOME@/.local/bin/hypr-overview --start")
-    hl.exec_cmd("@HOME@/.local/bin/hypr-panel --start")
-    hl.exec_cmd("@HOME@/.local/bin/hypr-ayuda --start")
+    -- Los paneles Quickshell se cargan bajo demanda y se cierran al salir de ellos
+    -- para no mantener instancias ocultas consumiendo memoria en reposo.
     hl.exec_cmd("@HOME@/.local/bin/hypr-bienvenida --auto")
 end)
 

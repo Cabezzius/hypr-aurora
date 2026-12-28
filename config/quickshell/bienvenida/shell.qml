@@ -39,6 +39,7 @@ PanelWindow {
     }
 
     function abrir() {
+        timerMatar.stop()
         raiz.visible = true
         raiz.abierto = true
         procDatos.running = false
@@ -49,6 +50,7 @@ PanelWindow {
     function cerrar() {
         raiz.abierto = false
         raiz.visible = false
+        timerMatar.restart()
     }
 
     function alternar() {
@@ -100,6 +102,17 @@ PanelWindow {
     }
 
     Process { id: libre; running: false }
+    Process { id: procMatar; running: false }
+
+    Timer {
+        id: timerMatar
+        interval: 160
+        repeat: false
+        onTriggered: {
+            procMatar.command = ["pkill", "-f", "(^|/)(qs|quickshell) -n -c bienvenida -d$"]
+            procMatar.startDetached()
+        }
+    }
 
     Item {
         id: focoEscape

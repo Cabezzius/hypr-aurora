@@ -4,48 +4,33 @@
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 
-NV = shutil.which("nvidia-smi")
+from hypr_nvml import leer_gpu
 
 
 def main() -> int:
-    if not NV:
-        print(json.dumps({"text": "", "tooltip": "nvidia-smi no disponible", "class": "unavailable"}))
+    datos = leer_gpu()
+    if not datos:
+        print(json.dumps({"text": "", "tooltip": "GPU NVIDIA no disponible", "class": "unavailable"}))
         return 0
-    campos = ("name,utilization.gpu,temperature.gpu,memory.used,memory.total,"
-              "power.draw,power.limit,clocks.sm,clocks.mem,pstate")
-    try:
-        r = subprocess.run([NV, f"--query-gpu={campos}", "--format=csv,noheader,nounits"],
-                           capture_output=True, text=True, timeout=3)
-    except (OSError, subprocess.SubprocessError) as exc:
-        print(json.dumps({"text": "", "tooltip": f"GPU no disponible: {exc}", "class": "unavailable"}))
-        return 0
-    if r.returncode != 0 or not r.stdout.strip():
-        print(json.dumps({"text": "", "tooltip": "GPU no disponible", "class": "unavailable"}))
-        return 0
-    v = [x.strip() for x in r.stdout.splitlines()[0].split(",")]
-    try:
-        nombre, util, temp, mused, mtotal, potencia, plimite, sm, memclk, pstate = v[:10]
-    except ValueError:
-        print(json.dumps({"text": "", "tooltip": "Respuesta inesperada de nvidia-smi", "class": "unavailable"}))
-        return 0
-    try:
-        util_n = int(float(util))
-        temp_n = int(float(temp))
-        mu = int(float(mused))
-        mt = int(float(mtotal))
-        pw = float(potencia.replace("W", "").strip()) if "W" in potencia else float(potencia)
-    except ValueError:
-        util_n, temp_n, mu, mt, pw = 0, 0, 0, 0, 0.0
+    nombre = datos.get("name", "GPU NVIDIA")
+    util_n = int(datos.get("util", 0))
+    temp_n = int(datos.get("temp", 0))
+    mu = int(datos.get("mem_used", 0))
+    mt = int(datos.get("mem_total", 0))
+    pw = float(datos.get("power", 0.0))
+    plimite = datos.get("power_limit", 0.0)
+    sm = datos.get("clock_sm", 0)
+    memclk = datos.get("clock_mem", 0)
+    pstate = datos.get("pstate", "—")
     clase = "hot" if temp_n >= 80 or util_n >= 95 else "normal"
     texto = f"󰢮 {util_n}% {temp_n}°C"
     tooltip = (f"{nombre}\n"
                f"Uso: {util_n}% · Temp: {temp_n}°C · Estado: {pstate}\n"
                f"VRAM: {mu} / {mt} MiB\n"
                f"Potencia: {pw:.1f} / {plimite} W\n"
-               f"Núcleo: {sm} MHz · Memoria: {memclk} MHz")
+               f"Núcleo: {sm} MHz · Memoria: {memclk} MHz\n"
+               f"Clic: gráfica de rendimiento (GPU y VRAM)")
     print(json.dumps({"text": texto, "tooltip": tooltip, "class": clase}, ensure_ascii=False))
     return 0
 
