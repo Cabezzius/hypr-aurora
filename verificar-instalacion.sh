@@ -89,6 +89,7 @@ REQ_SCRIPTS=(
     hypr-bienvenida hypr-panel hypr-overview hypr-ayuda hypr-wallpaper hypr-atajos hypr-ajustes
     hypr-mixer hypr-red-bt hypr-notificaciones hyprlauncher-menu
     hypr-window-manager hypr-screenshot hypr-record hypr-dnd hypr-idle
+    hypr-steam-guard
     hypr-brightness hypr-gpu-info hypr-mic-status hypr-network-menu
     hypr-session-menu hypr-panel-data hypr-rendimiento hypr-perfil-auto hypr-barra
     hypr-espacios hypr-vista-previa
@@ -382,6 +383,13 @@ then
     ok "hypr-perfil-auto --status detecta energía y touchpad"
 else
     bad "hypr-perfil-auto --status no devolvió el estado esperado"
+fi
+
+if timeout 8 hypr-steam-guard --status >"$TMP/steam-guard.json" 2>/dev/null \
+   && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("ok") and "vigilante" in d and "steam" in d and "inhibido" in d' "$TMP/steam-guard.json" 2>/dev/null; then
+    ok "hypr-steam-guard --status informa del vigilante de Steam"
+else
+    bad "hypr-steam-guard --status falló"
 fi
 
 if timeout 8 hypr-barra --list >"$TMP/barra-config.json" 2>/dev/null \

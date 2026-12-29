@@ -226,6 +226,7 @@ Las capturas se guardan en `~/Imágenes/Capturas` y las grabaciones en `~/Vídeo
 - `SUPER + L` bloquea la pantalla con **hyprlock** (fondo desenfocado, reloj, fecha y cuadro de contraseña con los colores del tema).
 - `hypridle` atenúa la pantalla a los 4 min, baja más a los 4,5 min, bloquea a los 5 min y apaga la pantalla a los 6 min.
 - El ojo de Waybar o «Inhibir inactividad» en el panel evitan el bloqueo mientras lo necesites (también se activa solo mientras grabas).
+- Mientras el cliente de **Steam** está abierto, un vigilante (`hypr-steam-guard`) mantiene la pantalla encendida: la interfaz de Steam usa X11 y se rompe si el monitor se apaga y se vuelve a encender. Con Steam cerrado, la pantalla vuelve a atenuarse y apagarse como siempre.
 - `SUPER + M`: menú de apagado/sesión (`hyprshutdown`); el botón ⏻ de Waybar hace lo mismo y su clic derecho abre `hypr-session-menu`.
 
 ## 7. Waybar: clics rápidos

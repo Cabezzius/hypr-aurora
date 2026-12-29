@@ -145,6 +145,9 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("@HOME@/.local/bin/hypr-bienvenida --auto")
     -- Aplica perfiles automáticos si están activados (batería/touchpad)
     hl.exec_cmd("@HOME@/.local/bin/hypr-perfil-auto --start")
+    -- Mantiene la pantalla encendida mientras el cliente de Steam está abierto:
+    -- su interfaz es X11 y se rompe si el monitor se apaga y se vuelve a encender.
+    hl.exec_cmd("@HOME@/.local/bin/hypr-steam-guard --start")
 end)
 
 
