@@ -605,22 +605,117 @@ def _hyprctl_json(*args: str):
         return None
 
 
-def _wofi_mapeado(pid: int) -> bool:
-    """True si la ventana normal de wofi (con ese pid) ya existe en Hyprland."""
+def _ventana_wofi(pid: int) -> dict | None:
+    """Ventana normal de wofi (con ese pid) en Hyprland, o None si aún no existe."""
     clientes = _hyprctl_json("clients")
     if not isinstance(clientes, list):
-        return False
-    return any(isinstance(c, dict) and c.get("pid") == pid and c.get("mapped", True) for c in clientes)
+        return None
+    for c in clientes:
+        if isinstance(c, dict) and c.get("pid") == pid and c.get("mapped", True):
+            return c
+    return None
+
+
+def _leer_booleano_hypr(option: str) -> bool | None:
+    """Lee una opción booleana de Hyprland (p. ej. cursor:no_warps)."""
+    try:
+        r = subprocess.run([HYPRCTL, "getoption", option], capture_output=True, text=True, timeout=2)
+        m = re.search(r"bool:\s*(true|false)", r.stdout)
+        if m:
+            return m.group(1) == "true"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def _set_no_warps(valor: bool) -> None:
+    """Activa o desactiva cursor:no_warps en caliente."""
+    try:
+        subprocess.run(
+            [HYPRCTL, "eval", f"hl.config({{cursor = {{no_warps = {'true' if valor else 'false'}}}}})"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def _enfocar_wofi() -> None:
-    """Da el foco de teclado a la ventana normal de wofi."""
+    """Da el foco de teclado a la ventana normal de wofi sin mover el cursor."""
+    no_warps_original = _leer_booleano_hypr("cursor:no_warps")
+    if no_warps_original is not True:
+        _set_no_warps(True)
     try:
         subprocess.run(
             [HYPRCTL, "eval", 'hl.dispatch(hl.dsp.focus({window = "class:wofi"}))'],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
         )
     except (OSError, subprocess.SubprocessError):
+        pass
+    finally:
+        if no_warps_original is not True:
+            _set_no_warps(no_warps_original is True)
+
+
+def _posicion_cursor() -> tuple[int, int] | None:
+    """Posición actual del puntero en coordenadas de Hyprland, o None si falla."""
+    datos = _hyprctl_json("cursorpos")
+    if isinstance(datos, dict):
+        try:
+            return int(datos.get("x", 0)), int(datos.get("y", 0))
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _mover_cursor(x: int, y: int) -> None:
+    """Mueve el puntero a una posición absoluta de Hyprland."""
+    try:
+        subprocess.run(
+            [HYPRCTL, "eval", f"hl.dispatch(hl.dsp.cursor.move({{x = {x}, y = {y}}}))"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _despertar_puntero() -> None:
+    """Hace que Wayland asocie el puntero a la ventana nueva.
+
+    Hyprland puede no enfocar el puntero de una ventana recién mapeada bajo un
+    cursor quieto, y entonces el primer clic llega con coordenadas raras y
+    acaba en el buscador en vez de en una fila. Un vaivén de 1 píxel
+    (imperceptible) actualiza el foco del puntero; el archivo de posición
+    inicial ya dejó seleccionada la fila correcta. El llamador ya esperó a que
+    wofi terminara de colocarse.
+    """
+    pos = _posicion_cursor()
+    if pos is None:
+        return
+    x, y = pos
+    _mover_cursor(x + 1, y)
+    time.sleep(0.04)
+    _mover_cursor(x, y)
+
+
+def _escribir_puntero_inicial(ventana: dict, ruta: Path) -> None:
+    """Escribe la posición del cursor relativa a la ventana de wofi.
+
+    La extensión de wofi lee este fichero al abrirse y resalta la fila que hay
+    bajo el ratón, aunque Wayland no haya enviado aún ningún movimiento. Si el
+    cursor está fuera de la ventana, las coordenadas no caen en ninguna fila.
+    """
+    pos = _posicion_cursor()
+    try:
+        ax, ay = ventana.get("at", [0, 0])
+        if pos is None:
+            lx, ly = -100000, -100000
+        else:
+            lx = int(round(pos[0] - float(ax)))
+            ly = int(round(pos[1] - float(ay)))
+        tmp = ruta.with_name(ruta.name + ".tmp")
+        tmp.write_text(f"{lx} {ly}\n", encoding="utf-8")
+        tmp.replace(ruta)
+    except (OSError, TypeError, ValueError):
         pass
 
 
@@ -797,39 +892,80 @@ def _lineas_visibles(total: int) -> int:
 
 
 def _ejecutar_wofi(lineas: list[str], prompt: str, visibles: int) -> str | None:
-    """Lanza wofi como ventana normal, la enfoca e instala la detección de clic fuera."""
+    """Lanza wofi como ventana normal, conserva el cursor e instala el clic fuera."""
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
+    ruta_puntero = runtime / f"hyprlauncher-puntero-{os.getpid()}.txt"
+    ruta_tmp = ruta_puntero.with_name(ruta_puntero.name + ".tmp")
+    for ruta in (ruta_puntero, ruta_tmp):
+        try:
+            ruta.unlink()
+        except OSError:
+            pass
+    entorno = _entorno_wofi()
+    entorno["HYPRLAUNCHER_PUNTERO"] = str(ruta_puntero)
     try:
         proceso = subprocess.Popen(
             [WOFI, "--conf", str(WOFI_CONF), "--prompt", prompt, "--lines", str(visibles)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            text=True, env=_entorno_wofi(),
+            text=True, env=entorno,
         )
     except OSError as exc:
         notificar(f"No se pudo abrir wofi: {exc}")
         return None
 
     try:
-        if proceso.stdin is not None:
-            proceso.stdin.write("\n".join(lineas) + "\n")
-            proceso.stdin.close()
-    except (BrokenPipeError, OSError):
-        pass
+        try:
+            if proceso.stdin is not None:
+                proceso.stdin.write("\n".join(lineas) + "\n")
+                proceso.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
 
-    preparado = False
-    inicio = time.time()
-    while proceso.poll() is None:
-        if not preparado:
-            if _wofi_mapeado(proceso.pid):
-                _enfocar_wofi()
-                if _pid_activo() == proceso.pid:
+        preparado = False
+        inicio = time.time()
+        mapeado_desde = None
+        while proceso.poll() is None:
+            if not preparado:
+                ventana = _ventana_wofi(proceso.pid)
+                if ventana is not None:
+                    if mapeado_desde is None:
+                        mapeado_desde = time.time()
+                    # La ventana nueva ya recibe el foco al mapearse; no se usa
+                    # hl.dsp.focus si no hace falta porque ese foco mueve el
+                    # cursor al centro del menú (el ratón quedaría despegado).
+                    if _pid_activo() == proceso.pid:
+                        _instalar_bind_click()
+                        # wofi nace con un tamaño provisional y luego se
+                        # centra; esperar a que termine evita calcular mal la
+                        # fila bajo el cursor.
+                        time.sleep(0.15)
+                        ventana = _ventana_wofi(proceso.pid) or ventana
+                        _escribir_puntero_inicial(ventana, ruta_puntero)
+                        _despertar_puntero()
+                        preparado = True
+                    elif time.time() - mapeado_desde >= 0.4:
+                        _enfocar_wofi()
+                        _instalar_bind_click()
+                        ventana = _ventana_wofi(proceso.pid) or ventana
+                        _escribir_puntero_inicial(ventana, ruta_puntero)
+                        _despertar_puntero()
+                        preparado = True
+                if not preparado and time.time() - inicio > 5.0:
+                    ventana = _ventana_wofi(proceso.pid)
+                    if ventana is not None:
+                        _escribir_puntero_inicial(ventana, ruta_puntero)
                     _instalar_bind_click()
+                    _despertar_puntero()
                     preparado = True
-            if not preparado and time.time() - inicio > 5.0:
-                _instalar_bind_click()
-                preparado = True
-        time.sleep(0.05)
+            time.sleep(0.05)
 
-    salida = proceso.stdout.read() if proceso.stdout is not None else ""
+        salida = proceso.stdout.read() if proceso.stdout is not None else ""
+    finally:
+        for ruta in (ruta_puntero, ruta_tmp):
+            try:
+                ruta.unlink()
+            except OSError:
+                pass
     lineas_salida = salida.splitlines()
     if not lineas_salida:
         return None  # cancelado con Esc o clic fuera
@@ -850,7 +986,8 @@ def _elegir_wofi(opciones: list[tuple[str, Path | None]], prompt: str) -> str | 
     follow_mouse=0 (para que el simple movimiento del ratón no le quite el foco)
     y un bind temporal no consumible de clic izquierdo comprueba si el clic cae
     fuera de la ventana: solo entonces se cierra el menú. Al salir se restaura
-    follow_mouse y se elimina el bind.
+    follow_mouse y se elimina el bind. Cada submenú se abre bajo el cursor sin
+    moverlo y la extensión de wofi selecciona al instante la fila del puntero.
     """
     lineas: list[str] = []
     for etiqueta, icono in opciones:

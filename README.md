@@ -95,10 +95,12 @@ Al entrar en Hyprland:
   `hypr-vista-previa`), bienvenida/overview/panel/ayuda, gestor de
   ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
   (`hyprlauncher-menu`). La extensión `src/wofi-scroll.c` se compila al instalar en
-  `~/.local/bin/hypr-wofi-scroll.so` y hace que la rueda del ratón mueva la selección
-  en wofi (un elemento por muesca) y que un clic dentro del menú active la selección
-  actual aunque no caiga sobre el elemento; las listas del panel y la ayuda también se
-  desplazan con la rueda. `src/waybar-espacios.c` se compila a
+  `~/.local/bin/hypr-wofi-scroll.so` y hace que el ratón mande en el menú: al abrirse
+  se resalta la fila que hay bajo el puntero, la rueda mueve la selección (un elemento
+  por muesca) y el clic activa la fila del puntero (o la selección movida con rueda o
+  teclado si el puntero no se ha movido); las listas del panel y la ayuda también se
+  desplazan con la rueda. El menú nunca mueve el cursor al abrirse ni al encadenar
+  submenús, así que el ratón no queda despegado. `src/waybar-espacios.c` se compila a
   `~/.config/waybar/cffi/waybar-espacios.so` para los iconos de espacio con hover.
 - **Atajos editables:** 138 acciones predefinidas (aplicaciones, ventanas, espacios,
   layout, grupos/pestañas, paneles, escritorio, sistema y capturas; 60 extra sin
