@@ -131,6 +131,7 @@ En el panel (`SUPER+ALT+D`), elige **Ajustes** en la **barra lateral izquierda**
 - **Overview (SUPER+Tab):** activa o desactiva **Vista previa de los espacios de trabajo**; activada muestra un mini-mapa en vivo de las ventanas de cada espacio (con respaldo de la clase si no hay captura) y desactivada la lista de títulos.
 - **Waybar:** activa o desactiva **Vista previa al pasar por los espacios de Waybar**; activada, al pasar el puntero por un icono de espacio de la barra aparece su miniatura en vivo junto a la barra; desactivada no se muestra y se detiene el proceso de vista previa.
 - Debajo puedes ajustar márgenes, borde, redondeo, opacidades, blur, sombras, animaciones, smart gaps, redimensionar desde el borde, conservar división, sensibilidad y scroll del touchpad, foco del puntero, layout, `force_split`, distribución del teclado, opciones XKB, fuente y escala de fuente.
+- Al final de la columna izquierda está la tarjeta **PANTALLA**, con el interruptor **«Apagar la pantalla»**: apaga el monitor al instante aunque la inactividad esté inhibida (por ejemplo, con Steam abierto). La pantalla se vuelve a encender sola en cuanto mueves el ratón; para que también la despierte el teclado, añade tu usuario al grupo `input` (`sudo usermod -aG input $USER` y cierra sesión).
 - También por consola: `hypr-ajustes --perfil rendimiento`, `--perfil bonito`, `--perfil touchpad`, `--perfil portatil`, `--perfil foco`, `--perfil rendimiento touchpad`, etc. Para los automáticos: `hypr-perfil-auto --escritorio on|off`, `--entrada on|off` y `--status`. Para la barra: `hypr-barra --list`, `--set-posicion left`, `--set-grosor 72`.
 
 Cada cambio se guarda en `~/.config/hypr/ajustes_usuario.lua` y se aplica con `hyprctl reload`, revirtiendo si Hyprland devuelve errores.
@@ -229,6 +230,7 @@ Las capturas se guardan en `~/Imágenes/Capturas` y las grabaciones en `~/Vídeo
 - `hypridle` atenúa la pantalla a los 4 min, baja más a los 4,5 min, bloquea a los 5 min y apaga la pantalla a los 6 min.
 - El ojo de Waybar o «Inhibir inactividad» en el panel evitan el bloqueo mientras lo necesites (también se activa solo mientras grabas).
 - Mientras el cliente de **Steam** está abierto, un vigilante (`hypr-steam-guard`) mantiene la pantalla encendida: la interfaz de Steam usa X11 y se rompe si el monitor se apaga y se vuelve a encender. Con Steam cerrado, la pantalla vuelve a atenuarse y apagarse como siempre.
+- Si necesitas apagar la pantalla a mano (por ejemplo, con Steam abierto), usa el interruptor **«Apagar la pantalla»** de Ajustes → *Interfaz, ventanas y teclado* → **PANTALLA**. Se enciende de nuevo al mover el ratón.
 - `SUPER + M`: menú de apagado/sesión (`hyprshutdown`); el botón ⏻ de Waybar hace lo mismo y su clic derecho abre `hypr-session-menu`.
 
 ## 7. Waybar: clics rápidos

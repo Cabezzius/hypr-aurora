@@ -89,7 +89,7 @@ REQ_SCRIPTS=(
     hypr-bienvenida hypr-panel hypr-overview hypr-ayuda hypr-wallpaper hypr-atajos hypr-ajustes
     hypr-mixer hypr-red-bt hypr-notificaciones hyprlauncher-menu
     hypr-window-manager hypr-screenshot hypr-record hypr-dnd hypr-idle
-    hypr-steam-guard
+    hypr-steam-guard hypr-apagar-pantalla
     hypr-brightness hypr-gpu-info hypr-mic-status hypr-network-menu
     hypr-session-menu hypr-panel-data hypr-rendimiento hypr-perfil-auto hypr-barra
     hypr-espacios hypr-vista-previa

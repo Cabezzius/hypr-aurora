@@ -60,6 +60,7 @@ PanelWindow {
     property var barraOpciones: []
     property string mensajeAjustes: ""
     property bool cargandoAjustes: false
+    property bool pantallaApagada: false
     property string temasActual: ""
     property var temasFondos: []
     property var temasPaletas: []
@@ -539,6 +540,12 @@ PanelWindow {
 
     function alternarAjuste(clave) {
         raiz.fijarAjuste(clave, !(raiz.ajustesValores[clave] === true))
+    }
+
+    function alternarPantalla() {
+        raiz.mensajeAjustes = "Cambiando el estado de la pantalla…"
+        procPantallaOp.running = false
+        procPantallaOp.running = true
     }
 
     function aplicarPerfil(id) {
@@ -1927,6 +1934,34 @@ PanelWindow {
     }
 
     Process {
+        id: procPantallaEstado
+        command: ["@HOME@/.local/bin/hypr-apagar-pantalla", "--estado"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var d = JSON.parse(this.text)
+                    raiz.pantallaApagada = !!(d && d.apagada === true)
+                } catch (e) {
+                }
+            }
+        }
+    }
+
+    Process {
+        id: procPantallaOp
+        command: ["@HOME@/.local/bin/hypr-apagar-pantalla", "--alternar"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    var d = JSON.parse(this.text)
+                    raiz.pantallaApagada = !!(d && d.apagada === true)
+                } catch (e) {
+                }
+            }
+        }
+    }
+
+    Process {
         id: procBarraList
         command: ["@HOME@/.local/bin/hypr-barra", "--list"]
         stdout: StdioCollector {
@@ -2107,6 +2142,19 @@ PanelWindow {
             if (!procRendimiento.running) {
                 procRendimiento.running = false
                 procRendimiento.running = true
+            }
+        }
+    }
+
+    Timer {
+        id: timerPantalla
+        interval: 2000
+        running: raiz.abierto && raiz.vista === "ajustes" && raiz.ajustesSeccion === "interfaz"
+        repeat: true
+        onTriggered: {
+            if (!procPantallaEstado.running) {
+                procPantallaEstado.running = false
+                procPantallaEstado.running = true
             }
         }
     }
@@ -7938,6 +7986,92 @@ PanelWindow {
                                             onClicked: raiz.alternarAjuste(modelData.clave)
                                         }
                                     }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                height: 1
+                                color: Paleta.borde
+                            }
+
+                            Text {
+                                text: "PANTALLA"
+                                color: Paleta.primary
+                                font.family: raiz.fuenteUI
+                                font.pixelSize: raiz.fs(12)
+                                font.bold: true
+                                font.letterSpacing: 1.4
+                            }
+
+                            Rectangle {
+                                id: tilePantalla
+                                property bool activo: raiz.pantallaApagada
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredHeight: 56
+                                radius: 11
+                                color: areaPantalla.containsMouse ? Paleta.panelAlto : Paleta.surfaceContainer
+                                border.width: 1
+                                border.color: activo ? Paleta.primary : Paleta.outlineVariant
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 10
+                                    spacing: 8
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 0
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: "Apagar la pantalla"
+                                            color: Paleta.onSurface
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(10)
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: tilePantalla.activo ? "Monitor apagado: se enciende al mover el ratón" : "Apaga el monitor aunque la inactividad esté inhibida"
+                                            color: Paleta.onSurfaceVariant
+                                            font.family: raiz.fuenteUI
+                                            font.pixelSize: raiz.fs(8)
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 36
+                                        Layout.preferredHeight: 20
+                                        radius: 10
+                                        color: tilePantalla.activo ? Paleta.primary : Paleta.panel
+                                        border.width: 1
+                                        border.color: tilePantalla.activo ? Paleta.primary : Paleta.outlineVariant
+
+                                        Rectangle {
+                                            width: 14
+                                            height: 14
+                                            radius: 7
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: tilePantalla.activo ? parent.width - width - 3 : 3
+                                            color: tilePantalla.activo ? Paleta.onPrimary : Paleta.onSurfaceVariant
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: areaPantalla
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: raiz.alternarPantalla()
                                 }
                             }
 

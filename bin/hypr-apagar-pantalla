@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Apaga o enciende la pantalla del monitor y consulta su estado.
+
+Uso:
+  hypr-apagar-pantalla --estado     Imprime JSON con el estado actual.
+  hypr-apagar-pantalla --apagar      Apaga el monitor (DPMS off).
+  hypr-apagar-pantalla --encender    Enciende el monitor (DPMS on).
+  hypr-apagar-pantalla --alternar    Cambia según el estado actual.
+
+Sirve para apagar la pantalla a mano aunque la inactividad esté inhibida
+(por ejemplo, con Steam abierto o con el inhibidor de inactividad activo).
+
+Al apagar se lanza un vigilante en segundo plano que vuelve a encender el
+monitor en cuanto detecta actividad del usuario: el movimiento del puntero
+siempre; el teclado y los botones del ratón solo si se pueden leer los
+dispositivos de /dev/input (el usuario debe pertenecer al grupo «input»).
+Hyprland, por su cuenta, no enciende los monitores apagados con DPMS.
+
+Se usa en el interruptor «Apagar la pantalla» de Ajustes → Interfaz.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+ESTADO = RUNTIME / "hypr-apagar-pantalla.state"
+# Eventos de evdev: teclas, movimiento relativo y movimiento absoluto.
+TIPOS_ACTIVIDAD = {1, 2, 3}
+# Estructura de un evento de evdev: timeval (2 longs) + tipo + código + valor.
+FORMATO_EVENTO = "qqHHi"
+TAMANO_EVENTO = struct.calcsize(FORMATO_EVENTO)
+# Vida máxima del vigilante, para no dejar procesos sueltos.
+MAX_VIDA_VIGILANTE = 12 * 3600
+
+
+def monitores() -> list[dict]:
+    """Monitores conocidos por Hyprland."""
+    try:
+        r = subprocess.run([HYPRCTL, "-j", "monitors"], capture_output=True, text=True, timeout=2)
+        datos = json.loads(r.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+    return [m for m in datos if isinstance(m, dict)] if isinstance(datos, list) else []
+
+
+def estado_pantalla() -> tuple[bool, int]:
+    """Si la pantalla está apagada y cuántos monitores hay."""
+    lista = monitores()
+    if not lista:
+        return False, 0
+    apagada = all(not bool(m.get("dpmsStatus", True)) for m in lista)
+    return apagada, len(lista)
+
+
+def esta_apagada() -> bool:
+    """True si todos los monitores están apagados (DPMS off)."""
+    return estado_pantalla()[0]
+
+
+def dpms(accion: str) -> bool:
+    """Ejecuta el despachador de DPMS de Hyprland ('on' u 'off')."""
+    try:
+        subprocess.run(
+            [HYPRCTL, "dispatch", f'hl.dsp.dpms({{action = "{accion}"}})'],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
+
+
+def posicion_cursor() -> tuple[int, int] | None:
+    """Posición del puntero, o None si no se puede consultar."""
+    try:
+        r = subprocess.run([HYPRCTL, "cursorpos"], capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    partes = r.stdout.replace(",", " ").split()
+    if len(partes) >= 2:
+        try:
+            return int(float(partes[0])), int(float(partes[1]))
+        except ValueError:
+            return None
+    return None
+
+
+def _abrir_entradas() -> list[int]:
+    """Descriptores de /dev/input legibles (teclado y ratón), si los hay."""
+    descriptores: list[int] = []
+    for ruta in sorted(Path("/dev/input").glob("event*")):
+        try:
+            descriptores.append(os.open(ruta, os.O_RDONLY | os.O_NONBLOCK))
+        except OSError:
+            continue
+    return descriptores
+
+
+def _hay_actividad(descriptores: list[int]) -> bool:
+    """True si algún dispositivo de entrada ha registrado un evento."""
+    for fd in descriptores:
+        try:
+            datos = os.read(fd, TAMANO_EVENTO * 32)
+        except OSError:
+            continue
+        for inicio in range(0, len(datos) - TAMANO_EVENTO + 1, TAMANO_EVENTO):
+            try:
+                _, _, tipo, _, _ = struct.unpack(FORMATO_EVENTO, datos[inicio:inicio + TAMANO_EVENTO])
+            except struct.error:
+                continue
+            if tipo in TIPOS_ACTIVIDAD:
+                return True
+    return False
+
+
+def _estado_vigilante() -> int:
+    """PID del vigilante en marcha, o 0 si no hay ninguno."""
+    try:
+        pid = int(ESTADO.read_text(encoding="utf-8").strip() or "0")
+    except (OSError, ValueError):
+        return 0
+    if pid <= 0:
+        return 0
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return 0
+    return pid
+
+
+def _parar_vigilante() -> None:
+    """Detiene el vigilante en marcha, si lo hay."""
+    pid = _estado_vigilante()
+    if pid:
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+    try:
+        ESTADO.unlink()
+    except OSError:
+        pass
+
+
+def _arrancar_vigilante() -> None:
+    """Lanza el vigilante que enciende la pantalla al detectar actividad."""
+    _parar_vigilante()
+    try:
+        proceso = subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), "--esperar"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True, close_fds=True,
+        )
+    except OSError:
+        return
+    try:
+        ESTADO.write_text(f"{proceso.pid}\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def vigilar() -> int:
+    """Espera actividad del usuario y enciende la pantalla."""
+    inicio = time.monotonic()
+    descriptores = _abrir_entradas()
+    anterior = posicion_cursor()
+    vueltas = 0
+    try:
+        while time.monotonic() - inicio < MAX_VIDA_VIGILANTE:
+            actual = posicion_cursor()
+            if actual is not None and actual != anterior:
+                anterior = actual
+                dpms("on")
+                return 0
+            if descriptores and _hay_actividad(descriptores):
+                dpms("on")
+                return 0
+            vueltas += 1
+            if vueltas % 5 == 0 and not esta_apagada():
+                # La pantalla se ha encendido por otra vía: no hace falta seguir.
+                return 0
+            time.sleep(0.4)
+    finally:
+        for fd in descriptores:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+    return 0
+
+
+def estado() -> int:
+    """Imprime el estado de la pantalla en JSON."""
+    apagada, cantidad = estado_pantalla()
+    print(json.dumps({
+        "ok": True,
+        "apagada": apagada,
+        "monitores": cantidad,
+    }, ensure_ascii=False))
+    return 0
+
+
+def cambiar(encender: bool) -> int:
+    """Apaga o enciende el monitor y devuelve el estado resultante."""
+    if not dpms("on" if encender else "off"):
+        print("No se pudo cambiar el estado de la pantalla", file=sys.stderr)
+        return 1
+    if encender:
+        _parar_vigilante()
+    else:
+        _arrancar_vigilante()
+    estado()
+    return 0
+
+
+def alternar() -> int:
+    """Cambia el estado de la pantalla según el actual."""
+    return cambiar(encender=esta_apagada())
+
+
+def main() -> int:
+    accion = sys.argv[1].lower() if len(sys.argv) > 1 else "--estado"
+    if accion in ("--estado", "-e", "estado", "status"):
+        return estado()
+    if accion in ("--apagar", "-a", "apagar"):
+        return cambiar(encender=False)
+    if accion in ("--encender", "--on", "encender"):
+        return cambiar(encender=True)
+    if accion in ("--alternar", "-t", "alternar", "toggle"):
+        return alternar()
+    if accion in ("--esperar", "esperar"):
+        return vigilar()
+    print("Uso: hypr-apagar-pantalla [--estado | --apagar | --encender | --alternar]", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
