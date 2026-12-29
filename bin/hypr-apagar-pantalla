@@ -33,6 +33,10 @@ from pathlib import Path
 HYPRCTL = shutil.which("hyprctl") or "/usr/bin/hyprctl"
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
 ESTADO = RUNTIME / "hypr-apagar-pantalla.state"
+# Marcas de proceso del cliente de Steam (contenedor plano o Flatpak).
+MARCAS_STEAM = ("steamrt64/steam", "steamrt32/steam", "com.valvesoftware.Steam",
+                 "steamwebhelper", "cefwebhelper")
+COMM_STEAM = ("steam", "steamwebhelper", "cefwebhelper")
 # Eventos de evdev: teclas, movimiento relativo y movimiento absoluto.
 TIPOS_ACTIVIDAD = {1, 2, 3}
 # Estructura de un evento de evdev: timeval (2 longs) + tipo + código + valor.
@@ -50,6 +54,35 @@ def monitores() -> list[dict]:
     except (OSError, subprocess.SubprocessError, ValueError):
         return []
     return [m for m in datos if isinstance(m, dict)] if isinstance(datos, list) else []
+
+
+def steam_abierto() -> bool:
+    """True si el cliente de Steam está en marcha.
+
+    Con Steam abierto la pantalla no se puede apagar: su interfaz es X11 y al
+    apagar y encender el monitor XWayland destruye esa ventana, el cliente se
+    queda colgado cargando los datos de usuario y hay que reiniciarlo.
+    """
+    try:
+        entradas = Path("/proc").iterdir()
+    except OSError:
+        return False
+    for entrada in entradas:
+        if not entrada.name.isdigit():
+            continue
+        try:
+            comm = (entrada / "comm").read_text(encoding="utf-8", errors="ignore").strip()
+        except OSError:
+            continue
+        if comm in COMM_STEAM:
+            return True
+        try:
+            cmd = (entrada / "cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", errors="ignore")
+        except OSError:
+            continue
+        if any(marca in cmd for marca in MARCAS_STEAM):
+            return True
+    return False
 
 
 def estado_pantalla() -> tuple[bool, int]:
@@ -204,15 +237,27 @@ def estado() -> int:
         "ok": True,
         "apagada": apagada,
         "monitores": cantidad,
+        "steam": steam_abierto(),
     }, ensure_ascii=False))
     return 0
 
 
+def error(mensaje: str) -> int:
+    """Devuelve un error en JSON (lo muestra el panel)."""
+    print(json.dumps({"ok": False, "error": mensaje}, ensure_ascii=False))
+    print(mensaje, file=sys.stderr)
+    return 1
+
+
 def cambiar(encender: bool) -> int:
     """Apaga o enciende el monitor y devuelve el estado resultante."""
+    if not encender and steam_abierto():
+        return error(
+            "Error: Steam está abierto y su interfaz se rompería al apagar el "
+            "monitor. Cierra Steam antes de apagar la pantalla."
+        )
     if not dpms("on" if encender else "off"):
-        print("No se pudo cambiar el estado de la pantalla", file=sys.stderr)
-        return 1
+        return error("Error: no se pudo cambiar el estado de la pantalla")
     if encender:
         _parar_vigilante()
     else:

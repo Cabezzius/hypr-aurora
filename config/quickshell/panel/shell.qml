@@ -1954,7 +1954,13 @@ PanelWindow {
             onStreamFinished: {
                 try {
                     var d = JSON.parse(this.text)
+                    if (d && d.ok === false) {
+                        raiz.mensajeAjustes = String(d.error || "Error: no se pudo cambiar la pantalla")
+                        raiz.pantallaApagada = false
+                        return
+                    }
                     raiz.pantallaApagada = !!(d && d.apagada === true)
+                    raiz.mensajeAjustes = raiz.pantallaApagada ? "Pantalla apagada" : "Pantalla encendida"
                 } catch (e) {
                 }
             }
@@ -8040,7 +8046,7 @@ PanelWindow {
                                         Text {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
-                                            text: tilePantalla.activo ? "Monitor apagado: se enciende al mover el ratón" : "Apaga el monitor aunque la inactividad esté inhibida"
+                                            text: tilePantalla.activo ? "Monitor apagado: se enciende al mover el ratón" : "Apaga el monitor (con Steam abierto no se puede)"
                                             color: Paleta.onSurfaceVariant
                                             font.family: raiz.fuenteUI
                                             font.pixelSize: raiz.fs(8)
