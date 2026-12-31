@@ -11,3 +11,6 @@ build/
 dist/
 .cache/
 .DS_Store
+
+# Índice local de CodeGraph (grafo de código)
+.codegraph/

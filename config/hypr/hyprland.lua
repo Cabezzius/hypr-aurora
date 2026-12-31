@@ -663,6 +663,31 @@ hl.window_rule({
     center = true,
 })
 
+-- Render de vídeos del pipeline (plantilla de Godot con config/name
+-- "Studio Godot Runtime") y de los experimentos antiguos: la ventana no debe
+-- robar el foco ni colocarse en el mosaico, o el escritorio se queda sin
+-- teclado y las ventanas se mueven mientras se renderiza.
+local CLASES_RENDER = table.concat({
+	"Studio Godot Runtime",
+	"Genesis 1:1-5 — La Luz",
+	"Godot Motion 30s",
+	"¿Por qué c\\? — La velocidad de la luz",
+}, "|")
+
+hl.window_rule({
+    name  = "render-studio-sin-foco",
+    match = { class = "^(" .. CLASES_RENDER .. ")$" },
+
+    no_initial_focus  = true,
+    focus_on_activate = false,
+    float             = true,
+    -- Al scratchpad: la ventana no se ve en absoluto (no tapa el escritorio ni
+    -- molesta en el espacio que estés usando, ni en el mágico). Cuesta un 10 %
+    -- de velocidad (525 frames/15 s frente a 583), nada comparado con dejar la
+    -- ventana en un espacio inactivo (17 frames/15 s).
+    workspace = "special:scratch",
+})
+
 -- Picture-in-Picture de navegadores: flotante, centrado y manteniendo proporción
 hl.window_rule({
     name  = "picture-in-picture",
