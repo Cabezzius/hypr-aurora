@@ -679,6 +679,11 @@ hl.window_rule({
     match = { class = "^(" .. CLASES_RENDER .. ")$" },
 
     no_initial_focus  = true,
+    -- no_focus es imprescindible: sin él la ventana se lleva el foco al
+    -- crearse y, aunque vaya al scratchpad, el teclado se queda en una
+    -- ventana invisible (medido: el foco cambiaba a «Studio Godot Runtime»
+    -- con los previews, que duran un frame).
+    no_focus          = true,
     focus_on_activate = false,
     float             = true,
     -- Al scratchpad: la ventana no se ve en absoluto (no tapa el escritorio ni

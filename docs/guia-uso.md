@@ -239,6 +239,7 @@ Se eligió `hyprland-session.target` (y no `graphical-session.target`) para que 
 ### Reglas de ventanas por aplicación (`hyprland.lua`)
 - **`dialogos-flotantes`**: `float = true` y `center = true` para clases `nm-connection-editor`, `system-config-printer`, `xdg-desktop-portal-gtk`, `xdg-desktop-portal-kde` y `swappy`.
 - **`picture-in-picture`**: ventanas cuyo título contiene `Picture-in-Picture` / `Picture in Picture` se abren flotantes, centradas y con `keep_aspect_ratio = true`.
+- **`render-studio-sin-foco`**: la ventana de Godot del pipeline de vídeos (clase `Studio Godot Runtime` y las de los experimentos antiguos) se abre flotante, **sin robar el foco** (`no_focus`, `focus_on_activate = false`) y **en el scratchpad** (`workspace = "special:scratch"`), de modo que mientras se renderiza no se ve ninguna ventana ni se pierde el teclado. `no_focus` es imprescindible: sin él la ventana se lleva el foco al crearse y el teclado se queda en una ventana invisible (pasaba con los previews, que duran un frame). Cuesta un 10 % de velocidad (525 frames/15 s frente a 583); en un espacio inactivo el render se cae a 17 frames/15 s, así que el scratchpad es la única opción viable.
 - Para añadir más: crear otro `hl.window_rule({ name = "...", match = { class = "^regex$" }, float = true, center = true })` en `hyprland.lua` y recargar.
 - Waybar también tiene desenfoque tipo cristal con la regla de capa `waybar-blur` (`namespace = "^waybar$"`, `blur = true`, `ignore_alpha = 0.5`).
 

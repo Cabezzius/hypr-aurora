@@ -45,10 +45,12 @@ Al entrar en Hyprland:
   ventanas, blur/sombras/animaciones y modo de monitor detectado al instalar (o
   `preferred`; ajústalo con `--mode` o en `hyprland.lua`).
 - **Render de vídeos sin molestar:** la ventana de Godot con clase `Studio Godot Runtime`
-  (la que usa el pipeline de vídeos) se abre **flotante y sin robar el foco**
-  (`no_initial_focus`, `focus_on_activate = false`), así que mientras se renderiza puedes
-  seguir trabajando: no se pierde el teclado, el puntero no salta y el mosaico de
-  ventanas no se mueve.
+  (la que usa el pipeline de vídeos) se abre **flotante, sin robar el foco y mandada al
+  scratchpad** (`no_focus`, `focus_on_activate = false`, `workspace = "special:scratch"`),
+  así que mientras se renderiza **no se ve ninguna ventana** y puedes seguir trabajando: no
+  pierdes el teclado, el puntero no salta y el mosaico de ventanas no se mueve. Sin `no_focus`
+  la ventana se llevaba el foco al crearse y el teclado se quedaba en una ventana invisible
+  (pasaba con los previews, que duran un frame).
 - **Layouts por espacio:** 11 = master, 12 y `special:magic` = scrolling con columnas a ancho
   completo; `SUPER + ALT + S` alterna el espacio activo entre scrolling y dwindle y el
   cambio se persiste en `~/.local/state/hypr-aurora/layouts_espacios.lua`, sobreviviendo a
