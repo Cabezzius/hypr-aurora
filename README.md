@@ -100,7 +100,12 @@ Al entrar en Hyprland:
   `hypr_nvml.py`, `hypr-barra`), espacios y vista previa de Waybar (`hypr-espacios` y
   `hypr-vista-previa`), bienvenida/overview/panel/ayuda, gestor de
   ventanas (`hypr-window-manager`) y menú de apps/emojis/portapapeles
-  (`hyprlauncher-menu`). La extensión `src/wofi-scroll.c` se compila al instalar en
+  (`hyprlauncher-menu`). El menú de apps **se ordena por tu uso real**: anota
+  cada app que lanzas desde él (en la misma caché que usa el lanzador `SUPER+R`)
+  y con esa cuenta coloca primero las categorías y apps que más abres, dejando
+  al final las que nunca usas; también descarta lanzadores duplicados (Steam
+  como Flatpak y como paquete del sistema sale una sola vez). La extensión
+  `src/wofi-scroll.c` se compila al instalar en
   `~/.local/bin/hypr-wofi-scroll.so` y hace que el ratón mande en el menú: al abrirse
   se resalta la fila que hay bajo el puntero, la rueda mueve la selección (un elemento
   por muesca) y el clic activa la fila del puntero (o la selección movida con rueda o

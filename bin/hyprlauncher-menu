@@ -35,6 +35,7 @@ CACHE_FILE = DATA_HOME / "hyprlauncher" / "desktop.cache"
 VOLVER = "Volver"
 TODAS = "Todas las aplicaciones"
 MAX_RECIENTES = 20
+MAX_LINEAS_CACHE = 2000
 # Altura adaptable de los menús: filas visibles según el monitor, sin recortar
 # las listas largas a un número fijo de elementos.
 ALTO_FILA = 30
@@ -287,6 +288,21 @@ def cargar_aplicaciones() -> list[dict]:
             if entry is not None:
                 apps.append(entry)
     apps.extend(apps_configuracion())
+
+    # Deduplicar por nombre visible: la misma app puede venir de dos sitios
+    # (por ejemplo, Steam como export de Flatpak y como paquete del sistema).
+    # Se queda la primera, que es la de mayor prioridad (usuario, Flatpak, sistema).
+    unicos: list[dict] = []
+    por_nombre: dict[str, dict] = {}
+    for e in apps:
+        clave = e["name"].strip().casefold()
+        if not clave:
+            continue
+        if clave in por_nombre:
+            continue
+        por_nombre[clave] = e
+        unicos.append(e)
+    apps = unicos
 
     # Frecuencia de uso según la caché de hyprlauncher (una línea por lanzamiento)
     conteo: Counter[str] = Counter()
@@ -1122,9 +1138,32 @@ def _soltar_lock() -> None:
         _LOCK = None
 
 
+def _registrar_uso(nombre: str) -> None:
+    """Anota el lanzamiento en la caché de uso (una línea por app, como hyprlauncher).
+
+    Sin esto, «Recientes» solo refleja el lanzador `SUPER+R` y no el menú por
+    categorías, así que la lista de uso real queda incompleta.
+    """
+    if not nombre:
+        return
+    try:
+        CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with CACHE_FILE.open("a", encoding="utf-8") as f:
+            f.write(nombre + "\n")
+        # La caché no crece sin límite: se recorta a las últimas líneas.
+        with CACHE_FILE.open(encoding="utf-8", errors="ignore") as f:
+            lineas = f.readlines()
+        if len(lineas) > MAX_LINEAS_CACHE:
+            with CACHE_FILE.open("w", encoding="utf-8") as f:
+                f.writelines(lineas[-MAX_LINEAS_CACHE:])
+    except OSError:
+        pass
+
+
 def lanzar(e: dict) -> None:
     """Lanza la aplicación desacoplada del menú."""
     _soltar_lock()
+    _registrar_uso(e["name"])
     try:
         cmd = construir_orden(e)
         cwd = e["path"] if e["path"] and os.path.isdir(e["path"]) else str(HOME)
@@ -1143,8 +1182,29 @@ def agrupar(apps: list[dict]) -> dict[str, list[dict]]:
     for e in apps:
         grupos.setdefault(e["category"], []).append(e)
     for lista in grupos.values():
-        lista.sort(key=lambda e: (clave_orden(e["name"]), e["name"]))
+        # Las más usadas primero: en «Sistema» (22 apps) Dolphin y kitty salen
+        # directamente, en vez de estar enterradas en el orden alfabético.
+        lista.sort(key=lambda e: (-e["freq"], clave_orden(e["name"]), e["name"]))
     return grupos
+
+
+def uso_categoria(grupos: dict[str, list[dict]]) -> dict[str, int]:
+    """Número de lanzamientos registrados por categoría."""
+    return {etiqueta: sum(e["freq"] for e in lista) for etiqueta, lista in grupos.items()}
+
+
+def orden_categorias(grupos: dict[str, list[dict]], uso: dict[str, int]) -> list[str]:
+    """Orden del primer nivel: primero lo que se usa, al final lo que no.
+
+    «Configuración» se mantiene la primera: es el acceso al panel de control y
+    sus atajos no son aplicaciones del sistema, así que la caché de uso no los
+    ve y acabarían enterrados al fondo.
+    """
+    indice_taxonomia = {etiqueta: i for i, (etiqueta, _) in enumerate(CATEGORIAS)}
+    fijas = [etiqueta for etiqueta in ("Configuración",) if etiqueta in grupos]
+    resto = [etiqueta for etiqueta, _ in CATEGORIAS if etiqueta not in fijas]
+    resto.sort(key=lambda etiqueta: (-uso.get(etiqueta, 0), indice_taxonomia.get(etiqueta, 99)))
+    return fijas + resto
 
 
 def recientes(apps: list[dict]) -> list[dict]:
@@ -1156,7 +1216,9 @@ def recientes(apps: list[dict]) -> list[dict]:
 def dividir_abecedario(lista: list[dict], maximo: int = 40) -> list[tuple[str, list[dict]]]:
     """Parte una lista ordenada en rangos alfabéticos de como máximo `maximo` apps."""
     por_inicial: list[tuple[str, list[dict]]] = []
-    for e in lista:
+    # Los rangos son alfabéticos, así que la lista se ordena aquí (las categorías
+    # llegan ordenadas por uso).
+    for e in sorted(lista, key=lambda x: (clave_orden(x["name"]), x["name"])):
         clave = clave_orden(e["name"])
         inicial = clave[0].upper() if clave else "#"
         if not inicial.isalpha():
@@ -1493,10 +1555,11 @@ def main() -> int:
     indice = buscar_iconos({(e.get("icon") or "").strip() for e in apps})
 
     rec = recientes(apps)
+    uso = uso_categoria(grupos)
     orden_principal: list[str] = []
     if rec:
         orden_principal.append("Recientes")
-    for etiqueta, _ in CATEGORIAS:
+    for etiqueta in orden_categorias(grupos, uso):
         if grupos.get(etiqueta):
             orden_principal.append(etiqueta)
     if grupos.get(OTROS):
